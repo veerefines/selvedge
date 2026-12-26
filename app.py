@@ -355,7 +355,8 @@ def report(job, final_text):
 def evidence_for(job):
     """Answers like "I've never used Rust" go to Claude but must not count as evidence of Rust."""
     answers = [a for a in job.get("answers", []) if not NEGATIVE.search(engine.norm(a["text"]))]
-    return Evidence(current_bases(job), facts() + answers)
+    own = [{"text": c["new_text"], "about": c["group"]} for c in (job.get("draft") or {}).get("changes", []) if c.get("mine") and c["new"]]
+    return Evidence(current_bases(job), facts() + answers + own)
 
 
 def make_change(cid, kind, line, new, item, job, evidence, light):
@@ -371,6 +372,51 @@ def make_change(cid, kind, line, new, item, job, evidence, light):
                          and engine.backing(k["term"], k["quote"], scope) == "inferred"]
     c["keywords"], c["source"] = [{**k, "quote": plain(k["quote"])} for k in c["keywords"]], plain(c["source"])  # for reading
     return c
+
+
+def own_change(job, cid, kind, line, section, group, text, instead=None):
+    """A line the user wrote, changed or removed. Their words aren't checked for evidence: they are the evidence."""
+    new = engine.to_tex(text) if kind != "remove" else ""
+    return {"id": cid, "kind": kind, "line": line.id if line else "", "section": section, "group": group, "new": new,
+            "old_text": plain(line.raw) if line else "", "new_text": plain(new), "problems": [], "keywords": [], "reason": "",
+            "source": "", "inferred": [], "mine": True, "typed": text, "was": line.raw if line else "", "instead": instead}
+
+
+def in_one_place(tex, group):
+    """False if two roles share a title. Reordering goes by title, so their lines would end up mixed."""
+    at = [i for i, l in enumerate(engine.parse(tex)) if l.group == group]
+    return bool(at) and at[-1] - at[0] == len(at) - 1
+
+
+def place(draft, tex, group, new="", old=""):
+    """Put an added line at the end of its role or project, or where `old` was. Removing a line needs an order too."""
+    ids = [l.id for l in engine.parse(tex) if l.group == group]
+    order = draft.setdefault("order", {}).setdefault(group, ids)
+    order += [i for i in ids if i not in order]
+    if old in order and old not in ids:
+        order[order.index(old):order.index(old) + 1] = [new] if new else []
+    elif new:
+        order.append(new)
+
+
+def keep_own(job, draft):
+    """Carry the user's own lines into a new set of suggestions. What no longer fits is listed for them, not lost."""
+    lines, lost = engine.parse(job["base_tex"]), []
+    for c in [c for c in (job.get("draft") or {}).get("changes", []) if c.get("mine")]:
+        line = next((l for l in lines if l.raw == c["was"]), None)
+        ok = in_one_place(job["base_tex"], line.group if line else c["group"])
+        if c["kind"] == "edit" and line or c["kind"] == "remove" and line and ok:
+            theirs = next((x for x in draft["changes"] if x["line"] == line.id), None)
+            draft["changes"] = [x for x in draft["changes"] if x is not theirs]
+            draft["changes"].append({**c, "line": line.id, "instead": theirs})
+            if c["kind"] == "remove":
+                place(draft, job["base_tex"], line.group)
+        elif c["kind"] == "add" and ok:
+            draft["changes"].append({**c, "instead": None})  # what it replaced belonged to the old suggestions
+            place(draft, job["base_tex"], c["group"], c["id"])
+        elif c["kind"] != "remove":
+            lost.append({"group": c["group"], "text": c["typed"]})
+    return lost
 
 
 def add_line_counts(tex, changes):
@@ -396,6 +442,7 @@ def add_line_counts(tex, changes):
 def start_draft(job, mode, draft):
     """Store a new set of suggestions and reset the job's files to the untouched base."""
     tex = job["base_tex"]
+    job["unplaced"] = keep_own(job, draft)
     built = engine.build(tex, DATA / "jobs" / job["id"])
     job.update(mode=mode, draft=draft, version=None, accepted=[], score_after=None, score_error="",
                build={"pages": built["pages"], "max_pages": built["pages"], "tailored": False})
@@ -428,6 +475,8 @@ def view(job):
     return jsonify({**{k: v for k, v in job.items() if k not in hidden}, "check": fit_view(job), **version_list(job["id"]), "applied": applied(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why,
                     "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
                     "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
+                    "typed_lines": {l.id: engine.to_text(l.raw) for l in engine.parse(job["base_tex"])} if job.get("draft") else {},
+                    "typed_changes": {c["id"]: c.get("typed") or engine.to_text(c["new"]) for c in job["draft"]["changes"]} if job.get("draft") else {},
                     "notes": {i: v["note"] for i, v in job.get("verdicts", {}).items()},
                     "lines": [{"id": i, "section": s, "group": g, "text": t} for i, s, g, t in
                               engine.final_lines(job["base_tex"], job["draft"], job["accepted"])] if job.get("draft") else []})
@@ -690,7 +739,7 @@ def build(job_id):
     if not job.get("draft"):
         raise ResumeError("Tailor this job first.")
     tex, draft, asked = job["base_tex"], job["draft"], set(request.json.get("accepted", []))
-    accepted = [c["id"] for c in draft["changes"] if c["id"] in asked and not c["problems"]]
+    accepted = [c["id"] for c in draft["changes"] if (c["id"] in asked or c.get("mine")) and not c["problems"]]
     done_tex = engine.render(tex, draft, accepted)
     n, built = build_version(job, done_tex)
     base = engine.build_base(tex)
@@ -722,6 +771,88 @@ def build(job_id):
         save_version(job, n)
     except ai.AIError as e:
         job.update(score_after=None, score_error=f"The PDF is ready, but it couldn't be scored. {e}")
+    save(job)
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/lines")
+def write_line(job_id):
+    """The user edits, adds, removes or restores a line. `ref` is a line of the base or a change; `group` is where to add."""
+    job, body = load(job_id), request.json
+    if not job.get("draft"):
+        raise ResumeError("Tailor this job first.")
+    draft, tex, ref, what = job["draft"], job["base_tex"], str(body.get("ref", "")), body.get("do")
+    text, lines = str(body.get("text", "")).strip()[:1500], {l.id: l for l in engine.parse(tex)}
+    old = next((c for c in draft["changes"] if ref and ref in (c["id"], c["line"])), None)
+    line = lines.get(old["line"] if old else ref)
+    group = line.group if line else old["group"] if old else body.get("group")
+    if (what == "remove" or not ref) and not in_one_place(tex, group):
+        raise ResumeError(f"Two roles here are called \"{group}\", so lines can only be reworded, not added or removed.")
+    if what not in ("write", "remove", "restore") or ref and not (old or line) or what != "write" and not ref:
+        abort(400)
+    cid = f"m{secrets.token_hex(3)}"  # a new id each time, so the page knows the PDF is out of date
+    rest = [c for c in draft["changes"] if c is not old]
+    instead = old.get("instead") if old and old.get("mine") else old
+    if what == "restore":
+        if not old or not old.get("mine"):
+            abort(400)
+        if old["kind"] == "add":
+            place(draft, tex, old["group"], (instead or {}).get("id", ""), old["id"])
+        draft["changes"], made = rest + ([instead] if instead else []), None
+    elif line:
+        if what == "remove" and line.section == "Summary":
+            raise ResumeError("The summary can't be removed, but you can rewrite it.")
+        made = own_change(job, cid, "edit" if what == "write" else "remove", line, line.section, line.group, text, instead)
+        if what == "remove":
+            place(draft, tex, line.group)
+    elif what == "remove":  # a line that was added
+        place(draft, tex, old["group"], "", old["id"])
+        draft["changes"], made = rest, None
+    else:
+        near = next((l for l in lines.values() if l.group == group and l.section != "Summary"), None) or abort(400)
+        made = own_change(job, cid, "add", None, near.section, group, text, instead)
+        place(draft, tex, group, cid, old["id"] if old else "")
+    if made:
+        add_line_counts(tex, [made])
+        if made["problems"]:
+            raise ResumeError("That line doesn't build in LaTeX. Try simpler formatting.")
+        draft["changes"] = rest + [made]
+    engine.render(tex, draft, [c["id"] for c in draft["changes"] if c.get("mine")])  # says so if a role would be left empty
+    job["build"]["stale"] = True
+    job["accepted"] = [i for i in job["accepted"] if i in {c["id"] for c in draft["changes"]}]
+    job["unplaced"] = [u for u in job.get("unplaced", []) if u["text"] != text]
+    save(job)
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/lines/review")
+def review_lines(job_id):
+    """Claude's view of the user's own lines. A suggested wording may only use what the user wrote."""
+    job = load(job_id)
+    mine = [c for c in (job.get("draft") or {}).get("changes", []) if c.get("mine") and c["new"]]
+    if not mine:
+        raise ResumeError("Change or add a line first.")
+    taken = {c["line"] for c in mine}
+    rest = [{"about": l.group, "text": plain(l.raw)} for l in engine.parse(job["base_tex"]) if l.id not in taken]
+    told = ai.review(brief(job), [{"id": c["id"], "about": c["group"], "text": c["typed"], "before": c["old_text"]} for c in mine], rest)
+    elsewhere = Evidence(current_bases(job), facts())
+    job = load(job_id)
+    terms, by_id = [k["term"] for k in job["keywords"]], {r["id"]: r for r in told}
+    for c in job["draft"]["changes"]:
+        r = by_id.get(c["id"])
+        if not r or not c.get("mine"):
+            continue
+        said, better = Evidence({}, [{"about": c["group"], "text": c["new_text"]}]), ""
+        if r["better"] and not r["good"]:
+            try:
+                tex = engine.to_tex(r["better"])
+                if tex != c["new"] and not engine.check(Line(c["id"], c["section"], c["group"], c["group"], c["new"]), tex, [], terms, said, False, c["new_text"])[1]:
+                    better = r["better"]
+            except ResumeError:
+                pass
+        whole = elsewhere.all + "\n" + c["old_text"]
+        alone = engine.unsupported(c["old_text"], c["new_text"], [], terms, whole) + sorted(set(engine.numbers(c["new_text"])) - set(engine.numbers(whole)))
+        c["review"] = {"good": r["good"], "note": r["note"], "better": better, "alone": list(dict.fromkeys(alone))}
     save(job)
     return view(job)
 

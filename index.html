@@ -110,35 +110,49 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .stages p { grid-column: 2; }
 
 /* workspace */
-.desk { height: calc(100vh - 20px); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1.08fr) minmax(0, 1fr); overflow: hidden; }
-.head { grid-column: 1 / 3; display: flex; gap: 20px 40px; align-items: center; justify-content: space-between; padding: 20px 28px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-.head > div:first-child { flex: 1; min-width: 260px; }
-.score { display: grid; grid-template-columns: auto 300px; gap: 0 16px; align-items: center; }
-.score .big { font-size: 46px; font-weight: 800; letter-spacing: -.05em; line-height: 1; }
-.track { height: 26px; width: 300px; border-radius: 4px; background: var(--mist); position: relative; }
-.blade { height: 100%; border-radius: 4px 2px 2px 4px; background: repeating-linear-gradient(90deg, transparent 0 29px, var(--ink) 29px 30px) 0 0 / 100% 13px no-repeat, repeating-linear-gradient(90deg, transparent 0 5px, #151a3080 5px 6px) 0 0 / 100% 7px no-repeat, var(--tape); border-right: 5px solid var(--indigo); transition: width 1s cubic-bezier(.2, .9, .25, 1); }
+.desk { height: calc(100vh - 20px); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, var(--split, 52%)) minmax(0, 1fr); overflow: hidden; }
+.head { grid-column: 1 / 3; display: flex; gap: 12px 28px; align-items: center; padding: 14px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.head h1 { font-size: 21px; } .head .about { flex: 1; min-width: 240px; } .head .about p { font-size: 13.5px; }
+.head .actions { margin: 0; flex-wrap: nowrap; white-space: nowrap; }
+.score { display: grid; grid-template-columns: auto 180px; gap: 0 14px; align-items: center; }
+.score .big { font-size: 40px; font-weight: 800; letter-spacing: -.05em; line-height: 1; }
+.track { height: 20px; width: 180px; border-radius: 4px; background: var(--mist); position: relative; }
+.blade { height: 100%; border-radius: 4px 2px 2px 4px; background: repeating-linear-gradient(90deg, transparent 0 17px, var(--ink) 17px 18px) 0 0 / 100% 10px no-repeat, var(--tape); border-right: 5px solid var(--indigo); transition: width 1s cubic-bezier(.2, .9, .25, 1); }
 .was { position: absolute; top: -5px; bottom: -5px; border-left: 2px dashed var(--thread); }
-.score p { grid-column: 2; margin-top: 3px; }
+.score p { grid-column: 2; margin-top: 2px; white-space: nowrap; font-size: 12.5px; }
 
 .show-edits, .show-pdf { grid-template-columns: minmax(0, 1fr); }
 .show-edits .head, .show-pdf .head { grid-column: 1; }
 .show-edits .right, .show-pdf .left { display: none; }
-.show-edits .left { padding: 0 max(0px, calc((100% - 1000px) / 2)); }
+.show-edits .sheet { padding-left: max(0px, calc((100% - 1000px) / 2)); padding-right: max(0px, calc((100% - 1000px) / 2)); } .show-edits .split, .show-pdf .split { display: none; }
 .show-pdf .right { border: 0; }
 .show-pdf .view:not(.pdf) { padding-left: max(28px, calc((100% - 860px) / 2)); padding-right: max(28px, calc((100% - 860px) / 2)); }
 .head .switch { background: var(--mist); }
-.left { background: var(--mist); overflow: auto; border-radius: 0 0 0 22px; position: relative; }
-.tools { padding: 16px 28px 0; }
+.left { background: var(--mist); border-radius: 0 0 0 22px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.sheet { flex: 1; min-height: 0; overflow: auto; padding-bottom: 28px; }
+.tools { padding: 12px 24px; gap: 10px 20px; border-bottom: 1px solid var(--line); flex: none; }
+.tools label { display: flex; gap: 8px; align-items: center; font-size: 13.5px; color: var(--soft); min-width: 0; } .tools select { padding: 6px 10px; color: var(--ink); }
+.left > .tools .switch button { padding: 6px 14px; }
+/* the seam between the two sides */
+.split { position: absolute; z-index: 3; left: -8px; top: 0; bottom: 0; width: 15px; cursor: col-resize; touch-action: none; }
+.split::before { content: ""; position: absolute; left: 6px; top: 0; bottom: 0; border-left: 3px dashed transparent; transition: border-color .15s; }
+.split::after { content: ""; position: absolute; left: 4px; top: calc(50% - 22px); height: 44px; width: 7px; border-radius: 4px; background: #b9c3e4; box-shadow: 0 0 0 2px #fff; transition: background .15s; }
+.split:hover::before, .split:focus-visible::before, .sizing .split::before { border-color: var(--thread); } .split:hover::after, .split:focus-visible::after, .sizing .split::after { background: var(--thread); }
+.split:focus-visible { outline: none; box-shadow: none; }
+.sizing, .sizing * { cursor: col-resize !important; user-select: none; } .sizing iframe { pointer-events: none; }
 .switch { display: inline-flex; background: #fff; border-radius: 11px; padding: 3px; }
 .switch button { background: none; color: var(--soft); padding: 7px 16px; border-radius: 8px; }
 .switch [aria-pressed=true] { background: var(--indigo); color: #fff; }
-.tip { background: #fff; border-radius: 12px; padding: 14px 18px; margin: 16px 28px 0; }
+.tip { background: #fff; border-radius: 12px; padding: 14px 18px; margin: 16px 24px 0; }
+.asides { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 14px 24px 0; font-size: 13.5px; color: var(--soft); }
+.asides details[open] { flex: 0 0 100%; order: 1; background: #fff; border-radius: 12px; padding: 12px 16px; color: var(--ink); } .asides summary { font-weight: 600; }
+.asides ul { list-style: disc; padding-left: 18px; } .asides details > :not(summary) { margin-top: 8px; } .asides > p { flex: 1 1 260px; }
 .tip ul { list-style: disc; padding-left: 18px; }
 .notice { background: var(--blush); border-radius: 12px; padding: 13px 18px; white-space: pre-wrap; }
 .errors:empty { display: none; }
-.left > .errors, .left > .notice { margin: 16px 28px 0; }
+.sheet > .errors, .sheet > .notice { margin: 16px 24px 0; }
 
-.paper { background: #fff; margin: 18px 28px 0; padding: 34px 34px 40px; border-radius: 3px; box-shadow: 0 1px 2px #131c5622, 0 14px 34px -18px #131c5655; font: 15px/1.5 var(--resume); overflow-wrap: anywhere; }
+.paper { background: #fff; margin: 14px 24px 0; padding: 30px 34px 36px; border-radius: 3px; box-shadow: 0 1px 2px #131c5622, 0 14px 34px -18px #131c5655; font: 15px/1.5 var(--resume); overflow-wrap: anywhere; }
 .paper .who { text-align: center; }
 .paper .who b { font-size: 24px; line-height: 1.2; }
 .paper .who p { font-size: 13px; }
@@ -159,20 +173,32 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .use { display: inline-flex; gap: 9px; align-items: center; color: var(--ink); font-weight: 600; cursor: pointer; padding: 4px 0; }
 ins { text-decoration: none; background: var(--mint); color: #064a31; border-radius: 3px; padding: 1px 2px; }
 del { color: var(--thread); text-decoration-thickness: 1px; }
-.blocked { margin: 18px 28px 0; } .blocked .edit { background: #fff; box-shadow: inset 3px 0 var(--thread); }
-.buildbar { position: sticky; bottom: 16px; margin: 20px 28px 16px; background: var(--deep); color: #fff; border-radius: 16px; padding: 10px 10px 10px 20px; display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; box-shadow: 0 14px 34px -12px #0a104099; z-index: 2; }
+.can { cursor: text; border-radius: 6px; } .can:hover { background: var(--mist); }
+.pen { position: absolute; right: 4px; top: 1px; padding: 2px 10px; font: 600 13px/1.4 "Avenir Next", Avenir, system-ui, sans-serif; border-radius: 6px; opacity: 0; }
+.can:hover .pen, .pen:focus-visible { opacity: 1; } @media (hover: none) { .can { padding-right: 52px !important; } .pen { opacity: 1; background: var(--mist); color: var(--indigo); } }
+.add, .add:hover { font: 600 13px/1.4 "Avenir Next", Avenir, system-ui, sans-serif; background: none; color: var(--link); padding: 3px 0 3px 16px; } .add:hover { text-decoration: underline; text-underline-offset: 3px; }
+.edit.mine { background: #fffaea; box-shadow: inset 3px 0 var(--tape); }
+.row.why > * + * { margin: 0; } .why .row, .row.why { gap: 4px 18px; margin-top: 5px; } .why .text { font-size: 13.5px; }
+.said { background: #fff; border-radius: 8px; padding: 9px 12px; color: var(--ink); } .said > * + * { margin-top: 6px; } .said .line { font: 15px/1.5 var(--resume); }
+.writer { padding: 12px 14px 14px !important; margin: 8px 0 !important; background: #fff; border-radius: 10px; box-shadow: 0 0 0 2px var(--indigo), 0 12px 30px -14px #131c5680; font: 14px/1.5 "Avenir Next", Avenir, system-ui, sans-serif; } .writer::before { content: none !important; }
+.writer textarea { border: 0; padding: 0; border-radius: 0; font: 15.5px/1.55 var(--resume); resize: none; overflow: hidden; min-height: 26px; display: block; } .writer textarea:focus-visible { outline: none; box-shadow: none; }
+.writer { scroll-margin: 16px; } button:not(.gold) kbd { background: #ffffff2b; } .writer .row { gap: 8px 12px; margin-top: 10px; } .writer button { padding: 6px 14px; } .writer .text { padding: 0; } .writer .bold { font-weight: 800; padding: 6px 12px; } .writer .errors { font-size: 13.5px; } .writer .notice { margin-bottom: 10px; }
+kbd { font: 600 12px/1 system-ui, sans-serif; background: #0000001a; border-radius: 5px; padding: 3px 6px; margin-left: 8px; white-space: nowrap; }
+@media (hover: none) { kbd { display: none; } }
+.blocked { margin: 18px 24px 0; } .blocked .edit { background: #fff; box-shadow: inset 3px 0 var(--thread); }
+.buildbar { flex: none; margin: 0 12px 12px; background: var(--deep); color: #fff; border-radius: 14px; padding: 9px 9px 9px 18px; display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; z-index: 2; }
 .buildbar .warn { color: #ffd9e0; font-size: 13.5px; order: 1; flex: 0 0 100%; } .warn:empty { display: none; }
-.buildbar .gold { margin-left: auto; } .jump { background: #ffffff1f; margin-left: -10px; }
+.buildbar .gold { margin-left: auto; } .jump { background: #ffffff1f; } .jump:first-child { margin-left: -9px; }
 .edit { scroll-margin-top: 20px; }
-@media (prefers-reduced-motion: no-preference) { .left { scroll-behavior: smooth; } }
+@media (prefers-reduced-motion: no-preference) { .sheet { scroll-behavior: smooth; } }
 
-.right { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
+.right { position: relative; display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
 .tabs { display: flex; gap: 4px; padding: 12px 20px 0; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
 .tabs button { background: none; color: var(--soft); border-radius: 0; padding: 8px 12px 12px; box-shadow: none; white-space: nowrap; }
 .tabs button:hover { color: var(--ink); }
 .tabs [aria-selected=true] { color: var(--ink); background: linear-gradient(var(--thread) 0 0) bottom / calc(100% - 24px) 3px no-repeat; }
 .view { flex: 1; overflow: auto; padding: 24px 28px 60px; min-height: 0; }
-.view.pdf { padding: 0; display: flex; flex-direction: column; background: var(--mist); overflow: hidden; }
+.pdf .row { font-size: 13.5px; gap: 6px 14px; } .pdf .row b { font-size: 15px; } .view.pdf { padding: 0; display: flex; flex-direction: column; background: var(--mist); overflow: hidden; }
 .pdf iframe { flex: 1; border: 0; width: 100%; } .pdf p { padding: 10px 20px; background: #fff; }
 .view section + section { margin-top: 38px; }
 .view section > * + * { margin-top: 10px; }
@@ -286,12 +312,11 @@ summary::marker { color: var(--soft); }
 @keyframes stitch { from { transform: translateX(-9px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 @media (min-width: 861px) and (max-width: 1380px) {  /* a half-size tape keeps the header on one row */
-  .head { gap: 14px 24px; } .head h1 { font-size: 22px; }
-  .score { grid-template-columns: auto 150px; gap: 0 12px; } .score .big { font-size: 38px; } .track { width: 150px; }
-  .blade { background: repeating-linear-gradient(90deg, transparent 0 14px, var(--ink) 14px 15px) 0 0 / 100% 11px no-repeat, var(--tape); }
+  .head { gap: 10px 20px; } .score { grid-template-columns: auto 110px; gap: 0 12px; } .score .big { font-size: 34px; } .track { width: 110px; }
+  .blade { background: repeating-linear-gradient(90deg, transparent 0 10px, var(--ink) 10px 11px) 0 0 / 100% 9px no-repeat, var(--tape); }
 }
 @media (max-width: 1080px) {
-  .desk { height: auto; display: block; } .left { border-radius: 0; overflow: visible; }
+  .desk { height: auto; display: block; } .left { border-radius: 0; overflow: visible; } .sheet { overflow: visible; } .split { display: none; } .buildbar { position: sticky; bottom: 12px; box-shadow: 0 14px 34px -12px #0a104099; }
   .right { border: 0; } .view.pdf { height: 80vh; }
 }
 @media (max-width: 860px) {
@@ -301,13 +326,14 @@ summary::marker { color: var(--soft); }
   .side .gold { padding: 7px 14px; } .bg { padding: 7px 10px; }
   .jobs { order: 5; flex: 0 0 100%; display: flex; gap: 6px; } .jobs a { flex: 0 0 190px; background: #ffffff14; }
   .panel { margin: 0; border-radius: 22px 22px 0 0; } .home { padding: 40px 18px 60px; } .slab { padding: 22px 20px 20px 36px; } .slab::before { left: 16px; }
-  .head, .view { padding-left: 18px; padding-right: 18px; } .score { grid-template-columns: auto; } .score p { grid-column: 1; }
-  .tools, .buildbar { margin-left: 0; margin-right: 0; padding-left: 14px; padding-right: 14px; }
-  .paper, .tip, .blocked, .left > .errors, .left > .notice { margin-left: 10px; margin-right: 10px; } .paper { padding: 22px 16px; }
+  .head, .view { padding-left: 18px; padding-right: 18px; }
+  .tools { padding-left: 14px; padding-right: 14px; } .buildbar { margin-left: 10px; margin-right: 10px; } .head .actions { flex-wrap: wrap; }
+  .paper, .tip, .asides, .blocked, .sheet > .errors, .sheet > .notice { margin-left: 10px; margin-right: 10px; } .paper { padding: 22px 16px; }
   .cloth { grid-template-columns: minmax(0, 1fr); gap: 6px; } .cloth div { margin-bottom: 12px; }
   .bars { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; } .bars .bar { grid-column: 1 / 3; grid-row: auto; margin-bottom: 10px; } .bars .quiet { grid-column: 2; } .bars > .bar { order: 0; }
   .between { flex-wrap: wrap; } .meter { grid-template-columns: 104px 1fr auto; } .parts { padding-left: 0; } .bullet ul { columns: 1; }
 }
+@media (max-width: 480px) { .side { padding: 10px; gap: 8px 2px; } .side .gold { margin-left: auto; } .bg { font-size: 13.5px; padding: 6px 7px; gap: 0 4px; } }
 /* the browser extension's side panel */
 .inpanel .top, .inpanel [href="#backup"] { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
 .inpanel .home { padding: 18px 12px 30px; } .inpanel .home h1 { font-size: 26px; margin-bottom: 16px; } .inpanel .slab textarea.long { min-height: 38vh; }
@@ -386,7 +412,7 @@ async function run(message, task) {
   controls.forEach(b => b.disabled = false);
   if (failed) {
     const box = h("p.notice.error", {role: "alert"}, failed instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : failed.message);
-    ([...main.querySelectorAll("#view .errors, .errors")].reverse().find(e => e.parentElement.offsetParent) || main).prepend(box);
+    (main.querySelector(".writer .errors") || [...main.querySelectorAll("#view .errors, .errors")].reverse().find(e => e.parentElement.offsetParent) || main).prepend(box);
     box.scrollIntoView({block: "center"});
   }
 }
@@ -573,6 +599,66 @@ function diff(a, b) {
   return runs.flatMap(([k, w]) => [k === "same" ? w.join(" ") : h(k, null, w.join(" ")), " "]);
 }
 const verb = {edit: "Use this edit", add: "Add this line", remove: "Remove this line"};
+const bare = t => t.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/\*\*+|(?<!\w)\*(?=\S)|(?<=\S)\*(?!\w)/g, "");  // typed text without its marks
+const enter = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ Enter" : "Ctrl Enter";
+let redraw;  // draws the resume side again without touching the PDF
+
+// Nothing the user is typing is lost if the page is drawn again: it lives on the job until it's saved or cancelled.
+const write = (ref, group, text) => {
+  if (working) { nagUntil = Date.now() + 5000; return; }
+  if (job.writing && job.writing.text !== job.writing.start) { focusWriter("Save or cancel this line first."); return; }
+  job.writing = {ref, group, text, start: text};
+  redraw(); focusWriter();
+};
+function focusWriter(note) {
+  const box = main.querySelector(".writer"); if (!box) return;
+  if (note) box.querySelector(".errors").replaceChildren(h("p.notice", {role: "alert"}, note));
+  box.querySelector("textarea").focus({preventScroll: true}); requestAnimationFrame(() => box.scrollIntoView({block: "nearest"}));  // once it has its full height
+}
+const changeLine = (message, body) => run(message, async () => {
+  const id = job.id, j = await api(`/api/jobs/${id}/lines` + (body ? "" : "/review"), body || {});
+  if (job.id !== id) return;
+  const had = new Set(job.draft.changes.map(c => c.id)), was = picked;
+  if (body) delete job.writing;
+  carry(j); job = j;
+  picked = new Set(j.draft.changes.filter(c => c.mine || (had.has(c.id) ? was.has(c.id) : suggested(c))).map(c => c.id));
+  choices[id] = {draft: drafted(j), picked};
+  if (location.hash === "#job/" + id) redraw();
+});
+function writer(w) {
+  const save = () => area.value.trim() === w.start.trim() ? cancel() : changeLine("Checking that it fits.", {do: "write", ref: w.ref, group: w.group, text: area.value});
+  const cancel = () => { delete job.writing; redraw(); };
+  const bold = () => {
+    const [a, b] = [area.selectionStart, area.selectionEnd], t = area.value;
+    area.setRangeText(`**${t.slice(a, b)}**`, a, b, "end");
+    if (a === b) area.setSelectionRange(a + 2, a + 2);
+    area.focus(); typed();
+  };
+  const fit = () => { area.style.height = "auto"; area.style.height = area.scrollHeight + "px"; }, typed = () => { w.text = area.value; fit(); };
+  const area = h("textarea", {value: w.text, rows: 1, "aria-label": w.ref ? "Edit this line" : `New line for ${w.group}`, placeholder: "What did you do, how, and what came of it?", oninput: typed, onkeydown: e => {
+    if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (e.metaKey || e.ctrlKey) save(); }  // a resume line is one paragraph
+    else if (e.key === "Escape") cancel();
+    else if (e.key === "b" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); bold(); }
+  }});
+  requestAnimationFrame(fit);
+  const known = job.draft.changes.find(c => c.id === w.ref);
+  return h("li.writer", null, h("div.errors"), area, h("div.row", null, h("button", {onclick: save}, "Save line", h("kbd", null, enter)), h("button.ghost", {onclick: cancel}, "Cancel"),
+    h("button.ghost.bold", {onclick: bold, title: "Bold", "aria-label": "Bold"}, "B"),
+    w.ref && w.group !== "Summary" && h("button.text.push", {onclick: () => { w.text = w.start; changeLine("Removing the line.", {do: "remove", ref: w.ref}); }}, known && known.kind === "add" && known.mine ? "Delete line" : "Remove from resume")));
+}
+function ownLine(c) {
+  const r = c.review, undo = () => changeLine("Putting it back.", {do: "restore", ref: c.id});
+  return h("li.edit.mine", null,
+    h("div.line", null, c.kind === "edit" ? diff(c.old_text, c.new_text) : h(c.kind === "add" ? "ins" : "del", null, c.kind === "add" ? c.new_text : c.old_text)),
+    h("div.why", null,
+      c.extra_lines > 0 && h("p.flag", null, `Adds ${count(c.extra_lines, "line")} to a full page.`),
+      r && h("div.said", null, h("p", null, h("b", null, r.good ? "Claude would keep this. " : "Claude's note: "), r.note),
+        r.alone.length > 0 && h("p.quiet", null, `Only this line mentions ${r.alone.join(", ")}. Make sure you can back it up in an interview.`),
+        r.better && [h("div.line", null, diff(c.new_text, bare(r.better))), h("button.text", {onclick: () => changeLine("Checking that it fits.", {do: "write", ref: c.id, text: r.better})}, "Use this wording")]),
+      h("div.row", null, h("b", null, {edit: "Your wording", add: "Your line", remove: "You removed this"}[c.kind]),
+        c.kind !== "remove" && h("button.text", {onclick: () => write(c.id, c.group, c.typed)}, "Edit"),
+        h("button.text", {onclick: undo}, c.kind === "remove" ? "Put it back" : c.kind === "add" ? "Delete" : "Undo"))));
+}
 function editLine(c, update) {
   const blocked = c.problems.length > 0, id = "pick-" + c.id;
   const item = h("li.edit", null,
@@ -584,8 +670,9 @@ function editLine(c, update) {
       !blocked && c.inferred.length > 0 && h("p.flag", null, `Your resume doesn't say ${c.inferred.join(" or ")} outright. Use this only if it's true.`),
       !blocked && c.extra_lines > 0 && h("p.flag", null, `Adds ${count(c.extra_lines, "line")} to a full page.`),
       blocked ? h("p.flag", null, `Blocked: ${c.problems.join("; ")}.`)
-        : h("label.use", {htmlFor: id}, h("input", {type: "checkbox", id, checked: picked.has(c.id), onchange: e => {
-          e.target.checked ? picked.add(c.id) : picked.delete(c.id); item.classList.toggle("off", !e.target.checked); update(); }}), verb[c.kind])));
+        : ""), h("div.row.why", null, !blocked && h("label.use", {htmlFor: id}, h("input", {type: "checkbox", id, checked: picked.has(c.id), onchange: e => {
+          e.target.checked ? picked.add(c.id) : picked.delete(c.id); item.classList.toggle("off", !e.target.checked); update(); }}), verb[c.kind]),
+      c.kind !== "remove" && h("button.text", {onclick: () => write(c.id, c.group, job.typed_changes[c.id])}, blocked ? "Write it myself" : "Edit")));
   item.classList.toggle("off", !blocked && !picked.has(c.id));
   return item;
 }
@@ -595,44 +682,50 @@ function paper(update) {
   return h("div.paper", null, h("div.who", null, h("b", null, name), h("p", null, contact)), job.doc.map(b => {
     const opens = b.section !== section && h("h2", null, b.section), titled = b.group !== b.section;
     section = b.section;
+    const w = job.writing;
     const lines = b.lines.map(l => {
       const c = byId[l.change];
+      if (w && w.ref && (w.ref === l.id || w.ref === l.change)) return writer(w);
+      if (c && c.mine) return ownLine(c);
       if (c && !c.problems.length) return editLine(c, update);
-      return l.text && h("li" + (b.section === "Summary" ? ".bare" : ""), null, l.text);
+      const open = () => write(l.id, b.group, job.typed_lines[l.id]);
+      return l.text && h("li.can" + (b.section === "Summary" ? ".bare" : ""), {onclick: () => getSelection().isCollapsed && open()}, l.text,
+        h("button.pen", {"aria-label": "Edit this line", onclick: e => { e.stopPropagation(); open(); }}, "Edit"));
     });
+    if (w && !w.ref && w.group === b.group) lines.push(writer(w));
     return [opens, b.org && h("div.org.between", null, h("span", null, b.org), h("span", null, b.org_dates)),
-      titled && h("h3.between", null, h("span", null, b.group), h("span", null, b.dates || "")), b.tags && h("p.small.quiet", null, b.tags), h("ul", null, lines)];
+      titled && h("h3.between", null, h("span", null, b.group), h("span", null, b.dates || "")), b.tags && h("p.small.quiet", null, b.tags), h("ul", null, lines),
+      b.section !== "Summary" && !(w && !w.ref && w.group === b.group) && h("button.add", {onclick: () => write("", b.group, ""), "aria-label": `Add a line to ${b.group}`}, "Add a line")];
   }));
 }
 function edits() {
   const all = job.draft.changes, ok = all.filter(c => !c.problems.length), blocked = all.filter(c => c.problems.length), why = job.recut_reasons;
+  const fresh = ok.filter(c => c.mine && c.new && !c.review).length, lost = job.unplaced || [];
   const bar = h("div.buildbar"), isRecut = job.mode === "recut";
   const jump = () => {
-    const pane = bar.closest(".left"), all = [...pane.querySelectorAll(".paper .edit")], top = a => a.getBoundingClientRect().top;
+    const pane = main.querySelector(".sheet"), all = [...pane.querySelectorAll(".paper .edit")], top = a => a.getBoundingClientRect().top;
     const line = Math.max(pane.getBoundingClientRect().top, 0) + 30;
     (all.find(a => top(a) > line) || all[0]).scrollIntoView({block: "start"});
   };
   const update = () => {
     const extra = ok.filter(c => picked.has(c.id)).reduce((n, c) => n + c.extra_lines, 0);
-    const built = job.build.tailored && picked.size === job.accepted.length && job.accepted.every(i => picked.has(i));
+    const built = job.build.tailored && !job.build.stale && picked.size === job.accepted.length && job.accepted.every(i => picked.has(i));
     bar.replaceChildren(ok.length > 0 ? h("button.jump", {onclick: jump}, "Next edit") : "", h("b", null, built ? `${count(picked.size, "edit")} in your PDF` : `${picked.size} of ${count(ok.length, "edit")} on`),
+      fresh ? h("button.jump", {onclick: () => job.writing ? focusWriter("Save or cancel this line first.") : changeLine("Reading the lines you wrote.")}, `Review my ${fresh === 1 ? "line" : fresh + " lines"}`) : "",
       h("span.warn", {role: "status"}, !built && extra > 0 ? `These add ${count(extra, "line")}, so it will probably run onto a second page.` : !built && job.build.tailored ? "The PDF doesn't have these choices yet." : ""),
       built ? h("a.button.gold", {href: `/jobs/${job.id}/resume.pdf?download`}, "Download PDF")
-        : h("button.gold", {onclick: () => post("Building your PDF and scoring the changes.", "build", {accepted: [...picked]}, () => { tab = "PDF"; })}, "Build PDF"));
+        : h("button.gold", {"data-go": "", onclick: () => job.writing ? focusWriter("Save or cancel this line first.") : post("Building your PDF and scoring the changes.", "build", {accepted: [...picked]}, () => { tab = "PDF"; })}, "Build PDF", h("kbd", null, enter)));
   };
   update();
-  const base = h("select", {id: "base", onchange: e => tailor(e.target.value)}, state.bases.map(b => h("option", {value: b, selected: b === job.base}, b)));
-  return [
-    h("div.tools.row", null, h("label", {htmlFor: "base"}, "Starting from"), base, h("span.quiet.small", {style: "flex:1;min-width:200px"}, job.base_reason)),
+  return [[h("div.asides", null, h("p", null, ok.length ? "Turn off anything that isn't true, or click any line to write it yourself." : "No safe edits to suggest for this job. Click any line to write it yourself."),
+      job.base_reason && h("details", null, h("summary", null, `Why ${job.base}`), h("p", null, job.base_reason)),
+      why.length > 0 && h("details", null, h("summary", null, "Small edits may not be enough"), h("ul", null, why.map(w => h("li", null, w))), h("button.text", {onclick: () => swap("recut")}, "Try Recut"))),
     job.build.pages > job.build.max_pages && h("p.notice", null, `This version runs to ${job.build.pages} pages. Turn off a change that adds a line, then build again.`),
+    lost.length > 0 && h("div.tip", null, h("b", null, "These lines of yours have no matching role here"), h("ul.small", null, lost.map(u => h("li", null, `${bare(u.text)} (${u.group})`)))),
     isRecut && h("div.tip.stack", null, h("p", null, `This is your Recut. Bullets may also be in a new order. Projects now run: ${job.doc.filter(b => b.section === "Projects").map(b => b.group).join(", then ")}.`),
       h("button.text", {onclick: () => tailor(job.base)}, "Go back to small edits")),
-    why.length > 0 && h("div.tip", null, h("div.row", null, h("b", null, "Small edits may not be enough here"), h("button.text.push", {onclick: () => swap("recut")}, "Try Recut")),
-      h("ul.small", null, why.map(w => h("li", null, w)))),
-    h("p.quiet.small.tools", null, ok.length ? "Read each edit and turn off anything that isn't true. The PDF shows the real layout." : "No safe edits to suggest for this job."),
     paper(update),
-    blocked.length > 0 && h("details.blocked", null, h("summary", null, `${count(blocked.length, "suggestion")} blocked by the rules`), h("ul", null, blocked.map(c => editLine(c, update)))),
-    bar];
+    blocked.length > 0 && h("details.blocked", null, h("summary", null, `${count(blocked.length, "suggestion")} blocked by the rules`), h("ul", null, blocked.map(c => editLine(c, update))))], bar];
 }
 function recut() {
   const typed = job.typed ||= {}, asked = job.questions || [];  // unsent answers, kept while you look around
@@ -641,7 +734,7 @@ function recut() {
   const answers = asked.map((q, i) => h("textarea", {id: "q" + i, value: (known(q) || {}).text || "", oninput: keep}));
   const abouts = asked.map((q, i) => { const now = known(q) ? known(q).about : q.about;
     return h("select", {id: "about" + i, onchange: keep}, h("option", {value: ""}, "No single role or project"), state.groups.map(g => h("option", {value: g, selected: g === now}, g))); });
-  return h("div.tip.stack", {style: "padding:24px 28px 30px;margin-bottom:28px"}, h("h2", null, "A deeper version for this job"),
+  return h("div.tip.stack", {style: "padding:24px 28px 30px"}, h("h2", null, "A deeper version for this job"),
     job.recut_reasons.length > 0 && h("ul", null, job.recut_reasons.map(w => h("li", null, w))),
     h("p.quiet", null, asked.length ? "Answer what you can. Blank answers are skipped, and an answer that says no or never isn't used as evidence. The new version replaces your current edits."
       : "Recut asks about experience your resume leaves out, then rewrites and reorders it around this job and company. You still approve every line."),
@@ -654,9 +747,9 @@ function recut() {
 
 // ---------- tabs ----------
 const views = {
-  PDF: () => [job.version && h(`p.row${job.version === job.final ? ".finalbar" : ""}`, null, h("b", null, `Version ${job.version}`), job.version === job.final && h("span.badge", null, "Final"), finalButton(job.version, "push")),
+  PDF: () => [job.version && h(`p.row${job.version === job.final ? ".finalbar" : ""}`, null, h("b", null, `Version ${job.version}`), job.version === job.final && h("span.badge", null, "Final"), h("a.push", {href: `/jobs/${job.id}/resume.tex?download`}, "LaTeX"), finalButton(job.version)),
     h("iframe", {title: "Resume PDF", src: `/jobs/${job.id}/resume.pdf?v=${Date.now()}#toolbar=0&navpanes=0&view=FitH`}),
-    h("p.small", null, job.build.tailored ? ["Also available as ", h("a", {href: `/jobs/${job.id}/resume.tex?download`}, "LaTeX"), "."] : `Your ${job.base} resume, unchanged. Build the PDF to see your edits.`)],
+    !job.build.tailored && h("p.small", null, `Your ${job.base} resume, unchanged. Build the PDF to see your edits.`)].filter(Boolean),
 
   Versions: () => {
     if (!job.versions.length) return h("section", null, h("h2", null, "No versions yet"), h("p", null, "Each PDF you build is saved here, so you can go back to any of them."));
@@ -865,7 +958,7 @@ function finalButton(n, extra) {
 }
 function loadButton(n) {
   // Suggestions that were never built aren't in any version, so ask before replacing them.
-  let ask = !job.build.tailored;
+  let ask = !job.build.tailored || job.build.stale || job.draft.changes.some(c => c.mine && !job.accepted.includes(c.id));
   return h("button.text", {onclick: e => {
     if (ask) { ask = false; e.target.textContent = "Your current edits aren't saved. Replace them?"; return; }
     const id = job.id;
@@ -883,12 +976,16 @@ function bullets(results) {
   });
 }
 
+const carry = j => { for (const k of ["typed", "asking", "thread", "writing"]) if (job[k]) j[k] ||= job[k]; };  // what's typed but not sent
+const drafted = j => JSON.stringify(j.draft.changes.map(c => [c.id, c.new]));
+const suggested = c => !c.problems.length && !c.inferred.length && (job.mode === "recut" || c.extra_lines <= 0);
 function showJob(j, fresh) {
-  if (job && job.id === j.id) { j.typed ||= job.typed; j.asking ||= job.asking; j.thread ||= job.thread; }
+  if (job && job.id === j.id) carry(j);
   job = j;
   if (!job.draft) return progress(null);
-  const draft = JSON.stringify(job.draft.changes.map(c => [c.id, c.new])), last = choices[job.id];
-  picked = last && last.draft === draft ? last.picked : new Set(job.build.tailored ? job.accepted : job.draft.changes.filter(c => !c.problems.length && !c.inferred.length && (job.mode === "recut" || c.extra_lines <= 0)).map(c => c.id));
+  const w = job.writing, draft = drafted(job), last = choices[job.id];
+  if (w && w.ref && !job.typed_lines[w.ref] && !job.typed_changes[w.ref]) delete job.writing;  // its line is gone
+  picked = last && last.draft === draft ? last.picked : new Set([...(job.build.tailored ? job.accepted : job.draft.changes.filter(suggested).map(c => c.id)), ...job.draft.changes.filter(c => c.mine).map(c => c.id)]);
   choices[job.id] = {draft, picked};
   const before = job.score_before.total, after = job.score_after && job.score_after.total, now = after ?? before;
   const blade = h("div.blade", {style: `width:${fresh ? before : now}%`});
@@ -908,9 +1005,16 @@ function showJob(j, fresh) {
   };
   const side = (name, text) => h("button", {"aria-pressed": pane === name, onclick: () => swap(name)}, text);
   const left = h("div.left");
-  const showEdits = () => left.replaceChildren(...[h("div.tools", null, h("div.switch", {role: "group", "aria-label": "How much to change"}, side("edits", job.mode === "recut" ? "Recut edits" : "Small edits"), side("recut", "Recut"))),
-    h("div.errors"), pane === "edits" ? edits() : recut()].flat(3).filter(Boolean));
-  swap = name => { pane = name; showEdits(); left.scrollTop = 0; };
+  const showEdits = () => {
+    const [body, bar] = pane === "edits" ? edits() : [recut()], at = left.querySelector(".sheet")?.scrollTop || 0;
+    const base = h("select", {id: "base", onchange: e => tailor(e.target.value)}, state.bases.map(b => h("option", {value: b, selected: b === job.base}, b)));
+    const sheet = h("div.sheet", null, h("div.errors"), body);
+    left.replaceChildren(...[h("div.tools.row", null, h("div.switch", {role: "group", "aria-label": "How much to change"}, side("edits", job.mode === "recut" ? "Recut edits" : "Small edits"), side("recut", "Recut")),
+      pane === "edits" && h("label.push", {htmlFor: "base"}, "Starting from ", base)), sheet, bar].filter(Boolean));
+    sheet.scrollTo({top: at, behavior: "instant"});
+  };
+  redraw = showEdits;
+  swap = name => { pane = name; showEdits(); left.querySelector(".sheet").scrollTo({top: 0, behavior: "instant"}); };
   const layouts = {edits: "Edits", both: "Both", pdf: "PDF"};
   const layout = h("div.switch", {role: "group", "aria-label": "What to show"}, Object.keys(layouts).map(name => h("button", {onclick: () => { kept("layout", name); show(name); }}, layouts[name])));
   const show = name => {
@@ -918,12 +1022,20 @@ function showJob(j, fresh) {
     [...layout.children].forEach((b, i) => b.setAttribute("aria-pressed", Object.keys(layouts)[i] === name));
   };
   show(kept("layout") in layouts ? kept("layout") : "both");
+  // The seam: drag it, use the arrow keys, or double-click to go back to the middle.
+  const size = to => { const n = Math.min(75, Math.max(25, to)); main.style.setProperty("--split", n + "%"); seam.setAttribute("aria-valuenow", Math.round(n)); kept("split", n); };
+  const seam = h("div.split", {role: "separator", tabIndex: 0, "aria-orientation": "vertical", "aria-label": "Resize the two sides", "aria-valuemin": 25, "aria-valuemax": 75, title: "Drag to resize, double-click to reset",
+    onpointerdown: e => { if (e.button) return; e.preventDefault(); seam.focus({focusVisible: false}); seam.setPointerCapture(e.pointerId); document.body.classList.add("sizing"); },
+    onpointermove: e => { if (!seam.hasPointerCapture(e.pointerId)) return; const box = main.getBoundingClientRect(); size(100 * (e.clientX - box.left) / box.width); },
+    onlostpointercapture: () => document.body.classList.remove("sizing"), ondblclick: () => size(52),
+    onkeydown: e => { const step = {ArrowLeft: -2, ArrowRight: 2, Home: -100, End: 100}[e.key]; if (step) { e.preventDefault(); size(+seam.getAttribute("aria-valuenow") + step); } }});
+  size(+kept("split") || 52);
   main.replaceChildren(
-    h("header.head", null, h("div", null, h("h1", null, job.role), h("p.quiet", null, job.company, job.level && `, ${job.level}`, job.url && [", ", link(job.url, "original posting")],
-      job.versions.length > 0 && [", ", h("button.text", {onclick: () => { if (main.classList.contains("show-edits")) show("both"); open("Versions"); view.scrollIntoView({block: "nearest"}); }}, count(job.versions.length, "saved version"))]), actions()), layout,
+    h("header.head", null, h("div.about", null, h("h1", null, job.role), h("p.quiet", null, job.company, job.level && `, ${job.level}`, job.url && [", ", link(job.url, "original posting")],
+      job.versions.length > 0 && [", ", h("button.text", {onclick: () => { if (main.classList.contains("show-edits")) show("both"); open("Versions"); view.scrollIntoView({block: "nearest"}); }}, count(job.versions.length, "saved version"))])), actions(), layout,
       h("div.score", {role: "img", "aria-label": after == null ? `Score ${before} out of 100` : `Score ${after} out of 100, was ${before}`}, h("span.big", null, String(now)), h("div.track", null, blade, after != null && h("div.was", {style: `left:${before}%`})),
-        h("p.quiet.small", null, after == null ? "out of 100, before any edits" : `out of 100, was ${before}`))),
-    left, h("div.right", null, tabs, view));
+        h("p.quiet.small", null, after == null ? "out of 100 before edits" : `out of 100, was ${before}`))),
+    left, h("div.right", null, seam, tabs, view));
   showEdits(); open(tab);
   reopen = () => open(tab);
 }
@@ -1237,6 +1349,14 @@ async function route() {
     else newJob();
   } catch (e) { main.className = "panel plain"; main.replaceChildren(h("p.notice", {role: "alert"}, e.message)); }
 }
+// Command or Control and Enter press the page's main button. Other boxes on the page have buttons of their own.
+addEventListener("keydown", e => {
+  if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey) || document.querySelector("dialog[open]")) return;
+  if (e.target.matches("textarea, input[type=text]") && e.target.id !== "jd") return;
+  if (working) { nagUntil = Date.now() + 5000; return; }
+  const go = main.querySelector("[data-go]:not(:disabled)");
+  if (go) { e.preventDefault(); go.click(); }
+});
 addEventListener("hashchange", async () => { await route(); tellPanel(); });
 // The panel's button adds the page to your prep while that's what you're looking at.
 const prepping = () => tab === "Prep" && job && job.draft && (job.final || job.version) && location.hash === "#job/" + job.id;

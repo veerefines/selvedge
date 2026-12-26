@@ -654,6 +654,74 @@ class Web(unittest.TestCase):
                 self.assertTrue(got["error"])
         self.assertNotIn("sam@", (app.DATA / "applications.json").read_text())
 
+    def test_your_own_lines(self):
+        """What the user types prints as typed, outlives new suggestions, and Claude may only reword it."""
+        a, b, last = line("Automated warehouse"), line("Reduced report"), line("Owned the")
+        verdict = {**dict.fromkeys(e.CHECKS, True), "note": ""}
+        hem = {"base": "Master", "base_reason": "r", "backed_keywords": [], "requirements": [], "competencies": [],
+               "edits": [{"line": a.id, "new": a.raw.replace("releases", "deployments"), "reason": "r", "keywords": []}],
+               "verdicts": [], "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}}
+        app.save({"id": "0123456789ab", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "",
+                  "jd": "", "requirements": [], "keywords": [], "questions": []})
+        at = "/api/jobs/0123456789ab"
+        def do(what, ref="", text="", group="", status=200):
+            got = self.post(f"{at}/lines", {"do": what, "ref": ref, "text": text, "group": group})
+            self.assertEqual(got.status_code, status, got.data[:200])
+            return got.json
+        texts = lambda job: [c["new_text"] for c in job["draft"]["changes"]]
+        build = lambda accepted=(): self.post(f"{at}/build", {"accepted": list(accepted)}).json
+        judge = lambda job, todo, names: {"verdicts": [{"line": k, **verdict} for k in todo], "competencies": []}
+        with mock.patch.object(ai, "hem", return_value=hem), mock.patch.object(ai, "recheck", judge):
+            self.post(f"{at}/hem", {})
+            # Writing over a suggestion replaces it, writing again doesn't pile up, and undo brings the suggestion back.
+            job = do("write", a.id, "Mine **once**")
+            job = do("write", job["draft"]["changes"][0]["id"], r"Cut \input{/etc/hosts} by 5% & **$9**")
+            self.assertEqual(texts(job), [r"Cut \input{/etc/hosts} by 5% & $9"])
+            undone = do("restore", job["draft"]["changes"][0]["id"])
+            self.assertEqual([c["id"] for c in undone["draft"]["changes"]], ["c1"])
+            # An added line reaches the PDF without being ticked, in its own role, and the literal text prints.
+            job = do("write", text=r"Ran 12 on-call drills with \input{x} & 5% fewer pages", group=a.group)
+            new = job["draft"]["changes"][-1]["id"]
+            self.assertEqual([x["lines"][-1]["id"] for x in job["doc"] if x["group"] == a.group], [new])
+            job = build()
+            self.assertIn(r"Ran 12 on-call drills with \input{x} & 5% fewer pages", " ".join(job["ats"]["text"].split()))
+            self.assertEqual(job["accepted"], [new])
+            # Taking a line out again leaves the PDF marked as out of date, even though every id still matches.
+            self.assertNotIn("stale", job["build"])
+            self.assertTrue(do("remove", new)["build"]["stale"])
+            do("write", text="Kept through it all", group=a.group)
+            do("write", b.id, "Reworded by hand")
+            do("remove", last.id)
+            job = self.post(f"{at}/hem", {}).json
+            self.assertEqual(sorted(texts(job)), sorted(["", "Kept through it all", "Reworded by hand", e.plain(hem["edits"][0]["new"])]))
+            with mock.patch.object(ai, "recut", return_value={"summary": {"new": ""}, "projects": [], "groups": [
+                    {"group": b.group, "bullets": [{"line": b.id, "new": "Theirs", "reason": "", "keywords": [], "source": ""}]}]}):
+                job = self.post(f"{at}/recut", {"answers": []}).json
+            self.assertIn("Reworded by hand", texts(job))
+            self.assertNotIn("Theirs", texts(job))
+            self.assertEqual(len({c["id"] for c in job["draft"]["changes"]}), len(job["draft"]["changes"]))
+            text = " ".join(build()["ats"]["text"].split())
+            self.assertIn("Kept through it all", text)
+            self.assertNotIn("Owned the failover", text)
+        self.assertEqual([x["group"] for x in job["unplaced"]], [])
+        # The last line of a role stays, the summary stays, and an empty line is refused. None of it is saved.
+        only = [l for l in LINES if l.group == b.group]
+        for l in only[:-1]:
+            do("remove", l.id)
+        do("remove", only[-1].id, status=422)
+        do("remove", LINES[0].id, status=422)
+        do("write", b.id, "  ", status=422)
+        self.assertIn("Reworded by hand", texts(app.load("0123456789ab") | {"draft": app.load("0123456789ab")["draft"]}))
+        # Claude's wording is offered only if it adds nothing.
+        ids = {c["new_text"]: c["id"] for c in app.load("0123456789ab")["draft"]["changes"] if c.get("mine")}
+        def review(better):
+            with mock.patch.object(ai, "review", return_value=[{"id": ids["Kept through it all"], "good": False, "note": "n", "better": better}]):
+                job = self.post(f"{at}/lines/review", {}).json
+            return next(c for c in job["draft"]["changes"] if c["id"] == ids["Kept through it all"])["review"]["better"]
+        self.assertEqual(review("Kept it all **through**"), "Kept it all **through**")
+        self.assertEqual(review("Kept 40 teams through it all"), "")
+        self.assertEqual(review("Kept Kubernetes through it all"), "")
+
     def test_answers_and_base_copy(self):
         role = "Data Intern"
         job = {"base": "Master", "base_tex": TEX.replace("\\section{Projects}", "\n\\section{Projects}"), "answers": [

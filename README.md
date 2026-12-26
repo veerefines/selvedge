@@ -39,6 +39,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 |---|---|
 | **Hem** | Small edits that bring out what the job asks for, starting from the closest of your resumes. |
 | **Recut** | A deeper rebuild. It asks what your resume leaves out, then reorders and rewrites around your answers. |
+| **Your own edits** | Click any line to reword or remove it, or add a new one. Claude then reviews what you wrote, and can only suggest wording that uses your own facts. |
 | **Score** | 0 to 100 for impact, presentation and competencies, before and after your edits. |
 | **Fit check** | Before the longer work starts: what you match, what's missing, and rules such as sponsorship or graduation dates that could rule you out. |
 | **Research** | Company facts with sources, and keywords counted across similar postings. |
@@ -58,7 +59,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 3. **Research.** It looks up the company and similar postings. Company facts need a quote found on the page they link to.
 4. **Suggest edits.** Claude proposes changes to the closest of your resumes.
 5. **Check them.** Anything your resume or approved facts don't back up is blocked.
-6. **You approve.** Turn off whatever you don't want.
+6. **You decide.** Turn off whatever you don't want, and change or add lines yourself.
 7. **Build the PDF.** You get the finished resume, its score and the ATS check.
 
 Claude reads, researches and suggests. Checking edits, building the PDF, adding up the score and counting keywords are plain code you can read in [`engine.py`](engine.py) and [`ai.py`](ai.py).

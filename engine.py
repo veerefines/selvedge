@@ -43,12 +43,22 @@ class Line:
 
 # ---------- text helpers ----------
 
+SPELLED = [(r"\textbackslash{}", "\\"), (r"\textasciitilde{}", "~"), (r"\textasciicircum{}", "^"), (r"\textless{}", "<"),
+           (r"\textgreater{}", ">"), (r"\{", "{"), (r"\}", "}")]
+
+
 def plain(tex):
     """LaTeX to the text a reader sees."""
     t = re.sub(r"\\href\{[^{}]*\}", "", tex).replace("$|$", "|")
     t = re.sub(r"\\([%&$#_])", r"\1", t)
+    # Characters LaTeX has to spell out wait as private ones, so the clean-up below doesn't take them for markup.
+    for i, (code, _) in enumerate(SPELLED):
+        t = t.replace(code, chr(0xE000 + i))
     t = re.sub(r"\\[A-Za-z]+\*?", "", t)
-    t = re.sub(r"[{}]", "", t).replace("--", "–").replace("``", '"').replace("''", '"')
+    t = re.sub(r"[{}]", "", t)
+    for i, (_, char) in enumerate(SPELLED):
+        t = t.replace(chr(0xE000 + i), char)
+    t = t.replace("---", "—").replace("--", "–").replace("``", '"').replace("''", '"')
     return re.sub(r"\s+", " ", t).strip()
 
 
@@ -398,8 +408,66 @@ def escape(text):
     text = re.sub(r'(^|[\s(])"', r"\1“", text).replace('"', "”")
     odd = sorted({c for c in text if c not in marks and not " " <= c <= "~" and not "À" <= c <= "ž"})
     if odd:
-        raise ResumeError(f"The letter has characters this template can't print: {' '.join(odd)}. Replace them, then try again.")
+        raise ResumeError(f"This has characters the template can't print: {' '.join(odd)}. Replace them, then try again.")
     return "".join(marks.get(c, c) for c in text)
+
+
+def to_text(tex):
+    """A resume line as something to type in: **bold**, *italic* and [text](link)."""
+    out, i = [], 0
+    marks = {"tech": "**", "metric": "**", "textbf": "**", "textit": "*", "emph": "*"}
+
+    def arg(at):  # the text in the braces that open at `at`, and where they end
+        depth = 0
+        for j in range(at, len(tex)):
+            depth += (tex[j] == "{" and tex[j - 1] != "\\") - (tex[j] == "}" and tex[j - 1] != "\\")
+            if not depth:
+                return tex[at + 1:j], j + 1
+        return tex[at + 1:], len(tex)
+    while i < len(tex):
+        m = re.compile(r"\\([A-Za-z]+)\*?\s*(?=\{(?!\}))").match(tex, i)
+        if m and m[1] == "href":
+            url, end = arg(m.end())
+            inner, i = arg(end) if tex[end:end + 1] == "{" else ("", end)
+            out.append(f"[{plain(inner)}]({re.sub(r'\\([%&#_])', r'\1', url)})")
+        elif m:
+            inner, i = arg(m.end())
+            mark, inner = marks.get(m[1], ""), to_text(inner)
+            out.append(mark + (inner.replace("**", "") if mark == "**" else inner) + mark if inner.strip() else inner)
+        else:
+            end = re.compile(r"\\[A-Za-z]+\*?\s*\{(?!\})").search(tex, i + 1)
+            end = end.start() if end else len(tex)
+            piece = tex[i:end]
+            said = plain(piece)
+            out.append(" " * piece[:1].isspace() + said + " " * (bool(said) and piece[-1:].isspace()))
+            i = end
+    return "".join(out).strip()
+
+
+def to_tex(text):
+    """The other way round. Everything else in the text prints as typed, so it can't act as a command."""
+    text = " ".join(text.split())
+    link = re.compile(r"\[([^\[\]]+)\]\((https?://[\w./?=&%#:+~,@-]+)\)")
+
+    def plainly(t):
+        return escape(t).replace(r"\textbar{}", "$|$").replace(r"\textquotedbl{}", "''")
+
+    def styled(t):
+        for mark, command in (("***", r"\textbf{\textit{"), ("**", r"\textbf{"), ("*", r"\textit{")):
+            parts = re.split((r"(?<!\w)" if mark == "*" else "") + re.escape(mark) + r"(?=\S)(.+?)(?<=\S)" + re.escape(mark), t, maxsplit=1)
+            if len(parts) == 3:
+                return styled(parts[0]) + command + styled(parts[1]) + "}" * command.count("{") + styled(parts[2])
+        return plainly(t)
+    # Links are set aside first, so a mark inside an address isn't read as bold.
+    links = [r"\href{%s}{\underline{%s}}" % (re.sub(r"([%&#_])", r"\\\1", m[2]), plainly(m[1])) for m in link.finditer(text)]
+    for n, part in enumerate(links):
+        text = link.sub(f"Ŀ{n}Ŀ", text, count=1)
+    out = styled(text)
+    for n, part in enumerate(links):
+        out = out.replace(f"Ŀ{n}Ŀ", part)
+    if not plain(out):
+        raise ResumeError("Write something first, or remove the line.")
+    return out
 
 
 def person(tex):

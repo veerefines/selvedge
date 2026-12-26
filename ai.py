@@ -282,6 +282,17 @@ class FitCheck(BaseModel):
     conditions: list[Condition]
 
 
+class LineReview(BaseModel):
+    id: str
+    good: bool
+    note: str
+    better: str
+
+
+class LineReviews(BaseModel):
+    lines: list[LineReview]
+
+
 # ---------- plumbing ----------
 
 def _claude(*args, **options):
@@ -396,7 +407,7 @@ def fetch_posting(url, copied=""):
     else:
         page = postings.page(url)
     if page.get("exact"):
-        return page["exact"]
+        return {**page["exact"], "exact": True}  # word for word, so nobody has to look it over
     if len(page["text"]) < 300:
         raise AIError(said[page["why"]])
     post = _run(
@@ -597,6 +608,24 @@ fit: whether the candidate's level and job function match, and whether small edi
 in one or two sentences.""",
         Hem, effort="high")
     return out.model_dump()
+
+
+def review(job, lines, resume):
+    """What Claude thinks of lines the user wrote themselves. app.py checks any rewrite against the user's own words."""
+    out = _run(
+        "You review resume lines a candidate wrote by hand, as a frank, kind hiring manager would. " + UNTRUSTED,
+        _data(job=job, my_lines=lines, rest_of_resume=resume) + """
+
+Judge each of my_lines, with its id.
+- good: true if you'd leave it as it is.
+- note: one or two short sentences to the candidate as "you". Say what works or what holds it back: is it clear, specific \
+and active, does it say why it mattered, does it repeat another line, does it help for this job? If a claim would raise a \
+question in an interview, say which.
+- better: if good is false and wording can fix it, the whole line rewritten, otherwise empty. Use only facts, names and \
+numbers from that same line. Never add a result, tool or figure: if one is missing, ask for it in note instead. Keep it \
+about as long. Mark bold as **bold**, like the original, and keep any [text](link) exactly.""",
+        LineReviews)
+    return [r.model_dump() for r in out.lines]
 
 
 def recheck(job, bullets, competencies):
