@@ -9,7 +9,7 @@ from engine import ResumeError
 
 NOTE = "selvedge-backup.json"  # marks a zip as ours: {"version", "made"}
 JOB = re.compile(r"jobs/([0-9a-f]{12})/((?:job|final|applied|kit|prep)\.json|(?:resume|letter)\.(?:tex|pdf)|versions/\d{1,6}/(?:version\.json|resume\.(?:tex|pdf)))")
-TOP = ("profile.json", "chats_read.json", "sheet.json")
+TOP = ("profile.json", "about.json", "chats_read.json", "sheet.json")
 RESUME = re.compile(r"resumes/([^/\\\0]+\.tex)")
 LIMIT = 1_000_000_000  # bytes, unpacked
 
@@ -76,7 +76,7 @@ def restore(file, data, base_dir, samples):
     if new:
         put("profile.json", mine + new)
         done["facts"] = len(new)
-    for name in ("chats_read.json", "sheet.json"):
+    for name in ("about.json", "chats_read.json", "sheet.json"):
         if name in parsed and not (data / name).exists():
             put(name, parsed[name])
 

@@ -275,6 +275,41 @@ def prep_view(job):
             "plan": plan, "stale": p["stale"]}
 
 
+# ---------- fit check ----------
+# job["fit_check"]: {"requirements": {id: {"status", "quote", "why"}}, "conditions": the same by position in job["filters"],
+#  "said": {position: whether the user says they meet it}}, or {"error"} if it couldn't be done
+
+def about_me():
+    """The user's own note on visas, dates and places. Only the fit check reads it, so it can't end up in a resume or letter."""
+    return read(DATA / "about.json", {}).get("text", "")
+
+
+def fit_view(job):
+    """The verdict is worked out here, from the items, so it can't disagree with them."""
+    saved = job.get("fit_check")
+    if not saved or "error" in saved:
+        return saved
+    # Citizenship or a degree can be listed as both. It's a condition then, and counts once.
+    also = lambda q: any(f["found"] and (engine.quoted_in(q["quote"], f["quote"], 2) or engine.quoted_in(f["quote"], q["quote"], 2)) for f in job["filters"])
+    asked = [{"text": q["text"], "need": q["need"], **saved["requirements"][q["id"]]} for q in job["requirements"] if not also(q)]
+    conditions = []
+    for n, f in enumerate(job["filters"]):
+        c = {**f, "asks": f["quote"], **saved["conditions"][str(n)], "said": saved["said"].get(str(n))}
+        if c["said"] is not None:
+            c["status"] = "meets" if c["said"] else "conflicts"
+        conditions.append(c)
+    musts = [q["status"] for q in asked if q["need"] == "must"] or [q["status"] for q in asked]
+    missing = musts.count("missing")
+    if any(c["status"] == "conflicts" for c in conditions) or missing * 2 > len(musts):
+        verdict = "skip"
+    elif not asked:
+        verdict = ""
+    else:
+        verdict = "stretch" if missing or musts.count("partly") * 2 > len(musts) else "apply"
+    return {"verdict": verdict, "requirements": asked, "conditions": conditions,
+            "missing": missing, "asked": len(musts), "unknown": sum(c["status"] == "unknown" for c in conditions)}
+
+
 # ---------- shared pieces ----------
 
 @lru_cache(maxsize=16)
@@ -389,8 +424,8 @@ def view(job):
             why.append("Some useful edits were too big for Hem.")
         if job["score_after"] and job["score_after"]["total"] < RECUT_BELOW:
             why.append(f"The tailored score is {job['score_after']['total']}, under {RECUT_BELOW}.")
-    hidden = {"rechecks", "verdicts", "base_tex"}
-    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "applied": applied(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why,
+    hidden = {"rechecks", "verdicts", "base_tex", "fit_check"}
+    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, "check": fit_view(job), **version_list(job["id"]), "applied": applied(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why,
                     "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
                     "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
                     "notes": {i: v["note"] for i, v in job.get("verdicts", {}).items()},
@@ -508,6 +543,60 @@ def new_job():
            "keywords": [{**k, "from": "job", "seen": []} for k in found["keywords"]]}
     save(job)
     return view(job)
+
+
+@app.post("/api/jobs/<job_id>/fit")
+def check_fit(job_id):
+    """Is this job worth tailoring for? One request, before the longer ones. No web search."""
+    job, about = load(job_id), about_me()
+    own = engine.material(evidence_for(job), current_bases(job))
+    texts = [text for _, text in own["items"] + own["heads"]]
+    asks = {**{k: job[k] for k in ("company", "role", "level")},
+            "requirements": [{k: q[k] for k in ("id", "text", "need", "quote")} for q in job["requirements"]],
+            "conditions": [{"id": f"c{n}", "text": f["text"], "quote": f["quote"]} for n, f in enumerate(job["filters"])]}
+    try:
+        out = ai.fit_check(asks, [{"about": about, "text": text} for about, text in own["items"] + own["heads"]], about,
+                           f"{datetime.now():%B %-d, %Y}")
+    except ai.AIError as e:
+        got = {"error": str(e)}
+    else:
+        # A match, or a condition that rules them out, needs words the user really wrote.
+        def checked(found, blank, places, words):
+            if not found or found["status"] == blank:
+                return {"status": blank, "quote": "", "why": found["why"] if found else ""}
+            if any(engine.quoted_in(plain(found["quote"]), t, words) for t in places):
+                return {"status": found["status"], "quote": plain(found["quote"]), "why": found["why"]}
+            return {"status": blank, "quote": "", "why": "Selvedge couldn't find anything you've written that settles this."}
+        met, ruled = {q["id"]: q for q in out["requirements"]}, {c["id"]: c for c in out["conditions"]}
+        got = {"requirements": {q["id"]: checked(met.get(q["id"]), "missing", texts, 2) for q in job["requirements"]},
+               "conditions": {str(n): checked(ruled.get(f"c{n}") if f["found"] else None, "unknown", [*texts, about], 1)
+                              for n, f in enumerate(job["filters"])}, "said": {}}
+    job = load(job_id)
+    old = job.get("fit_check") or {}
+    if "error" in got and "said" in old:
+        raise ai.AIError(got["error"])  # keep the check they have
+    if "said" in got:
+        got["said"] = old.get("said", {})
+    job["fit_check"] = got
+    save(job)
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/fit/answer")
+def answer_condition(job_id):
+    """The user says whether they meet a condition, or takes it back with null."""
+    job, n, meets = load(job_id), request.json.get("n"), request.json.get("meets")
+    if n not in range(len(job["filters"])) or "said" not in job.get("fit_check", {}) or meets not in (True, False, None):
+        abort(400)
+    job["fit_check"]["said"][str(n)] = meets
+    save(job)
+    return view(job)
+
+
+@app.post("/api/about")
+def save_about():
+    write(DATA / "about.json", {"text": str(request.json.get("text", "")).strip()[:2000]})
+    return jsonify(about=about_me())
 
 
 @app.post("/api/jobs/<job_id>/research")
@@ -901,7 +990,7 @@ def chats():
 def get_profile():
     done = set(read(DATA / "chats_read.json", []))
     listed = [{"id": i, "title": c["title"], "date": c["date"], "read": i in done} for i, c in chats().items()]
-    return jsonify(facts=profile(), chats=sorted(listed, key=lambda c: c["date"], reverse=True))
+    return jsonify(facts=profile(), about=about_me(), chats=sorted(listed, key=lambda c: c["date"], reverse=True))
 
 
 @app.post("/api/chats/<chat_id>")

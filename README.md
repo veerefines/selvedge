@@ -40,6 +40,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Hem** | Small edits that bring out what the job asks for, starting from the closest of your resumes. |
 | **Recut** | A deeper rebuild. It asks what your resume leaves out, then reorders and rewrites around your answers. |
 | **Score** | 0 to 100 for impact, presentation and competencies, before and after your edits. |
+| **Fit check** | Before the longer work starts: what you match, what's missing, and rules such as sponsorship or graduation dates that could rule you out. |
 | **Research** | Company facts with sources, and keywords counted across similar postings. |
 | **ATS check** | Reads your finished PDF back as a parser would, and flags anything lost. |
 | **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
@@ -52,11 +53,12 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 ## How it works
 
 1. **Read the job.** It pulls out the requirements, the keywords, and anything that could rule you out.
-2. **Research.** It looks up the company and similar postings. Company facts need a quote found on the page they link to.
-3. **Suggest edits.** Claude proposes changes to the closest of your resumes.
-4. **Check them.** Anything your resume or approved facts don't back up is blocked.
-5. **You approve.** Turn off whatever you don't want.
-6. **Build the PDF.** You get the finished resume, its score and the ATS check.
+2. **Check the fit.** It compares the job with your resumes and says whether it's worth applying, a stretch or one to skip. Clear matches carry on by themselves. Otherwise it waits for you.
+3. **Research.** It looks up the company and similar postings. Company facts need a quote found on the page they link to.
+4. **Suggest edits.** Claude proposes changes to the closest of your resumes.
+5. **Check them.** Anything your resume or approved facts don't back up is blocked.
+6. **You approve.** Turn off whatever you don't want.
+7. **Build the PDF.** You get the finished resume, its score and the ATS check.
 
 Claude reads, researches and suggests. Checking edits, building the PDF, adding up the score and counting keywords are plain code you can read in [`engine.py`](engine.py) and [`ai.py`](ai.py).
 
@@ -188,6 +190,7 @@ Selvedge has no accounts, analytics or server of its own.
 |---|---|
 | Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
 | Resume text, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
+| Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your tracker | Read from Google, with a copy kept in this folder. Never sent to Claude. |

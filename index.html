@@ -207,6 +207,10 @@ summary::marker { color: var(--soft); }
 .kit li { border-top: 1px solid var(--line); padding: 10px 0; } .kit li > * + * { margin-top: 4px; } .kit .risky li { border: 0; background: var(--blush); border-radius: 10px; padding: 12px 16px; margin-top: 8px; }
 .kit .use { font-size: 13.5px; } .kit iframe { width: 100%; height: 620px; border: 1px solid var(--line); border-radius: 10px; }
 
+/* fit check */
+.verdict { border-radius: 14px; padding: 16px 18px; background: var(--mint); } .verdict.stretch { background: #FFF1C9; } .verdict.skip { background: #FDE7EA; }
+.verdict h2 { margin: 0 0 4px; } .check section { margin-top: 26px; } .check li.claim > * + * { margin-top: 4px; }
+
 /* prep */
 .prep .kind { font-weight: 700; margin-top: 18px; } .prep li.claim > * + * { margin-top: 4px; } .prep .claim ul { list-style: disc; padding-left: 18px; }
 .prep .claim li { padding: 3px 0; } .prep ol { counter-reset: q; } .prep ol > li { counter-increment: q; padding-left: 34px; position: relative; } .prep ol > li::before { content: counter(q); position: absolute; left: 0; font-weight: 700; color: var(--link); }
@@ -470,6 +474,39 @@ function actions() {
   draw();
   return row;
 }
+const verdicts = {apply: "Worth applying", stretch: "A stretch", skip: "Probably skip this one", "": "Not enough to go on"};
+const called = c => c.verdict === "apply" && c.unknown ? "Good match, if you meet the conditions" : verdicts[c.verdict];
+const settled = c => c.verdict === "apply" && !c.unknown;
+function verdict(c) {
+  const ruled = c.conditions.filter(x => x.status === "conflicts").length;
+  const why = [ruled && `${count(ruled, "condition")} in the posting ${ruled === 1 ? "rules" : "rule"} you out.`,
+    c.asked > 0 && (c.missing ? `Your resumes don't show ${c.missing} of the ${count(c.asked, "main requirement")}.` : "Your resumes show something for every main requirement."),
+    c.unknown > 0 && `Check ${count(c.unknown, "condition")} below yourself.`].filter(Boolean).join(" ");
+  return h("div.verdict" + (settled(c) ? "" : c.verdict === "skip" ? ".skip" : ".stretch"), {role: "status"}, h("h2", null, called(c)), h("p", null, why));
+}
+function conditions(c) {
+  const id = job.id, says = {meets: "You meet this.", conflicts: "This rules you out.", unknown: "Selvedge can't tell."};
+  const answer = (n, meets) => run("Saving your answer.", async () => { const j = await api(`/api/jobs/${id}/fit/answer`, {n, meets});
+    if (job.id !== id || location.hash !== "#job/" + id) return;
+    job.check = j.check; job.draft ? reopen() : progress(null); });
+  return h("section", null, h("h2", null, "Conditions that can rule you out"),
+    h("ul", null, c.conditions.map((x, n) => h("li.claim", null, h("b", null, x.text), x.found ? h("p.quiet.small", null, "The posting says: ", h("q", null, x.asks)) : h("p.flag.small", null, "Couldn't find this wording in the posting. Check it yourself."),
+      h("p.small" + (x.status === "meets" ? "" : ".flag"), null, x.said === null ? (x.status === "unknown" && x.why) || `${says[x.status]} ${x.why}` : x.said ? "You said this is fine." : "You said this rules you out."),
+      x.said === null && x.quote && h("p.quiet.small", null, "You wrote: ", h("q", null, x.quote)),
+      h("div.row.small", null, x.said !== null ? h("button.text", {onclick: () => answer(n, null)}, "Undo") : [x.status !== "meets" && h("button.ghost", {onclick: () => answer(n, true)}, "Fine for me"), x.status !== "conflicts" && h("button.ghost", {onclick: () => answer(n, false)}, "Rules me out")])))),
+    h("p.quiet.small", null, "Get asked this a lot? ", h("a", {href: "#background"}, "Write it down once"), " and every new check will use it."));
+}
+function fitCheck() {
+  const c = job.check, id = job.id, marks = {shown: "", partly: " no", missing: " no"};
+  const redo = h("button.ghost", {onclick: () => run("Checking the fit.", async () => { const j = await api(`/api/jobs/${id}/fit`, {}); if (location.hash === "#job/" + id) { job = j; progress(null); } })}, "Check again");
+  if (c.error) return h("div.check", null, h("p.notice", null, `The fit check didn't finish. ${c.error}`), h("div.row", {style: "margin:12px 0"}, redo));
+  const order = {missing: 0, partly: 1, shown: 2}, rows = [...c.requirements].sort((a, b) => (b.need === "must") - (a.need === "must") || order[a.status] - order[b.status]);
+  return h("div.check", null, verdict(c), c.conditions.length > 0 && conditions(c),
+    rows.length > 0 && h("section", null, h("h2", null, "What they ask for"), h("ul.list", null, rows.map(q => h("li", null, h("span", {className: "mark" + marks[q.status]}),
+      h("span", null, h("b", null, q.text), q.need === "must" && h("span.quiet.small", null, " required")),
+      h("span.small" + (q.status === "shown" ? ".quiet" : ".flag"), null, q.status === "shown" ? h("q", null, q.quote) : `${q.status === "partly" ? "Partly. " : "Not shown. "}${q.why}`))))),
+    h("div.row", {style: "margin:20px 0"}, redo));
+}
 function progress(now) {
   const read = `${count(job.requirements.length, "requirement")} and ${count(job.keywords.filter(k => k.from === "job").length, "keyword")} found in the description.`;
   const looked = job.market_error !== undefined;
@@ -480,20 +517,28 @@ function progress(now) {
   main.className = "panel plain";
   main.replaceChildren(h("h1", null, job.role), h("p.quiet", null, job.company), actions(), h("div.errors", {style: "margin-top:18px"}),
     h("ol.stages", null, stage("Read the job description", true, false, read),
+      stage("Check the fit", !!job.check, now === "fit", now === "fit" ? "Comparing the job with your resumes, before spending more of your plan on it." : job.check ? (job.check.error ? "Couldn't be checked." : called(job.check) + ".") : ""),
       stage("Research the company and similar postings", looked, now === "research", now === "research" ? "Opening the company's pages, recent news and current postings. This can take a few minutes." : found),
       stage("Tailor your resume", false, now === "hem", now === "hem" ? "Matching your resumes to the job and checking every edit against them. This can take a few minutes." : "")),
-    now ? "" : h("button", {onclick: pipeline}, looked ? "Tailor my resume" : "Continue"));
+    !now && job.check && !looked ? fitCheck() : "",
+    now ? "" : h("button", {onclick: () => pipeline()}, job.check?.verdict === "skip" ? "Tailor it anyway" : looked || job.check ? "Tailor my resume" : "Continue"));
 }
+// Stops after the fit check unless it's a clear yes, so the long part only runs on jobs you want.
 function pipeline() {
   const mine = job, here = () => location.hash === "#job/" + mine.id;
   if (working) return run();
-  const next = mine.market_error === undefined ? "research" : "hem";
+  const next = mine.market_error !== undefined ? "hem" : mine.check ? "research" : "fit";
   const draw = (j, stage) => { under = stage && {job: j, stage}; if (here()) { job = j; progress(stage); } };
   draw(mine, next);
   return run(`Working on ${mine.company}.`, async () => {
     let j = mine;
     try {
-      if (next === "research") {
+      if (next === "fit") {
+        j = await api(`/api/jobs/${mine.id}/fit`, {});
+        if (j.check.error || !settled(j.check)) return draw(j, null);
+        draw(j, "research");
+      }
+      if (next !== "hem") {
         j = await api(`/api/jobs/${mine.id}/research`, {});
         draw(j, "hem");
       }
@@ -642,7 +687,7 @@ const views = {
           h("span.small" + (q.shown_by ? ".quiet" : ".flag"), null, q.shown_by ? `Closest thing you've said: “${q.shown_by}”` : "Nothing you've said shows this")))),
         job.dropped > 0 && h("p.quiet.small", null, `${count(job.dropped, "item")} left out because the description doesn't say it.`),
         job.duties.length > 0 && h("details", null, h("summary", null, "What you'd be doing"), h("ul", {style: "list-style:disc;padding:6px 0 0 18px"}, job.duties.map(d => h("li", null, d.text))))),
-      h("section", null, h("h2", null, "Check before you apply"), h("p.quiet.small", null, job.filters.length ? "Conditions in the posting that can rule someone out. Selvedge doesn't know whether you meet them." : "No conditions such as work authorization or graduation dates were found. Check the posting yourself."),
+      job.check?.conditions?.length ? [verdict(job.check), conditions(job.check)] : h("section", null, h("h2", null, "Check before you apply"), h("p.quiet.small", null, job.filters.length ? "Conditions in the posting that can rule someone out. Selvedge doesn't know whether you meet them." : "No conditions such as work authorization or graduation dates were found. Check the posting yourself."),
         h("ul", null, job.filters.map(f => h("li.claim", null, h("b", null, f.text), h("br"), f.found ? h("q", null, f.quote) : h("span.flag.small", null, "Couldn't find this wording in the posting. Check it yourself."))))),
       h("section", null, h("h2", null, "Keywords"),
         h("p.quiet.small", null, read ? `Counts come from the text of ${count(read, "similar posting")} opened for this job.` : `No similar postings to compare. ${job.market_error || ""}`),
@@ -1066,13 +1111,14 @@ async function background() {
     main.querySelectorAll(".notice.error").forEach(n => n.remove());
     try {
       const saved = await api("/api/profile", {facts: data.facts, deleted: gone});
-      if (redraw) { data = saved; draw(); }
+      if (redraw) { data = {...saved, about: data.about}; draw(); }
       refresh();
     } catch (e) { if (here()) (main.querySelector(".errors") || main).prepend(h("p.notice.error", {role: "alert"}, `That change wasn't saved. ${e.message}`)); }
   });
   function draw() {
     if (!here()) return;
     const add = h("input", {type: "text", id: "add", placeholder: "I ran the on-call rota for four banks"});
+    const about = h("textarea", {id: "about", value: data.about, rows: 3, maxLength: 2000, placeholder: "I need visa sponsorship after graduating. I finish in May 2027 and can work anywhere in the US.", oninput: () => { data.about = about.value; saved.textContent = "Not saved yet."; }}), saved = h("p.quiet.small", {role: "status"});
     const go = h("button", {onclick: () => run("Reading your chats, one at a time.", async () => {
       try { for (const id of [...ticked]) { data = await api("/api/chats/" + encodeURIComponent(id), {}); ticked.delete(id); } } finally { draw(); }
     })});
@@ -1090,6 +1136,9 @@ async function background() {
           : h("p", null, "No export found yet. In Claude, open Settings, then Privacy, then Export data. Unzip what you're emailed into a folder named “Claude Export” inside the project, then reload this page.")),
       h("section.part", null, h("h2", null, "Waiting for your approval"), facts(waiting, "Nothing waiting.")),
       h("section.part", null, h("h2", null, "Approved"), facts(approved, "No approved facts yet.")),
+      h("section.part.stack", null, h("label.field", {htmlFor: "about"}, "For the fit check"),
+        h("p.quiet", null, "Work authorization, graduation date, where you can work, when you can start. Only the fit check uses this. It never goes into a resume or letter."), about,
+        h("button.ghost", {onclick: () => run("Saving.", async () => { data.about = (await api("/api/about", {text: about.value})).about; saved.textContent = "Saved."; })}, "Save"), saved),
       h("section.part.stack", null, h("label.field", {htmlFor: "add"}, "Add a fact yourself"), add,
         h("button.ghost", {onclick: () => { if (add.value.trim()) { data.facts.push({text: add.value, about: "", approved: true}); save(); } }}, "Add fact")));
   }
@@ -1194,7 +1243,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) retur
 async function catchUp() {
   await refresh();
   if (!job || location.hash !== "#job/" + job.id) return;
-  const mark = j => JSON.stringify([j.version, j.final, j.applied, j.versions, j.draft, j.accepted, j.market_error]);
+  const mark = j => JSON.stringify([j.version, j.final, j.applied, j.versions, j.draft, j.accepted, j.market_error, j.check]);
   const mine = job, now = await api("/api/jobs/" + mine.id);
   if (job === mine && !working && mark(now) !== mark(mine)) showJob(now);
 }

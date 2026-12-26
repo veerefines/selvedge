@@ -569,6 +569,49 @@ class Web(unittest.TestCase):
             self.assertEqual([(p.name, p.read_text()) for p in bases.glob("*.tex")], [(name, TEX + "% mine\n")])
             self.assertEqual(app.profile()[0]["text"], "I ran on-call.")
 
+    def test_fit_check(self):
+        job = {"id": "fedcbafedcba", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "x", "keywords": [],
+               "requirements": [{"id": f"r{n}", "text": f"R{n}", "need": "must", "quote": "q"} for n in (1, 2, 3)],
+               "filters": [{"text": "Clearance", "quote": "clearance", "found": True}, {"text": "Made up", "quote": "z", "found": False}]}
+        app.save(job)
+        at, real = f"/api/jobs/{job['id']}", "Automated warehouse releases with GitHub Actions"
+        self.post("/api/about", {"text": "I have no security clearance."})
+
+        def check(statuses, quote=real, conditions=(("c0", "unknown", ""),)):
+            out = {"requirements": [{"id": f"r{n}", "status": s, "quote": quote, "why": "w"} for n, s in enumerate(statuses, 1)],
+                   "conditions": [{"id": i, "status": s, "quote": q, "why": "w"} for i, s, q in conditions]}
+            with mock.patch.object(ai, "fit_check", return_value=out) as call:
+                got = self.post(f"{at}/fit", {}).json
+            self.sent = str(call.call_args)
+            return got["check"]
+        with mock.patch.object(e, "BASE_DIR", e.ROOT / "Sample Resumes"):
+            for statuses, verdict in ((["shown"] * 3, "apply"), (["shown", "shown", "partly"], "apply"), (["shown", "partly", "partly"], "stretch"),
+                                      (["shown", "shown", "missing"], "stretch"), (["shown", "missing", "missing"], "skip")):
+                self.assertEqual(check(statuses)["verdict"], verdict, statuses)
+            self.assertEqual(check(["shown"] * 3, "Ran Kubernetes for a national bank")["missing"], 3)  # invented
+            ruled = check(["shown"] * 3, conditions=[("c0", "conflicts", "no security clearance"), ("c1", "conflicts", "no security clearance")])
+            self.assertEqual((ruled["verdict"], [c["status"] for c in ruled["conditions"]]), ("skip", ["conflicts", "unknown"]))
+            self.assertIn("no security clearance", self.sent)
+            self.assertEqual(check(["shown"] * 3, conditions=[("c0", "conflicts", "is not a citizen")])["verdict"], "apply")
+            # The user's answers count without another request, and survive a second check.
+            answer = lambda n, meets: self.post(f"{at}/fit/answer", {"n": n, "meets": meets})
+            self.assertEqual(answer(0, False).json["check"]["verdict"], "skip")
+            self.assertEqual(check(["shown"] * 3)["verdict"], "skip")
+            self.assertEqual([answer(0, None).json["check"][k] for k in ("verdict", "unknown")], ["apply", 2])
+            self.assertEqual((answer(5, True).status_code, answer(0, "yes").status_code), (400, 400))
+            with mock.patch.object(ai, "fit_check", side_effect=ai.AIError("offline")):
+                self.assertIn("offline", self.post(f"{at}/fit", {}).json["error"])  # keeps the check there was
+                self.assertEqual(app.load(job["id"])["fit_check"]["requirements"]["r1"]["status"], "shown")
+                app.save({**job, "requirements": []})
+                self.assertEqual(self.post(f"{at}/fit", {}).json["check"], {"error": "offline"})
+            self.assertEqual(check([])["verdict"], "")
+            app.save({**job, "requirements": [*job["requirements"], {"id": "r4", "text": "Clearance", "need": "must", "quote": "active clearance needed"}],
+                      "filters": [{"text": "Clearance", "quote": "active clearance", "found": True}]})
+            self.assertEqual(check(["shown"] * 3 + ["missing"])["verdict"], "apply")  # a condition, so not a missing skill too
+        # The note is only for this: nothing that writes a resume or letter can see it.
+        self.assertNotIn("clearance", str(app.facts()) + app.evidence_for(job).all)
+        self.assertEqual(app.profile(), [])
+
     def test_applied_and_delete(self):
         job = {"id": "ba9876543210", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "",
                "requirements": [], "keywords": []}
@@ -955,6 +998,10 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
             got = self.ask(lambda: ai.company("Acme", "SWE", "jd"), {"angles": [], "claims": [
                 {"kind": "stack", "text": "t", "url": "https://a.example", "quote": quote}]}, [("https://a.example", page)])
             self.assertEqual(got["dropped"], 0, quote)
+
+    def test_fit_check_cannot_search(self):
+        self.ask(lambda: ai.fit_check({}, [], "", "today"), {"requirements": [], "conditions": []})
+        self.assertEqual([argv[argv.index("--tools") + 1] for argv, _, _ in self.sent], [""])
 
     def test_interview_reports_need_real_quotes_and_count_once(self):
         story, copy = "Acme asked me two graph questions in one hour.", "https://b.example"

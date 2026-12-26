@@ -263,6 +263,25 @@ class Prep(BaseModel):
     ask: list[AskThem]
 
 
+class Met(BaseModel):
+    id: str
+    status: Literal["shown", "partly", "missing"]
+    quote: str
+    why: str
+
+
+class Condition(BaseModel):
+    id: str
+    status: Literal["meets", "conflicts", "unknown"]
+    quote: str
+    why: str
+
+
+class FitCheck(BaseModel):
+    requirements: list[Met]
+    conditions: list[Condition]
+
+
 # ---------- plumbing ----------
 
 def _claude(*args, **options):
@@ -424,6 +443,26 @@ company's own name.""",
     # Missing a work-authorization or graduation rule costs more than a false alarm, so these are flagged, not dropped.
     filters = [{**f, "found": quoted_in(f["quote"], jd, words=1)} for f in got["filters"]]
     return {**got, **kept, "filters": filters, "dropped": sum(len(got[part]) - len(kept[part]) for part in kept)}
+
+
+def fit_check(job, candidate, about, today):
+    """How the candidate compares with the job, item by item. app.py checks the quotes and decides the verdict."""
+    out = _run(
+        "You compare a candidate with a job, strictly and fairly, so they can decide whether to apply. " + UNTRUSTED,
+        _data(today=today, job=job, candidate=candidate, about_me=about or "Nothing yet.") + """
+
+candidate is everything on their resumes. about_me is their own note on work authorization, dates and places. Return every id once.
+
+requirements: shown if the material clearly meets it, partly if it meets some of it or comes close (4 years when 5 are asked for), otherwise missing. If it lists alternatives, one is enough. quote is the words, copied exactly from one text of candidate, that best show it, at least three words, or empty if missing.
+
+conditions: these can rule someone out.
+- meets or conflicts only when candidate or about_me says so, with a quote copied exactly from it. Compare dates carefully.
+- unknown when neither says, with an empty quote. Never guess work authorization, citizenship, clearance or willingness to move from a name, school, employer or address.
+- A deadline that has passed is unknown. Say in why that it has passed.
+
+why: one short, plain sentence to the candidate as "you", saying what matches or what's missing.""",
+        FitCheck)
+    return out.model_dump()
 
 
 def market(company, role, level, known):
