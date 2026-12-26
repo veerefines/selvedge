@@ -50,7 +50,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
 | **Which resume works best** | How often each resume and each kind of tailoring got further, with a plain warning when there are too few to tell. |
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
-| **Any resume to start from** | Add yours from Word, PDF or any LaTeX template. Anything lost on the way is listed before you save it. |
+| **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
 | **New roles** | Roles from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Tailor for one in a click. |
 | **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
@@ -117,7 +117,7 @@ Open **http://127.0.0.1:5050** and paste a job. It starts with the sample resume
 
 <br>
 
-Open **Background** and choose **Add a resume**. It takes Word, PDF or any LaTeX template. Claude sorts your words into Selvedge's layout, then code compares both versions and lists anything that went missing or wasn't in your file. You see the finished page before you add it.
+Open **Background** and choose **Add a resume**. It takes a Word file, a PDF, or a LaTeX file in any template. If your LaTeX is split over several files, use the PDF. Claude sorts your words into Selvedge's layout, then code compares both versions and lists words that went missing or weren't in your file. It can't tell whether a line landed under the wrong job, so read the preview. You see the finished page before you add it.
 
 Your resume takes on Selvedge's look: it keeps your words, not your fonts or columns. PDFs lose their bold text and link addresses, so use the Word or LaTeX file if you have one.
 

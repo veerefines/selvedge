@@ -386,8 +386,8 @@ def own_change(job, cid, kind, line, section, group, text, instead=None):
 
 def in_one_place(tex, group):
     """False if two roles share a title. Reordering goes by title, so their lines would end up mixed."""
-    at = [i for i, l in enumerate(engine.parse(tex)) if l.group == group]
-    return bool(at) and at[-1] - at[0] == len(at) - 1
+    at = [int(l.id[1:]) - 1 for l in engine.parse(tex) if l.group == group]
+    return bool(at) and not any("\\begin{bullets}" in row for row in tex.split("\n")[at[0]:at[-1]])
 
 
 def place(draft, tex, group, new="", old=""):

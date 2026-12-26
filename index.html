@@ -322,7 +322,7 @@ summary::marker { color: var(--soft); }
 .chats { max-height: 340px; overflow: auto; background: var(--mist); border-radius: 14px; padding: 8px 16px; }
 .chats label { display: flex; gap: 12px; padding: 7px 0; align-items: center; }
 
-.busy { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 13px 22px; border-radius: 14px; z-index: 5; display: flex; gap: 16px; align-items: center; box-shadow: 0 16px 40px -12px #000a; max-width: calc(100vw - 32px); }
+.busy { position: fixed; width: max-content; max-width: calc(100vw - 32px); left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 13px 22px; border-radius: 14px; z-index: 5; display: flex; gap: 16px; align-items: center; box-shadow: 0 16px 40px -12px #000a; max-width: calc(100vw - 32px); }
 .busy::before { content: ""; width: 54px; flex: none; height: 0; border-top: 3px dashed var(--tape); animation: stitch 1s linear infinite; }
 @keyframes stitch { from { transform: translateX(-9px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
@@ -1319,12 +1319,12 @@ async function background() {
     const samples = own.some(r => r.sample);
     const list = h("ul.owned", null, own.map(r => h("li", null, h("b", null, r.name), h("span.quiet.small", null, r.sample ? "Sample, an invented person" : r.person))));
     if (!read) return [list, h("p.quiet", null, samples ? "Add your own to replace the samples." : "Keep one for each kind of role you apply to. Selvedge starts from whichever is closest."),
-      h("div.row", null, h("button", {onclick: () => file.click()}, "Add a resume"), h("span.quiet.small", null, "Word, PDF or any LaTeX template"), file)];
+      h("div.row", null, h("button", {onclick: () => file.click()}, "Add a resume"), h("span.quiet.small", null, "Word, PDF or LaTeX, in any layout"), file)];
     const name = h("input", {type: "text", id: "called", value: read.name, placeholder: "SWE", maxLength: 30, oninput: () => read.name = name.value});
     return [list, h("div.fresh", null, h("iframe", {title: "Your resume in Selvedge's layout", src: `/api/resumes/read.pdf?v=${read.id}#toolbar=0&navpanes=0&view=FitH`}), h("div.stack", null,
       h("h3", null, "Check it before you add it"),
       h("p.small", null, `Your words, in Selvedge's own look, on ${count(read.pages, "page")}. Read it through: every resume you tailor will start from this.`),
-      read.lost.length > 0 ? h("div.notice", null, h("b", null, "Not everything arrived"), h("ul", null, read.lost.slice(0, 12).map(t => h("li", null, t))), read.lost.length > 12 && h("p", null, `And ${read.lost.length - 12} more.`)) : h("p.small", null, h("b", null, "Nothing is missing. "), "Every line of your file was found in it."),
+      read.lost.length > 0 ? h("div.notice", null, h("b", null, "Check these lines. Some of their words are missing"), h("ul", null, read.lost.slice(0, 12).map(t => h("li", null, t))), read.lost.length > 12 && h("p", null, `And ${read.lost.length - 12} more.`)) : h("p.small", null, h("b", null, "Every word arrived. "), "Make sure each line sits under the right job."),
       read.new.length > 0 && h("p.notice", null, h("b", null, "Not in your file: "), read.new.slice(0, 30).join(", ")),
       h("form.stack", {onsubmit: e => { e.preventDefault(); run("Adding your resume.", async () => { own = (await api("/api/resumes", {id: read.id, name: name.value})).resumes; read = null; await refresh(); draw(); }); }},
         h("div", null, h("label.field", {htmlFor: "called"}, "What should it be called?"), name), h("div.row", null, h("button", null, "Add to my resumes"), h("button.ghost", {type: "button", onclick: () => { read = null; draw(); }}, "Don't add it")))))];

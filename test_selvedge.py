@@ -766,10 +766,23 @@ class Web(unittest.TestCase):
         lines = e.parse(tex)
         self.assertEqual([l.section for l in lines], ["Experience", "Experience", "More Projects", "Technical Skills"])  # no summary, so no summary line
         self.assertEqual(e.plain(lines[0].raw), line.replace("**", ""))
-        self.assertFalse(app.in_one_place(tex.replace("Ran 77 audits", "x").replace("\\role{Analyst}", "\\role{Lead}\n\\begin{bullets}\n\\item y\n\\end{bullets}\n\\role{Analyst}"), "Analyst"))
         lost, new = importer.compare(text, tex, "docx")
         self.assertIn("Fluent in 3 languages", lost)
         self.assertIn("77", new)
+        self.assertEqual([l.group for l in lines[:2]], ["Analyst", "Analyst (Harborline)"])  # one title twice: neither may borrow the other's facts
+        self.assertNotIn("77", e.Evidence({"SWE": tex}).scope("Experience", "Analyst"))
+        draft = {"changes": [], "order": {"Analyst (Harborline)": [lines[1].id]}}
+        self.assertEqual(e.render(tex, draft, []), tex)
+        self.assertEqual([b["dates"] for b in e.layout(tex, draft)[:2]], ["", ""])
+        dropped = {**found, "skills": [{"label": "", "items": "SQL, Tableau"}]}
+        self.assertTrue(any("Python" in l for l in importer.compare(text, importer.make(dropped), "docx")[0]))  # one word of a long line
+        cv = "\n".join((r"\documentclass{moderncv}", r"\name{José}{Example}", r"\email{jose@example.com}", r"\social[github]{jose-example}", r"\begin{document}", ""))
+        got = importer.read("cv.tex", (cv + "word " * 60 + "\\end{document}").encode())
+        for part in ("Jos\u00e9", "jose@example.com", "github.com/jose-example"):  # these sit above the document
+            self.assertIn(part, got)
+        with self.assertRaisesRegex(e.ResumeError, "other files"):
+            importer.read("cv.tex", (cv + "\\input{experience}" + "word " * 60 + "\\end{document}").encode())
+        self.assertEqual(importer._printable("Nguy\u1ec5n \u2605"), "Nguyen ")
         (base / sample.name).write_bytes(sample.read_bytes())
         (base / "Mine_Resume_SWE.tex").write_text(TEX + "% mine")
         with mock.patch.object(e, "BASE_DIR", base), mock.patch.object(ai, "sort_resume", return_value=found):

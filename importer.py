@@ -2,6 +2,7 @@
 
 Claude sorts the words into sections. Code then compares both versions, so anything lost or added is shown before it's saved."""
 import re
+import unicodedata
 import zipfile
 from io import BytesIO
 from xml.etree import ElementTree
@@ -12,6 +13,8 @@ import engine
 from engine import ResumeError, escape, norm, plain, to_tex
 
 LIMIT = 10_000_000
+ABOUT = ("name|firstname|lastname|familyname|givenname|author|title|position|tagline|address|location|email|phone|mobile|homepage|website|social|github|"
+         "gitlab|linkedin|twitter|orcid|extrainfo|personalinfo|quote")
 LONGEST = 40_000  # characters of text; a resume is a tenth of that
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
@@ -54,8 +57,15 @@ def _word(data):
 
 def _latex(tex):
     """The body of a .tex file without comments. Commands stay: they show Claude what's a heading, a link or bold."""
-    tex = re.sub(r"(?<!\\)%.*", "", tex)
-    return tex.split("\\begin{document}")[-1].split("\\end{document}")[0]
+    head, found, body = re.sub(r"(?<!\\)%.*", "", tex).partition("\\begin{document}")
+    if not found:
+        head, body = "", head
+    if re.search(r"\\(?:input|include|subfile|import)\b", body):
+        raise ResumeError("This file loads its sections from other files, so most of your resume isn't in it. Add the PDF instead.")
+    head = re.sub(r"\\(phone|social)\[\w*\]", r"\\\1", re.sub(r"\\social\[(github|linkedin|gitlab)\]\{(?:in/)?", lambda m: "\\social{%s.com/%s" % (m[1], "in/" * (m[1] == "linkedin")), head))
+    # moderncv, Awesome-CV and others keep the name and contact details above the document.
+    about = [m[0] for m in re.finditer(r"^[ \t]*\\(?:%s)\b[ \t]*(?:\[[^\]\n]*\]|\{(?:[^{}\n]|\{[^{}\n]*\})*\})+" % ABOUT, head, re.M)]
+    return "\n".join(about) + "\n" + body.split("\\end{document}")[0]
 
 
 def read(name, data):
@@ -84,6 +94,12 @@ def read(name, data):
     return text
 
 
+def _printable(text):
+    """Characters the template has no letter for lose their accent (ễ), or go. compare() still sees the file's own spelling."""
+    keep = lambda c: " " <= c <= "~" or "À" <= c <= "ž" or c in "–—’‘“”…£\u00a0\t\n‑"
+    return "".join(c if keep(c) else "".join(x for x in unicodedata.normalize("NFD", c) if keep(x)) for c in unicodedata.normalize("NFC", text.translate(SWAPS)))
+
+
 def _href(url, text):
     if re.fullmatch(r"(?:https?://|mailto:)[\w./?=&%#:+~,@-]+", url):
         return r"\href{%s}{\underline{%s}}" % (re.sub(r"([%&#_])", r"\\\1", url), escape(text))
@@ -97,7 +113,7 @@ def _bullets(lines, gap=False):
 
 def make(found):
     """Selvedge's LaTeX for what Claude sorted. Everything goes through escape(), so nothing in it can act as a command."""
-    clean = lambda v: v.translate(SWAPS) if isinstance(v, str) else [clean(x) for x in v] if isinstance(v, list) else \
+    clean = lambda v: _printable(v) if isinstance(v, str) else [clean(x) for x in v] if isinstance(v, list) else \
         {k: clean(x) for k, x in v.items()} if isinstance(v, dict) else v
     f, calm = clean(found), lambda text: text.title() if text.isupper() else text
     f["name"] = calm(f["name"])
@@ -160,12 +176,11 @@ def compare(source, tex, kind):
     lost = []
     for line in source.replace("**", "").split("\n"):
         line = re.sub(r"<(?:https?|mailto)[^>]*>", " ", line)
-        gone = [w for w in _words(line) if w not in have and w not in glued]
-        words = _words(line)
-        if gone and (any(re.search(r"\d", w) for w in gone) or len(gone) > 1 or len(words) < 6):
+        gone = [w for w in _words(line) if w not in have and not (kind == "pdf" and len(w) > 3 and w in glued)]
+        if gone:
             lost.append(re.sub(r"^[^\w(+]+", "", " ".join(line.split()))[:300])
     whole = "".join(_words(source))
-    new = [w for w in dict.fromkeys(_words(result)) if w not in original and w not in whole]
+    new = [w for w in dict.fromkeys(_words(result)) if w not in original and not (kind == "pdf" and len(w) > 3 and w in whole)]
     known = {"education", "experience", "projects", "technical", "skills", "more", "mailto", "https", "http"}
     headings = {"experience", "education", "projects", "skills", "employment", "work", "professional", "summary", "technical", "academic", "relevant", "personal", "selected",
                 "profile", "objective", "about", "me", "career", "core", "competencies", "key", "and", "history", "qualifications", "highlights"}

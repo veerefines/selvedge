@@ -131,18 +131,40 @@ def bases():
     return out
 
 
+def titles(rows):
+    """{row number: the name of the job or degree that starts there}. A title used twice gets its employer added, so each
+    job keeps its own lines and its own evidence. Only the name used here changes, never the printed title."""
+    out, org = {}, ""
+    for i, row in enumerate(rows):
+        s = row.strip()
+        if s.startswith("\\entry{"):
+            org, name = plain(brace_args(s)[0]).split(" | ")[0], plain(brace_args(rows[i + 1])[0])
+        elif s.startswith("\\role{"):
+            name = plain(brace_args(s)[0])
+        else:
+            continue
+        taken, base, n = set(out.values()), name, 2
+        if name in taken:
+            name = base = f"{name} ({org})"
+        while name in taken:
+            name, n = f"{base} {n}", n + 1
+        out[i] = name
+    return out
+
+
 def parse(tex):
     """Editable and locked lines, in file order. Headings are never returned, so nothing can edit them."""
     rows, out = tex.split("\n"), []
+    named = titles(rows)
     section = group = ""
     for i, row in enumerate(rows, 1):
         s = row.strip()
         if s.startswith("\\section{"):
             section = group = plain(brace_args(s)[0])
-        elif re.match(r"\\(role|project)\{", s):
+        elif i - 1 in named:
+            group = named[i - 1]
+        elif s.startswith("\\project{"):
             group = plain(brace_args(s)[0])
-        elif s.startswith("\\entry{"):
-            group = plain(brace_args(rows[i])[0])  # the title sits on the next row
         elif s.startswith("\\item "):
             line = Line(f"L{i}", section, group, group, s[6:])
             if section not in BULLET_SECTIONS:
@@ -163,14 +185,17 @@ def project_tags(tex):
 def headings(tex):
     """{role, degree or project: the locked text printed around it}."""
     rows, out = tex.split("\n"), {}
+    named = titles(rows)
     for i, row in enumerate(rows):
         if row.startswith("\\entry{"):
             (org, org_dates), (title, dates) = (list(map(plain, brace_args(r))) for r in rows[i:i + 2])
-            out[title] = {"org": org, "org_dates": org_dates, "dates": dates}
+            out[named[i]] = {"org": org, "org_dates": org_dates, "dates": dates}
         elif row.startswith("\\role{"):
             title, dates = map(plain, brace_args(row))
-            out[title] = {"dates": dates}
-        elif row.startswith("\\project{"):
+            out[named[i]] = {"dates": dates}
+        if i in named and named[i] != title:
+            out[named[i]]["title"] = title
+        if row.startswith("\\project{"):
             out[plain(brace_args(row)[0])] = {"tags": plain(brace_args(rows[i + 1])[0])}
     return out
 
@@ -608,7 +633,7 @@ def ats_checks(tex, built):
     contact = {"email": r"[\w.+-]+@[\w-]+\.\w+", "phone": r"\+?\d[\d ()-]{8,}\d", "LinkedIn": r"linkedin\.com/in/\w+"}
     absent = [name for name, pattern in contact.items() if not re.search(pattern, top)]
     sections = [s for s in ("Education", "Experience", "Technical Skills") if s.lower() not in rows]
-    dated = [(norm(t).lower(), norm(h["dates"]).lower()) for t, h in headings(tex).items() if h.get("dates")]
+    dated = [(norm(h.get("title", t)).lower(), norm(h["dates"]).lower()) for t, h in headings(tex).items() if h.get("dates")]
     apart = [t for t, d in dated if not any(t in r and d in r for r in rows)]
     odd = sorted(set(re.findall(r"[\ufffd\ue000-\uf8ff]|\(cid:\d+\)", built["text"])))
     return [
