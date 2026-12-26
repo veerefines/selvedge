@@ -18,14 +18,18 @@ def make(out, data, base_dir, made):
     """Write the zip to the open file `out`. Deleted jobs, copies of the sheet and chat exports are left out."""
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(NOTE, json.dumps({"version": 1, "made": made}))
-        found = [(p, p.relative_to(data).as_posix()) for p in sorted((data / "jobs").rglob("*")) if p.is_file()]
-        found += [(data / name, name) for name in TOP] + [(p, f"resumes/{p.name}") for p in sorted(base_dir.glob("*.tex"))]
-        for path, name in found:
-            if JOB.fullmatch(name) or name in TOP or RESUME.fullmatch(name):
-                try:
-                    z.writestr(name, path.read_bytes())
-                except FileNotFoundError:  # never there, or deleted a moment ago
-                    pass
+        for job in sorted((data / "jobs").glob("*")):
+            files = {p.relative_to(data).as_posix(): p for p in sorted(job.rglob("*")) if p.is_file()}
+            try:
+                files = {n: p.read_bytes() for n, p in files.items() if JOB.fullmatch(n)}
+            except FileNotFoundError:  # deleted a moment ago
+                continue
+            if f"jobs/{job.name}/job.json" in files:  # restore refuses a zip holding half a job
+                for n, body in files.items():
+                    z.writestr(n, body)
+        for path, name in [(data / n, n) for n in TOP] + [(p, f"resumes/{p.name}") for p in sorted(base_dir.glob("*.tex"))]:
+            if path.exists():
+                z.writestr(name, path.read_bytes())
 
 
 def restore(file, data, base_dir, samples):
@@ -79,11 +83,12 @@ def restore(file, data, base_dir, samples):
     theirs = {RESUME.fullmatch(n)[1]: b for n, b in files.items() if RESUME.fullmatch(n)}
     base_dir.mkdir(exist_ok=True)
     for name, body in theirs.items():
-        path = base_dir / name
-        if not path.exists():
+        path, sample = base_dir / name, samples / name
+        same = path.exists() and path.read_bytes() == body
+        if not path.exists() or not same and sample.exists() and path.read_bytes() == sample.read_bytes():  # an untouched sample isn't yours
             path.write_bytes(body)
             done["resumes"] += 1
-        elif path.read_bytes() != body:
+        elif not same:
             done["different"].append(name)
     if done["resumes"]:  # a fresh setup starts with copies of the samples, which would mix an invented person into yours
         for sample in samples.glob("*.tex"):

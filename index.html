@@ -1108,6 +1108,7 @@ async function backup() {
   const saveIt = async () => {
     const name = `Selvedge backup ${new Date().toLocaleDateString("sv")}.zip`;
     let to = null;
+    if (working) return run();  // says it's busy, before you've picked a place
     // Chrome can ask where to save. Other browsers put it in Downloads.
     if (window.showSaveFilePicker) try { to = await showSaveFilePicker({suggestedName: name, types: [{accept: {"application/zip": [".zip"]}}]}); }
       catch (e) { if (e.name === "AbortError") return; }

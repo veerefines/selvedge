@@ -4,6 +4,7 @@ import hashlib
 import http.client
 import json
 import io
+import os
 import re
 import socket
 import sys
@@ -204,6 +205,16 @@ class Building(unittest.TestCase):
         a, b = e.measure(TEX, [(l.section, l.raw), (l.section, longer)])
         self.assertEqual((a["lines"], b["lines"]), (1, 2))
         self.assertEqual(e.build(e.render(TEX, {"changes": [edit(l, longer)]}, ["c1"]))["pages"], 2)
+
+    def test_a_resume_cannot_read_other_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for secret in (Path(tmp) / "secret.tex", Path(tmp) / "secret.txt"):
+                secret.write_text("Hidden words")
+                up = "../" * 12 + str(secret.resolve()).lstrip("/")
+                for path in (str(secret.resolve()), up):
+                    for call in (r"\input{%s}" % path, r"\newread\f\openin\f=%s \ifeof\f\else\read\f to\x \x\fi" % path):
+                        with self.assertRaisesRegex(e.ResumeError, "other files on your computer"):
+                            e.build(TEX.replace(r"\end{document}", call + "\n" + r"\end{document}"))
 
     def test_failed_build_keeps_last_pdf(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -530,6 +541,26 @@ class Web(unittest.TestCase):
         self.assertEqual(before, sorted(p for p in self.tmp.rglob("*")))
         self.assertEqual(send(zip_, Origin="https://evil.example").status_code, 403)
         self.assertEqual(self.web.post("/api/jobs", data=zip_, headers=zipped).status_code, 403)
+
+    def test_backup_with_a_resume_named_like_a_sample_half_a_job_and_real_facts(self):
+        headers = {"Host": "127.0.0.1:5050"}
+        samples, mine, bases = e.ROOT / "Sample Resumes", self.tmp / "mine", self.tmp / "bases"
+        name = sorted(samples.glob("*.tex"))[0].name
+        mine.mkdir()
+        (mine / name).write_text(TEX + "% mine\n")
+        app.save({"id": "aaaaaaaaaaaa", "created": "2026-12-01", "company": "A", "role": "SWE", "url": ""})
+        (app.DATA / "jobs/aaaaaaaaaaaa/resume.pdf").write_bytes(os.urandom(6_000_000))
+        app.write(app.DATA / "jobs/bbbbbbbbbbbb/kit.json", {})  # half a job
+        self.post("/api/profile", {"facts": [{"text": "I ran on-call.", "about": "", "approved": True}], "deleted": []})
+        self.assertEqual(len(app.profile()), 1)
+        with mock.patch.object(e, "BASE_DIR", mine):
+            zip_ = self.web.get("/backup.zip", headers=headers).data
+        app.shutil.copytree(samples, bases)
+        with mock.patch.object(app, "DATA", self.tmp / "fresh"), mock.patch.object(e, "BASE_DIR", bases):
+            got = self.web.post("/api/restore", data=zip_, headers={**headers, "Content-Type": "application/zip"}).json
+            self.assertEqual(got, {"jobs": 1, "kept": 0, "facts": 1, "resumes": 1, "different": []})
+            self.assertEqual([(p.name, p.read_text()) for p in bases.glob("*.tex")], [(name, TEX + "% mine\n")])
+            self.assertEqual(app.profile()[0]["text"], "I ran on-call.")
 
     def test_applied_and_delete(self):
         job = {"id": "ba9876543210", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "",
