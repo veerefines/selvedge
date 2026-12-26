@@ -1,0 +1,148 @@
+% An invented person, for the tests and as the layout Selvedge expects. Keep the macros, change the words.
+\documentclass[letterpaper,10pt]{article}
+
+\usepackage[letterpaper,top=1.2in,bottom=1.75in,left=0.5in,right=0.5in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{charter} % Bitstream Charter
+\usepackage{microtype}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{tabularx}
+\usepackage[hidelinks]{hyperref}
+\input{glyphtounicode}
+\pdfgentounicode=1   % machine-readable text for ATS parsers
+
+\hypersetup{pdftitle={Jordan Sample - Resume}, pdfauthor={Jordan Sample}}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+\setlength{\tabcolsep}{0pt}
+\raggedright
+
+% ---------- Emphasis ----------
+\newcommand{\tech}[1]{\textbf{#1}}                      % tools, languages, platforms
+\newcommand{\metric}[1]{\textbf{#1}}                      % numbers and outcomes
+
+% ---------- Body text size (font size / line spacing) ----------
+\newcommand{\bodysize}{\fontsize{9.6pt}{12.0pt}\selectfont}
+
+% ---------- Section headings ----------
+\titleformat{\section}{\fontsize{11pt}{13pt}\selectfont\bfseries}{}{0em}{\MakeUppercase}[\vspace{-2.5pt}\titlerule]
+\titlespacing*{\section}{0pt}{5pt}{2.6pt}
+
+% ---------- Entry macros ----------
+% Plain spaces between a title and its right-aligned date, so ATS parsers read them as one line
+\font\atsspace=bchr8r at 9.6pt
+\newcommand{\atsfill}{\leaders\hbox{\atsspace\char32}\hfill\kern0pt}
+\newcommand{\entry}[4]{%
+  \begin{tabularx}{\linewidth}{@{}X r@{}}
+    \textbf{#1}\atsfill & \textbf{#2} \\
+    \textbf{\textit{#3}}\atsfill & \textit{#4} \\
+  \end{tabularx}\par\vspace{0.5pt}}
+
+\newcommand{\role}[2]{%
+  \vspace{1.8pt}%
+  \begin{tabularx}{\linewidth}{@{}X r@{}}
+    \textbf{\textit{#1}}\atsfill & \textit{#2} \\
+  \end{tabularx}\par\vspace{0.5pt}}
+
+\newcommand{\project}[3]{%
+  \begin{tabularx}{\linewidth}{@{}X r@{}}
+    \textbf{#1} $|$ \textit{#2}\atsfill & #3 \\
+  \end{tabularx}\par\vspace{0.5pt}}
+
+\newlist{bullets}{itemize}{1}
+\setlist[bullets]{label=\textbullet, leftmargin=11pt, labelsep=4.5pt,
+  itemsep=0.6pt, topsep=0.8pt, parsep=0pt, partopsep=0pt, before=\bodysize}
+
+\newcommand{\entrygap}{\vspace{2.2pt}}
+
+\begin{document}
+\bodysize
+
+\begin{center}
+  {\fontsize{19pt}{22pt}\selectfont\textbf{JORDAN SAMPLE}}\\[2pt]
+  \href{https://example.com/}{\underline{example.com}}\enspace$|$\enspace%
+  \href{https://example.com/linkedin}{\underline{linkedin.com/in/your-name-here}}\enspace$|$\enspace%
+  \href{mailto:jordan@example.com}{\underline{jordan@example.com}}\enspace$|$\enspace%
+  +1 (555) 555-0142\enspace$|$\enspace Springfield\\[2.5pt]
+  \textbf{Software engineer} with \textbf{4+ years} on warehouse platforms; \textbf{2 open-source tools} shipped in \textbf{5 months}.
+\end{center}
+\vspace{-11.1pt}
+
+\section{Education}
+\entry{Example State University \textup{\textmd{| Springfield}}}{Aug 2025 -- May 2027 (Expected)}
+      {Master of Science in Software Engineering}{}
+\begin{bullets}
+  \item \textbf{Coursework:} Compilers (SE 510), Information Retrieval (SE 540) $|$ \textbf{Available:} Summer 2026 internships
+\end{bullets}
+\entrygap
+\entry{Sample Institute of Technology \textup{\textmd{| Rivertown}}}{Sep 2017 -- May 2021}
+      {Bachelor of Science in Mathematics (GPA: 3.7 / 4.0)}{}
+\begin{bullets}
+  \item \textbf{Coursework:} Data Structures, Operating Systems, Statistics, Linear Algebra, Computer Graphics
+\end{bullets}
+
+\section{Experience}
+\entry{Fernhill Freight Systems \textup{\textmd{| Rivertown}}}{Jan 2021 -- Jul 2025}
+      {Software Engineer, Platform (Senior Associate)}{Apr 2024 -- Jul 2025}
+\begin{bullets}
+  \item Owned the \metric{failover} and \metric{backup} design for distributed inventory platforms at \metric{6 warehouses} (\metric{2TB+ a day}); chose a primary-replica setup of \tech{PostgreSQL} and \tech{Redis} on \tech{Kubernetes} and \tech{Ubuntu 22.04} that keeps orders flowing through a network outage.
+  \item Automated warehouse releases with \tech{GitHub Actions} pipelines, \metric{trimming deploy time 35\%} and allowing \metric{one-click rollbacks}.
+  \item Authored \metric{API design guides} for the teams running \tech{REST}, \tech{gRPC} and \tech{Kafka 3.6} order services.
+\end{bullets}
+
+\role{Software Engineer, Platform (Associate)}{Feb 2023 -- Apr 2024}
+\begin{bullets}
+  \item Accelerated order search over \metric{80M+ parcels} by \metric{45\%}, tuning \tech{Elasticsearch}, \tech{Linux} file caches and slow \tech{SQL}.
+  \item Rescued a stalled label-printing rollout; traced repeated failures to a \tech{memory} leak and a full \tech{job queue}, then fixed both and added alerts, \metric{cutting support tickets 15\%}.
+  \item Shipped \metric{3 scanner apps} to production with \metric{no lost orders}; wrote the on-call guide and its \tech{Bash} health checks.
+\end{bullets}
+
+\role{Data Engineer, Billing \& SQL (Analyst)}{Jul 2021 -- Feb 2023}
+\begin{bullets}
+  \item Led the billing database upgrade (\metric{v12.4 to v15.2}) in \metric{6 weeks} without delaying an invoice.
+  \item Developed \tech{SQL} pipelines for the \metric{fuel-cost} models behind \metric{monthly customer pricing}.
+\end{bullets}
+
+\role{Data Intern}{Jan 2021 -- Jul 2021}
+\begin{bullets}
+  \item Reduced report turnaround \metric{20\%} by replacing manual \tech{Excel 365} exports with \tech{Python}; mapped delivery tables in \tech{dbt}.
+\end{bullets}
+
+\section{Projects}
+\project{Parcelpost -- Delivery Route Planner}
+        {TypeScript, React, Node.js, PostgreSQL}
+        {\href{https://example.com/parcelpost}{\underline{Live Demo}}\enspace$|$\enspace\href{https://example.com/parcelpost/code}{\underline{Code}}}
+\begin{bullets}
+  \item Built a full-stack planner that turns \metric{200 stops} into a route in \metric{1.8s}, with a \tech{React} map that drivers edit in \metric{real time}.
+  \item Wrote \metric{75 unit tests} and a typed \tech{TypeScript} client; the hosting bill stays under \metric{\$9 a month}.
+\end{bullets}
+\entrygap
+
+\project{Shelfmark \& Co -- Reading List Search}
+        {Python, FastAPI, SQLite, scikit-learn}
+        {\href{https://example.com/shelfmark}{\underline{Code}}}
+\begin{bullets}
+  \item Created a search tool for \metric{12,000 books} that ranks results with \tech{scikit-learn} and answers in \metric{0.3s}.
+  \item Kept imports safe with \tech{FastAPI} checks that reject \metric{4 kinds of bad file} before anything is saved.
+\end{bullets}
+
+\section{Achievements \& Leadership}
+\vspace{1.3pt}
+\begin{bullets}
+  \item \textbf{Fernhill Awards:} \textbf{Safe Hands Award} (2024) and \textbf{Team Prize} (2022) for dependable releases.
+  \item \textbf{Conference Talk \href{https://example.com/talk}{\underline{Queues Without Tears}} (2024):} Explained \tech{Kafka} retries to \metric{120+ attendees}.
+  \item \textbf{Volunteer Tutor, Rivertown Code Club (Sep 2023 -- Present):} Teach \tech{Python} to \metric{18 beginners} a term.
+\end{bullets}
+
+\section{Technical Skills}
+\vspace{1.3pt}
+\begin{bullets}
+  \item \textbf{\textit{Languages:}} Python, Go, TypeScript, JavaScript, SQL, Bash/Shell, HTML/CSS, Kotlin
+  \item \textbf{\textit{Backend \& Frontend:}} FastAPI, Node.js, REST APIs, gRPC, React, Vue, Playwright, pytest
+  \item \textbf{\textit{Systems \& Data:}} Linux (Ubuntu), Kubernetes, Docker, CI/CD (GitHub Actions), PostgreSQL, Redis, Kafka, Elasticsearch, dbt
+\end{bullets}
+
+\end{document}

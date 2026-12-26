@@ -87,7 +87,7 @@ def numbers(text):
 
 
 def label(line):
-    """The fixed "Languages:" or "KPMG Awards:" part of a line, if its section uses them."""
+    """The fixed "Languages:" or "Company Awards:" part of a line, if its section uses them."""
     if line.section in BULLET_SECTIONS or line.section == "Summary":
         return ""
     head, colon, _ = plain(line.raw).partition(":")

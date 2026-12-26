@@ -26,7 +26,7 @@ claude           # then type /login and choose your Claude plan
 
 Selvedge runs [Claude Code](https://code.claude.com/docs) with your own Claude plan, so it shares your plan's limits. It ignores API keys and stops if a request would use paid credits. To rule those out completely, keep usage credits off under Settings, Usage on claude.ai. Don't let other people use it through your login.
 
-Put your LaTeX resumes in a folder named `BASE Resumes`. They aren't in this repository because they hold personal details, and the tests need them too.
+Put your LaTeX resumes in a folder named `BASE Resumes`, which stays out of git. They need the same layout as the ones in `Sample Resumes`, an invented person's, because Selvedge finds its way around by those macros. To try it out, copy that folder. The part of each file name after the last `_` is what Selvedge calls that resume.
 
 PDFs need `pdflatex` with the `titlesec`, `enumitem` and `charter` packages. A private copy of BasicTeX is in `.texlive`. If you delete it, install BasicTeX, then run `sudo tlmgr install titlesec enumitem charter`.
 

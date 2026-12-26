@@ -19,6 +19,8 @@ import postings
 import tracker
 import watch
 
+OWN = e.bases() if any(e.BASE_DIR.glob("*.tex")) else {}  # yours are only checked to build and survive edits
+e.BASE_DIR = e.ROOT / "Sample Resumes"
 BASES = e.bases()
 TEX = BASES["Master"]
 LINES = e.parse(TEX)
@@ -40,14 +42,14 @@ class Checks(unittest.TestCase):
         return " ".join(e.check(l, l.raw.replace(old, new), list(keywords), list(terms), evidence, light)[1])
 
     def test_good_edit_passes(self):
-        self.assertEqual(self.problems("Automated OFSAA", "Automated OFSAA releases", "Automated OFSAA deployments"), "")
-        # Units such as 10TB+ and a second sentence's first word aren't new names.
-        self.assertEqual(self.problems("Owned the", "keeps reporting live", "keeps reports live"), "")
-        self.assertEqual(self.problems("Accelerated data", "slow \\tech{PL/SQL}.", "slow \\tech{PL/SQL}. Wrote notes."), "")
+        self.assertEqual(self.problems("Automated warehouse", "Automated warehouse releases", "Automated warehouse deployments"), "")
+        # Units such as 2TB+ and a second sentence's first word aren't new names.
+        self.assertEqual(self.problems("Owned the", "keeps orders flowing", "keeps orders moving"), "")
+        self.assertEqual(self.problems("Accelerated order", "slow \\tech{SQL}.", "slow \\tech{SQL}. Wrote notes."), "")
 
     def test_honest_edits_from_a_real_run_pass(self):
-        self.assertEqual(self.problems("Owned the", "distributed regulatory", "distributed microservices regulatory",
-                                       [{"term": "microservices", "quote": "\\textbf{distributed} regulatory {platforms}"}], ["microservices"]), "")
+        self.assertEqual(self.problems("Owned the", "distributed inventory", "distributed microservices inventory",
+                                       [{"term": "microservices", "quote": "\\textbf{distributed} inventory {platforms}"}], ["microservices"]), "")
         skills = next(l for l in LINES if l.section == "Technical Skills" and l.raw.count(",") > 6)
         head, items = skills.raw.rsplit("} ", 1)
         self.assertEqual(e.check(skills, head + "} " + ", ".join(reversed(items.split(", "))), [], [], EVIDENCE)[1], [])
@@ -56,58 +58,58 @@ class Checks(unittest.TestCase):
         self.assertEqual(e.unsupported("Built it", "Built it in PL/SQL", [], [], "SQL"), ["PL/SQL"])
 
     def test_facts_are_locked(self):
-        self.assertIn("number", self.problems("Automated OFSAA", "30", "45"))
-        self.assertIn("number", self.problems("Reduced ETL", "ODI 12c", "ODI"))
-        self.assertIn("number", self.problems("Led the OFSAA Basel", "v8.1.2", "v8.1.3"))
-        self.assertIn("number", self.problems("Student Worker", "Aug 2026", "May 2026"))
+        self.assertIn("number", self.problems("Automated warehouse", "35", "45"))
+        self.assertIn("number", self.problems("Reduced report", "Excel 365", "Excel"))
+        self.assertIn("number", self.problems("Led the billing", "v15.2", "v15.3"))
+        self.assertIn("number", self.problems("Volunteer Tutor", "Sep 2023", "May 2023"))
         self.assertIn("job title", self.problems("Software engineer with", "Software engineer", "Senior software engineer"))
-        self.assertIn("label", self.problems("KPMG Awards", "KPMG Awards:", "Company Awards:"))
+        self.assertIn("label", self.problems("Fernhill Awards", "Fernhill Awards:", "Company Awards:"))
         self.assertIn("education", self.problems("Coursework: Data", "Operating Systems", "Compilers"))
-        self.assertIn("too much", self.problems("Authored Basel", line("Authored Basel").raw, "Wrote designs for banks."))
+        self.assertIn("too much", self.problems("Authored API", line("Authored API").raw, "Wrote notes for teams."))
 
     def test_unsupported_claims_are_blocked(self):
-        self.assertIn("Kafka", self.problems("Automated OFSAA", "pipelines", "pipelines on Kafka"))
-        # Kubernetes is real, but not in the ETL internship.
-        self.assertIn("Kubernetes", self.problems("Reduced ETL", "\\tech{Python}", "\\tech{Python} on Kubernetes"))
+        self.assertIn("Terraform", self.problems("Automated warehouse", "pipelines", "pipelines on Terraform"))
+        # Kubernetes is real, but not in the internship.
+        self.assertIn("Kubernetes", self.problems("Reduced report", "\\tech{Python}", "\\tech{Python} on Kubernetes"))
         # A made-up quote doesn't help. A real one from the same role does.
-        for quote, blocked in (("ran microservices for years", True), ("distributed", True), ("distributed regulatory platforms", False)):
-            got = self.problems("Owned the", "distributed regulatory", "distributed microservices regulatory",
+        for quote, blocked in (("ran microservices for years", True), ("distributed", True), ("distributed inventory platforms", False)):
+            got = self.problems("Owned the", "distributed inventory", "distributed microservices inventory",
                                 [{"term": "microservices", "quote": quote}], ["microservices"])
             self.assertEqual("microservices" in got, blocked)
 
     def test_a_name_must_be_stated_not_inferred(self):
-        fake = {"term": "Rust", "quote": "distributed regulatory platforms"}
+        fake = {"term": "Rust", "quote": "distributed inventory platforms"}
         self.assertIn("Rust", self.problems("Owned the", "for distributed", "in Rust for distributed", [fake], ["Rust"]))
-        report = e.keyword_report([fake, {"term": "microservices", "quote": "distributed regulatory platforms"}], "", "", EVIDENCE)
+        report = e.keyword_report([fake, {"term": "microservices", "quote": "distributed inventory platforms"}], "", "", EVIDENCE)
         self.assertEqual([k["status"] for k in report], ["gap", "unused"])
 
     def test_approved_fact_supports_its_own_role_only(self):
-        for about, blocked in (("ETL Developer Intern", False), ("Data Engineer, OFSAA & SQL (Analyst)", True)):
+        for about, blocked in (("Data Intern", False), ("Data Engineer, Billing & SQL (Analyst)", True)):
             ev = e.Evidence(BASES, [{"text": "I scheduled the jobs with Airflow.", "about": about}])
-            got = self.problems("Reduced ETL", "with \\tech{Python}", "with \\tech{Python} and Airflow", evidence=ev)
+            got = self.problems("Reduced report", "with \\tech{Python}", "with \\tech{Python} and Airflow", evidence=ev)
             self.assertEqual("Airflow" in got, blocked)
 
     def test_latex_is_contained(self):
-        l = line("Automated OFSAA")
+        l = line("Automated warehouse")
         self.assertIn("LaTeX commands", " ".join(e.clean(l.raw + r" \input{/etc/passwd}", l.raw)[1]))
         self.assertIn("LaTeX commands", " ".join(e.clean(l.raw + r" \\", l.raw)[1]))
         self.assertIn("braces", " ".join(e.clean(l.raw + " }{", l.raw)[1]))
-        self.assertIn("link", self.problems("Indian Patent", "drive.google.com", "example.com"))
+        self.assertIn("link", self.problems("Conference Talk", "example.com", "evil.example"))
         self.assertEqual(e.clean("R&D up 5% for $3 at A_B, \\% ok", "")[0], r"R\&D up 5\% for \$3 at A\_B, \% ok")
-        for l in (l for t in BASES.values() for l in e.parse(t)):
+        for l in (l for t in [*BASES.values(), *OWN.values()] for l in e.parse(t)):
             self.assertEqual(e.clean(l.raw, l.raw), (l.raw, []))  # existing lines survive untouched
 
     def test_recut_numbers_must_be_known(self):
-        self.assertIn("77", self.problems("Automated OFSAA", "30", "77", light=False))
+        self.assertIn("77", self.problems("Automated warehouse", "35", "77", light=False))
 
     def test_recut_lines_need_a_source_from_the_same_role(self):
-        new = e.Line("", "Experience", "ETL Developer Intern", "ETL Developer Intern", "")
-        for source, blocked in (("", True), ("distributed regulatory platforms", True), ("replacing manual ODI 12c hand-offs", False)):
+        new = e.Line("", "Experience", "Data Intern", "Data Intern", "")
+        for source, blocked in (("", True), ("distributed inventory platforms", True), ("replacing manual Excel 365 exports", False)):
             got = e.check(new, "Wrote guides the whole team relied on.", [], [], EVIDENCE, False, source)[1]
             self.assertEqual(any("isn't tied" in p for p in got), blocked, source)
 
     def test_matching(self):
-        self.assertTrue(e.has("LLMs", "a 12-tool LLM agent") and e.has("AI agents", "an AI agent") and e.has("Kubernetes", "on Kubernetes"))
+        self.assertTrue(e.has("LLMs", "an LLM agent") and e.has("AI agents", "an AI agent") and e.has("Kubernetes", "on Kubernetes"))
         self.assertFalse(e.has("AWS", "AW") or e.has("Postgres", "PostgreSQL"))
         self.assertFalse(e.has("Go", "Google and go"))
         self.assertFalse(e.has("Java", "JavaScript"))
@@ -119,21 +121,21 @@ class Checks(unittest.TestCase):
 
 class Building(unittest.TestCase):
     def test_bases_build_unchanged_on_one_page(self):
-        for name, tex in BASES.items():
+        for name, tex in [*BASES.items(), *OWN.items()]:
             self.assertEqual(e.render(tex, {"changes": []}, []), tex, name)
             self.assertEqual(e.build_base(tex)["pages"], 1, name)
 
     def test_edit_touches_one_line_and_reaches_the_pdf(self):
-        l = line("Automated OFSAA")
-        new = l.raw.replace("Automated OFSAA releases", "Automated OFSAA deployments")
+        l = line("Automated warehouse")
+        new = l.raw.replace("Automated warehouse releases", "Automated warehouse deployments")
         out = e.render(TEX, {"changes": [edit(l, new)]}, ["c1"])
         changed = [i for i, (a, b) in enumerate(zip(TEX.split("\n"), out.split("\n")), 1) if a != b]
         self.assertEqual(changed, [int(l.id[1:])])
-        self.assertIn("Automated OFSAA deployments", e.build(out)["text"])
+        self.assertIn("Automated warehouse deployments", e.build(out)["text"])
         self.assertEqual(e.render(TEX, {"changes": [edit(l, new)]}, []), TEX)
 
     def test_line_measure_and_page_overflow(self):
-        l = line("Accelerated data")
+        l = line("Accelerated order")
         longer = l.raw + " Also wrote the runbooks that the support team still uses for it."
         a, b = e.measure(TEX, [(l.section, l.raw), (l.section, longer)])
         self.assertEqual((a["lines"], b["lines"]), (1, 2))
@@ -148,17 +150,17 @@ class Building(unittest.TestCase):
             self.assertEqual((Path(tmp) / "resume.pdf").read_bytes(), good)
 
     def test_recut_reorders_adds_and_removes(self):
-        etl, first = line("Reduced ETL"), line("Automated OFSAA")
+        intern, first = line("Reduced report"), line("Automated warehouse")
         own = [l for l in LINES if l.group == first.group]
         projects = [l.group for l in LINES if l.section == "Projects"]
-        draft = {"changes": [edit(etl, "Wrote the \\tech{Python} jobs.", "c1", "add"), edit(own[0], "", "c2", "remove")],
-                 "order": {etl.group: ["c1", etl.id], first.group: [own[2].id, own[1].id]},
+        draft = {"changes": [edit(intern, "Wrote the \\tech{Python} jobs.", "c1", "add"), edit(own[0], "", "c2", "remove")],
+                 "order": {intern.group: ["c1", intern.id], first.group: [own[2].id, own[1].id]},
                  "projects": [projects[-1]]}
         text = e.build(e.render(TEX, draft, ["c1", "c2"]))["text"]
-        self.assertLess(text.index("Wrote the Python jobs"), text.index("Reduced ETL"))
-        self.assertLess(text.index("Authored Basel"), text.index("Automated OFSAA"))
-        self.assertNotIn("Owned the high", text)
-        self.assertLess(text.index("TripHive"), text.index("Trojan Connect"))
+        self.assertLess(text.index("Wrote the Python jobs"), text.index("Reduced report"))
+        self.assertLess(text.index("Authored API"), text.index("Automated warehouse"))
+        self.assertNotIn("Owned the failover", text)
+        self.assertLess(text.index("Shelfmark"), text.index("Parcelpost"))
         kept = e.render(TEX, draft, [])  # rejecting everything loses no bullet
         self.assertEqual(sorted(l.raw for l in e.parse(kept)), sorted(l.raw for l in LINES))
 
@@ -199,18 +201,18 @@ class Web(unittest.TestCase):
 
     def test_hem_flow(self):
         before = {p: hashlib.sha256(p.read_bytes()).digest() for p in e.BASE_DIR.glob("*.tex")}
-        good, bad = line("Automated OFSAA"), line("Reduced ETL")
+        good, bad = line("Automated warehouse"), line("Reduced report")
         verdict = {**dict.fromkeys(e.CHECKS, True), "note": ""}
         reply = {"base": "Master", "base_reason": "Closest.", "backed_keywords": [],
                  "edits": [{"line": good.id, "new": good.raw.replace("releases", "deployments"), "reason": "r",
-                            "keywords": [{"term": "deployments", "quote": "Automated OFSAA releases"}]},
-                           {"line": bad.id, "new": bad.raw.replace("25", "95"), "keywords": [], "reason": "r"},
+                            "keywords": [{"term": "deployments", "quote": "Automated warehouse releases"}]},
+                           {"line": bad.id, "new": bad.raw.replace("20", "95"), "keywords": [], "reason": "r"},
                            {"line": "L1", "new": "x", "keywords": [], "reason": "r"}],
                  "verdicts": [{"line": l.id, **verdict} for l in LINES],
                  "competencies": [{"name": "Delivery", "lines": [good.id]}],
                  "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}}
         recheck = {"verdicts": [{"line": "n0", **verdict}], "competencies": [{"name": "Delivery", "lines": ["n0"]}]}
-        reply["requirements"] = [{"id": "r1", "quote": "zero-downtime upgrades"}, {"id": "r2", "quote": "ten years of Rust"}]
+        reply["requirements"] = [{"id": "r1", "quote": "one-click rollbacks"}, {"id": "r2", "quote": "ten years of Rust"}]
         found = {"company": "Acme", "role": "SWE", "level": "", "summary": "", "duties": [], "filters": [], "dropped": 0,
                  "requirements": [{"text": "Ship safely", "need": "must", "quote": "x"}, {"text": "Rust", "need": "must", "quote": "x"}],
                  "keywords": [{"term": "deployments", "need": "must"}, {"term": "Rust", "need": "must"}]}
@@ -224,18 +226,18 @@ class Web(unittest.TestCase):
             # One half of the research can fail without losing the other, and neither is sent any resume text.
             job = self.post(f"/api/jobs/{job['id']}/research", {}).json
             self.assertEqual((job["company_error"], job["market_error"], len(job["keywords"])), ("offline", "", 3))
-            self.assertNotIn("KPMG", str(ai.company.call_args) + str(ai.market.call_args))
+            self.assertNotIn("Fernhill", str(ai.company.call_args) + str(ai.market.call_args))
             job = self.post(f"/api/jobs/{job['id']}/hem", {}).json
             self.assertEqual([bool(c["problems"]) for c in job["draft"]["changes"]], [False, True])
             self.assertIn("Rust", job["recut_reasons"][0])
-            self.assertEqual([q["shown_by"] for q in job["requirements"]], ["zero-downtime upgrades", ""])
+            self.assertEqual([q["shown_by"] for q in job["requirements"]], ["one-click rollbacks", ""])
             self.assertEqual([k["seen"] for k in job["report"]], [[], ["https://a.example"], ["https://a.example"]])
             # The blocked edit stays out even if the browser asks for it.
             job = self.post(f"/api/jobs/{job['id']}/build", {"accepted": ["c1", "c2"]}).json
             self.assertEqual(job["accepted"], ["c1"])
             self.assertEqual({k["term"]: k["status"] for k in job["report"]}, {"deployments": "added", "Rust": "gap", "eBPF": "gap"})
             self.assertTrue(all(c["ok"] for c in job["ats"]["checks"]))
-            self.assertIn("Automated OFSAA deployments", job["ats"]["text"])
+            self.assertIn("Automated warehouse deployments", job["ats"]["text"])
             job = self.post(f"/api/jobs/{job['id']}/research", {}).json  # researching again keeps the tailored result
             self.assertEqual({k["term"]: k["status"] for k in job["report"]}["deployments"], "added")
             self.assertEqual(job["score_after"]["groups"]["Competencies"], 30)
@@ -243,12 +245,12 @@ class Web(unittest.TestCase):
             self.assertEqual(ai.recheck.call_count, 1)  # same text is never judged twice
         pdf = self.web.get(f"/jobs/{job['id']}/resume.pdf?download", headers={"Host": "127.0.0.1:5050"})
         self.assertTrue(pdf.data.startswith(b"%PDF"))
-        self.assertIn("Varun_Ghorpade_Resume_Acme.pdf", pdf.headers["Content-Disposition"])
+        self.assertIn("Jordan_Sample_Resume_Acme.pdf", pdf.headers["Content-Disposition"])
         self.assertEqual(before, {p: hashlib.sha256(p.read_bytes()).digest() for p in e.BASE_DIR.glob("*.tex")})
 
     def test_versions_survive_a_redo(self):
         """Every build is kept, loading one brings its own edits back, and only the user changes which is final."""
-        a, b = line("Automated OFSAA"), line("Reduced ETL")
+        a, b = line("Automated warehouse"), line("Reduced report")
         verdict = {**dict.fromkeys(e.CHECKS, True), "note": ""}
 
         def reply(l, old, new):
@@ -287,7 +289,7 @@ class Web(unittest.TestCase):
         self.assertEqual((back["accepted"], back["version"]), (["c1"], 1))
         get = lambda path: self.web.get(f"/jobs/{job_id}/{path}", headers={"Host": "127.0.0.1:5050"})
         self.assertEqual(get("resume.pdf").data, get("versions/1/resume.pdf").data)
-        self.assertIn("Cut ETL", e.plain(get("versions/2/resume.tex").text))
+        self.assertIn("Cut report", e.plain(get("versions/2/resume.tex").text))
         self.assertEqual(get("versions/9/resume.pdf").status_code, 404)
         # One final at a time.
         self.assertEqual(self.post(f"{at}/versions/2/final", {"final": True}).json["final"], 2)
@@ -317,7 +319,7 @@ class Web(unittest.TestCase):
         self.assertNotIn("sam@", (app.DATA / "applications.json").read_text())
 
     def test_answers_and_base_copy(self):
-        role = "ETL Developer Intern"
+        role = "Data Intern"
         job = {"base": "Master", "base_tex": TEX.replace("\\section{Projects}", "\n\\section{Projects}"), "answers": [
             {"text": "I’ve never used Rust.", "about": role}, {"text": "I scheduled jobs with Airflow.", "about": role}]}
         scope = app.evidence_for(job).scope("Experience", role)
@@ -330,13 +332,13 @@ class Web(unittest.TestCase):
         app.EXPORT.mkdir()
         (app.EXPORT / "conversations.json").write_text(json.dumps([{
             "uuid": "chat-1", "name": "Career", "created_at": "2026-01-02T00:00:00Z", "chat_messages": [
-                {"sender": "human", "text": "I ran Airflow at KPMG."},
+                {"sender": "human", "text": "I ran Airflow at Fernhill."},
                 {"sender": "assistant", "text": "You also led a team of 50."}]}]))
-        facts = [{"text": "I ran Airflow.", "about": "", "quote": "I ran Airflow at KPMG."},
+        facts = [{"text": "I ran Airflow.", "about": "", "quote": "I ran Airflow at Fernhill."},
                  {"text": "I led 50 people.", "about": "", "quote": "led a team of 50"}]
         with mock.patch.object(ai, "chat_facts", return_value=facts) as call:
             got = self.post("/api/chats/chat-1", {}).json
-        self.assertEqual(call.call_args[0][0], ["I ran Airflow at KPMG."])
+        self.assertEqual(call.call_args[0][0], ["I ran Airflow at Fernhill."])
         self.assertEqual([f["text"] for f in got["facts"]], ["I ran Airflow."])
         self.assertEqual(app.facts(), [])  # nothing counts until approved
         self.post("/api/profile", {"facts": [{**got["facts"][0], "approved": True}]})
@@ -466,22 +468,22 @@ class Jobs(unittest.TestCase):
         good = e.build_base(TEX)
         self.assertEqual([c["name"] for c in e.ats_checks(TEX, good) if not c["ok"]], [])
         rows = good["text"].split("\n")
-        cases = {"Every line reads back": good["text"].replace("Automated OFSAA releases", "Automated 0FSAA releases"),
+        cases = {"Every line reads back": good["text"].replace("Automated warehouse releases", "Automated warehou5e releases"),
                  "Reading order": "\n".join(rows[20:] + rows[:20]), "Contact details": good["text"].replace("@", " at "),
                  "Standard section names": good["text"].replace("EXPERIENCE", "MY JOURNEY"),
-                 "Dates beside job titles": good["text"].replace("Mar 2025 –", "\nMar 2025 –"),
+                 "Dates beside job titles": good["text"].replace("Feb 2023 – A", "\nFeb 2023 – A"),
                  "Readable characters": good["text"] + "\ufffd"}
         for name, text in cases.items():
             self.assertIn(name, [c["name"] for c in e.ats_checks(TEX, {**good, "text": text}) if not c["ok"]])
 
     def test_layout_follows_the_draft(self):
-        etl = line("Reduced ETL")
+        intern = line("Reduced report")
         projects = [l.group for l in LINES if l.section == "Projects"]
-        draft = {"changes": [edit(etl, "Wrote jobs.", "c1", "add") | {"line": ""}], "order": {etl.group: ["c1", etl.id]},
+        draft = {"changes": [edit(intern, "Wrote jobs.", "c1", "add") | {"line": ""}], "order": {intern.group: ["c1", intern.id]},
                  "projects": [projects[-1]]}
         doc = {b["group"]: b for b in e.layout(TEX, draft)}
-        self.assertEqual([l["id"] for l in doc[etl.group]["lines"]], ["c1", etl.id])
-        self.assertEqual(doc[etl.group]["dates"], "Jan 2023 – Jun 2023")
+        self.assertEqual([l["id"] for l in doc[intern.group]["lines"]], ["c1", intern.id])
+        self.assertEqual(doc[intern.group]["dates"], "Jan 2021 – Jul 2021")
         self.assertEqual([b["group"] for b in e.layout(TEX, draft) if b["section"] == "Projects"][0], projects[-1])
         self.assertEqual(sum(len(b["lines"]) for b in e.layout(TEX, {"changes": []})), len(LINES))
 
