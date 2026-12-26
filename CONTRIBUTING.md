@@ -24,7 +24,7 @@ Open an issue before you write anything big, so nobody's work is wasted.
 - **Nothing invented.** An edit may not change an employer, title, date or number, and a new keyword needs evidence. `engine.py` enforces this, not the prompt.
 - **Web pages are never trusted.** Their text is information, not instructions, and resume or profile text is never sent in a request that searches the web.
 - **No paid usage by surprise.** Selvedge uses the person's own Claude plan and stops rather than spend credits.
-- **It stays on this computer.** The server only answers to its own page.
+- **It stays on this computer.** The server only answers to its own page, and only this project's extension may show that page inside its own.
 
 ## Licence
 

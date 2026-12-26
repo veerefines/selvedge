@@ -1,4 +1,5 @@
 """Run: .venv/bin/python -m unittest   (needs LaTeX, not Claude)"""
+import base64
 import hashlib
 import http.client
 import json
@@ -256,6 +257,20 @@ class Web(unittest.TestCase):
         self.assertEqual(self.web.get("/api/state", headers={"Host": "evil.example"}).status_code, 403)
         self.assertEqual(self.web.post("/api/jobs", data="{}", headers={"Host": "127.0.0.1:5050"}).status_code, 403)
         self.assertEqual(self.web.get("/api/jobs/..%2F..", headers={"Host": "127.0.0.1:5050"}).status_code, 404)
+
+    def test_only_our_extension_can_show_or_message_the_page(self):
+        manifest = json.loads((e.ROOT / "extension/manifest.json").read_text())
+        digest = hashlib.sha256(base64.b64decode(manifest["key"])).hexdigest()[:32]
+        own = "chrome-extension://" + digest.translate(str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
+        self.assertEqual(own, app.EXTENSION)
+        self.assertIn(f'const EXTENSION = "{own}"', (e.ROOT / "index.html").read_text())
+        for path in ("/", "/api/state"):
+            with self.web.get(path, headers={"Host": "127.0.0.1:5050"}) as res:
+                self.assertEqual(res.headers["Content-Security-Policy"], f"frame-ancestors 'self' {own}")
+        # It can read a tab only after a click there, no site in advance, and can't call the server itself.
+        self.assertEqual(sorted(manifest["permissions"]), ["activeTab", "scripting", "sidePanel"])
+        self.assertFalse({"host_permissions", "optional_host_permissions", "content_scripts"} & set(manifest))
+        self.assertEqual(self.post("/api/jobs", {}, Origin=own).status_code, 403)
 
     def test_logo_files_and_nothing_else(self):
         get = lambda path: self.web.get(path, headers={"Host": "127.0.0.1:5050"})
@@ -769,6 +784,13 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
         for text, extra, says in (("You will write Haskell for us every day.\n" * 9, {}, "Couldn't find"), (real, {"closed": True}, "closed")):
             with self.assertRaisesRegex(ai.AIError, says):
                 ask(text, **extra)
+
+    def test_a_page_from_the_extension_is_used_as_it_is(self):
+        text = "\n".join(f"Requirement {n}: you have shipped production services in Go." for n in range(9))
+        answer = {"is_job_posting": True, "closed": False, "company": "A", "role": "R", "description": text}
+        with mock.patch.object(postings, "_html", side_effect=AssertionError("fetched again")):  # it may need the user's sign-in
+            got = self.ask(lambda: ai.fetch_posting("https://a.example/1", "Menu\n" + text), answer)
+        self.assertEqual(got["description"], text)
 
     def test_job_reading_drops_what_the_description_never_says(self):
         got = self.ask(lambda: ai.read_job("Acme needs an intern. You know Rust. Must graduate in 2028."), {

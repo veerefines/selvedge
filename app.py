@@ -27,6 +27,7 @@ CHAT_CHUNK = 400_000  # characters of one chat sent per request
 SNAPSHOT = ("mode", "base", "base_tex", "base_reason", "fit", "draft", "accepted", "answers", "verdicts", "competencies",
             "rechecks", "score_before", "score_after", "score_error", "build", "ats")
 LOCK = threading.Lock()
+EXTENSION = "chrome-extension://aofpchklnbkoooecegijolokhcbfekjp"  # fixed by "key" in extension/manifest.json
 
 app = Flask(__name__)
 app.json.sort_keys = False  # the page shows score groups in this order
@@ -44,6 +45,13 @@ def only_this_page():
         origin = request.headers.get("Origin")
         if not request.is_json or (origin and origin.removeprefix("http://") not in here):
             abort(403)
+
+
+@app.after_request
+def only_our_frames(response):
+    """Only this page and the browser extension may show Selvedge inside theirs, so no website can trick a click out of it."""
+    response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {EXTENSION}"
+    return response
 
 
 @app.errorhandler(ai.AIError)
@@ -417,7 +425,7 @@ def posting():
     url = str(request.json.get("url", "")).strip()
     if not re.match(r"https?://\S+$", url):
         raise ResumeError("Enter a full link that starts with https://")
-    return jsonify(ai.fetch_posting(url))
+    return jsonify(ai.fetch_posting(url, str(request.json.get("text", ""))[:200_000]))
 
 
 @app.post("/api/jobs")

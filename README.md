@@ -43,6 +43,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Research** | Company facts with sources, and keywords counted across similar postings. |
 | **ATS check** | Reads your finished PDF back as a parser would, and flags anything lost. |
 | **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
+| **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
 | **New role alerts** | A Mac notification when a new role opens on directconsideration.com. |
 
@@ -123,6 +124,21 @@ Your resumes need the same LaTeX layout as the samples, because Selvedge finds i
 </details>
 
 <details>
+<summary><b>Add the browser extension (Chrome)</b></summary>
+
+<br>
+
+1. Open `chrome://extensions` and turn on **Developer mode**, top right.
+2. Choose **Load unpacked** and pick the `extension` folder here.
+3. Pin Selvedge from the puzzle piece in the toolbar.
+
+On a job posting, click the Selvedge icon, then **Tailor for this page**. To use only part of a page, select it first. Selvedge has to be running, and your jobs and versions are the same as in its own tab.
+
+The extension reads a page only when you ask, never fills in an application, and can't see your resumes: it just passes the page's address and text to Selvedge.
+
+</details>
+
+<details>
 <summary><b>Connect your application tracker</b></summary>
 
 <br>
@@ -170,6 +186,7 @@ Selvedge has no accounts, analytics or server of its own.
 |---|---|
 | Your resumes, PDFs and saved jobs | Kept in this folder. Not backed up anywhere else. |
 | Resume text, job descriptions, application questions, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
+| A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your tracker | Read from Google, with a copy kept in this folder. Never sent to Claude. |
 
@@ -210,7 +227,7 @@ Read it before you send it. Code looks up every quote, name and number in what C
 
 <br>
 
-Greenhouse, Lever, Ashby, Workday, Oracle, Amazon, Microsoft and Apple postings are read from their public feeds. Other pages are downloaded and read directly. If a page needs a sign-in or blocks downloads, paste the description instead.
+Greenhouse, Lever, Ashby, Workday, Oracle, Amazon, Microsoft and Apple postings are read from their public feeds. Other pages are downloaded and read directly. If a page needs a sign-in or blocks downloads, use the browser extension or paste the description.
 
 </details>
 
@@ -255,6 +272,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `tracker.py` | Reads the tracker sheet and works out the insights. No AI. |
 | `watch.py` | Finds new roles and sends the alerts. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
+| `extension/` | The Chrome side panel. |
 | `test_selvedge.py` | The tests. They need LaTeX, but not Claude. |
 
 </details>

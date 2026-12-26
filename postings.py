@@ -165,10 +165,10 @@ BOARDS = {
 
 def from_board(url):
     """The employer's exact text from the board's public feed, or None."""
-    return _feed(url)[0]
+    return feed(url)[0]
 
 
-def _feed(url):
+def feed(url):
     """(posting or None, whether the feed says it's gone). Only the addresses above are ever requested."""
     parts = urlsplit(url)
     host = parts.hostname or ""
@@ -273,7 +273,7 @@ def _job_data(markup):
 
 def page(url):
     """{"title", "text"} of a public page. If it can't be read, {"title": "", "text": "", "why": closed|blocked|busy|unread}."""
-    post, gone = _feed(url)
+    post, gone = feed(url)
     if post:
         return {"title": f"{post['role']} at {post['company']}", "text": post["description"], "exact": post}
     why = "closed" if gone else "unread"
