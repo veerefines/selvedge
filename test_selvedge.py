@@ -216,6 +216,13 @@ class Building(unittest.TestCase):
                         with self.assertRaisesRegex(e.ResumeError, "other files on your computer"):
                             e.build(TEX.replace(r"\end{document}", call + "\n" + r"\end{document}"))
 
+                # Nor hide it by writing over the record: a real one would be forged by the lines after it.
+                for name in ("resume.fls", "RESUME.FLS"):
+                    forge = (r"\newwrite\w \immediate\openout\w=%s \input{%s}\newcount\n \loop\immediate\write\w{INPUT resume.tex}"
+                             r"\advance\n by 1 \ifnum\n<3000\repeat \immediate\closeout\w ") % (name, secret.resolve())
+                    with self.assertRaises(e.ResumeError):
+                        e.build(TEX.replace(r"\end{document}", forge + "\n" + r"\end{document}"))
+
     def test_failed_build_keeps_last_pdf(self):
         with tempfile.TemporaryDirectory() as tmp:
             e.build(TEX, Path(tmp))

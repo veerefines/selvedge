@@ -437,8 +437,11 @@ def build_letter(tex, text, folder):
 
 @lru_cache
 def _tex_folders(exe):
-    out = subprocess.run([str(Path(exe).with_name("kpsewhich")), "-expand-path", "$TEXMF:$TEXMFCNF"], capture_output=True, text=True, timeout=60).stdout
-    return [Path(p).resolve() for p in out.strip().split(os.pathsep) if Path(p).is_absolute()]
+    """LaTeX's own folders, and the settings files it reads from elsewhere."""
+    ask = lambda *args: subprocess.run([str(Path(exe).with_name("kpsewhich")), *args], capture_output=True, text=True, timeout=60).stdout.strip()
+    found = ask("-expand-path", "$TEXMF").split(os.pathsep) + ask("-all", "texmf.cnf").split("\n")
+    found = [Path(p).resolve() for p in found if Path(p).is_absolute()]
+    return [p for p in found if not Path.home().is_relative_to(p)]
 
 
 def _latex(tex, folder):
@@ -448,19 +451,21 @@ def _latex(tex, folder):
     (folder / "resume.tex").write_text(tex)
     try:
         run = subprocess.run([exe, "-recorder", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],
-                             cwd=folder, capture_output=True, text=True, errors="replace", timeout=60)
+                             cwd=folder, capture_output=True, text=True, errors="replace", timeout=60,
+                             umask=0o222)  # what it writes can't be reopened, so the record below can't be forged
     except subprocess.TimeoutExpired:
         raise ResumeError("LaTeX took longer than a minute and was stopped.")
     # A resume can come from someone else, in a backup, and LaTeX can read any file. Its own setting against that,
     # openin_any, stopped working in 2026, so check the record of what was opened, before anything is shown.
     record = folder / "resume.fls"
-    opened = re.findall(r"^(INPUT|OUTPUT) (.+)$", record.read_text(errors="replace") if record.exists() else "", re.M)
+    opened = re.findall(r"^(?:INPUT|OUTPUT) (.+)$", record.read_text(errors="replace") if record.exists() else "", re.M)
     fine = [folder.resolve(), *_tex_folders(exe)]
-    if any(name.endswith(".fls") or not any((folder / name).resolve().is_relative_to(d) for d in fine) for _, name in opened):
+    if any(not any((folder / name).resolve().is_relative_to(d) for d in fine) for name in opened):
         raise ResumeError("This resume tries to read or change other files on your computer, so it wasn't built.")
     if run.returncode or not opened:
         found = re.search(r"^!.*?(?=\n\n|\Z)", run.stdout, re.M | re.S)
         raise ResumeError("LaTeX couldn't build this version:\n" + (found[0] if found else run.stdout[-600:]))
+    (folder / "resume.pdf").chmod(0o644)
     return run.stdout
 
 
