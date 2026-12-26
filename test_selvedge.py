@@ -3,6 +3,7 @@ import base64
 import hashlib
 import http.client
 import json
+import io
 import re
 import socket
 import sys
@@ -10,12 +11,14 @@ import tempfile
 import time
 import unittest
 import urllib.error
+import zipfile
 from datetime import date
 from pathlib import Path
 from unittest import mock
 
 import ai
 import app
+import backup
 import engine as e
 import postings
 import tracker
@@ -465,6 +468,68 @@ class Web(unittest.TestCase):
             ai.threads.side_effect = ai.AIError("offline")
             got = self.post(f"{at}/prep", {"search": True}).json["prep"]
             self.assertEqual((got["read"], got["error"], len(got["findings"]), got["plan"] is None), (2, "offline", 1, False))
+
+    def test_backup_brings_everything_back_and_overwrites_nothing(self):
+        headers, zipped = {"Host": "127.0.0.1:5050"}, {"Host": "127.0.0.1:5050", "Content-Type": "application/zip"}
+        mine, samples = self.tmp / "mine", e.ROOT / "Sample Resumes"
+        mine.mkdir()
+        (mine / "Me_Resume_SWE.tex").write_text(TEX)
+        send = lambda body, **more: self.web.post("/api/restore", data=body, headers={**zipped, **more})
+        ids = ["aaaaaaaaaaaa", "bbbbbbbbbbbb", "cccccccccccc"]
+        for i in ids:
+            app.save({"id": i, "created": "2026-12-01", "company": i[0], "role": "SWE", "url": ""})
+            app.write(app.DATA / "jobs" / i / "versions/1/version.json", {"n": 1})
+            (app.DATA / "jobs" / i / "versions/1/resume.pdf").write_bytes(b"%PDF")
+        app.write(app.DATA / "jobs" / ids[0] / "kit.json", {"letter": "Hi"})
+        fact = {"id": "f1", "text": "I ran on-call.", "about": "", "approved": True}
+        app.write(app.DATA / "profile.json", [fact])
+        app.write(app.DATA / "sheet.json", {"url": "x"})
+        app.write(app.DATA / "applications.json", {"rows": []})
+        with mock.patch.object(e, "BASE_DIR", mine):
+            zip_ = self.web.get("/backup.zip", headers=headers).data
+            names = zipfile.ZipFile(io.BytesIO(zip_)).namelist()
+            self.assertIn("resumes/Me_Resume_SWE.tex", names)
+            self.assertNotIn("applications.json", names)
+            # Still here but changed, deleted here, and gone altogether.
+            app.save({**app.load(ids[0]), "company": "Newer"})
+            self.post(f"/api/jobs/{ids[1]}/delete", {})
+            app.shutil.rmtree(app.DATA / "jobs" / ids[2])
+            app.write(app.DATA / "profile.json", [{**fact, "id": "f2", "text": "Newer fact."}])
+            got = send(zip_).json
+            self.assertEqual((got["jobs"], got["kept"], got["facts"], got["resumes"]), (2, 1, 1, 0))
+            self.assertEqual(app.load(ids[0])["company"], "Newer")
+            app.save(app.load(ids[1]))  # no longer counts as deleted
+            self.assertEqual((app.DATA / "jobs" / ids[2] / "versions/1/resume.pdf").read_bytes(), b"%PDF")
+            self.assertEqual([f["id"] for f in app.profile()], ["f2", "f1"])
+            self.assertEqual(send(zip_).json["jobs"], 0)
+            self.assertEqual([p.name for p in app.DATA.iterdir() if p.name.startswith("tmp")], [])
+        # A new computer, set up with copies of the samples.
+        fresh, bases = self.tmp / "fresh", self.tmp / "bases"
+        app.shutil.copytree(samples, bases)
+        with mock.patch.object(app, "DATA", fresh), mock.patch.object(e, "BASE_DIR", bases):
+            self.assertEqual(send(zip_).json["jobs"], 3)
+            self.assertEqual(list(e.bases()), ["SWE"])
+            self.assertEqual(app.kit(ids[0]), {"letter": "Hi"})
+        self.assertEqual(len(list(samples.glob("*.tex"))), 2)
+
+        def altered(**files):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                for name, body in {backup.NOTE: '{"version": 1}', **files}.items():
+                    z.writestr(name, body)
+            return out.getvalue()
+        before = sorted(p for p in self.tmp.rglob("*"))
+        job = '{"id": "dddddddddddd"}'
+        for body, says in ((b"nope", "damaged"), (zip_[:-200], "damaged"), (altered(**{backup.NOTE: '{"version": 2}'}), "newer"),
+                           (altered(**{"jobs/dddddddddddd/job.json": "{"}), "damaged"), (altered(**{"jobs/dddddddddddd/kit.json": "{}"}), "damaged"),
+                           (altered(**{"jobs/eeeeeeeeeeee/job.json": job}), "damaged")):
+            with mock.patch.object(e, "BASE_DIR", mine):
+                self.assertIn(says, send(body).json["error"])
+        with mock.patch.object(e, "BASE_DIR", mine):  # names that point elsewhere are ignored
+            self.assertEqual(send(altered(**{"../evil.py": "x", "jobs/../../evil.json": "{}", "resumes/../evil.tex": "x", "app.py": "x"})).json["jobs"], 0)
+        self.assertEqual(before, sorted(p for p in self.tmp.rglob("*")))
+        self.assertEqual(send(zip_, Origin="https://evil.example").status_code, 403)
+        self.assertEqual(self.web.post("/api/jobs", data=zip_, headers=zipped).status_code, 403)
 
     def test_applied_and_delete(self):
         job = {"id": "ba9876543210", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "",

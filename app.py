@@ -3,6 +3,7 @@ import json
 import re
 import secrets
 import shutil
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
@@ -12,6 +13,7 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 import ai
+import backup
 import engine
 import postings
 import tracker
@@ -43,7 +45,9 @@ def only_this_page():
         abort(403)
     if request.method != "GET":
         origin = request.headers.get("Origin")
-        if not request.is_json or (origin and origin.removeprefix("http://") not in here):
+        # Like JSON, this type makes a browser ask first when another site sends it, and that's never allowed.
+        zipped = request.path == "/api/restore" and request.mimetype == "application/zip"
+        if not (request.is_json or zipped) or (origin and origin.removeprefix("http://") not in here):
             abort(403)
 
 
@@ -933,6 +937,31 @@ def save_profile():
                         "approved": bool(f.get("approved"))})
     write(DATA / "profile.json", out + [f for i, f in before.items() if i not in sent])
     return get_profile()
+
+
+# ---------- backup ----------
+
+@app.get("/api/backup")
+def last_backup():
+    return jsonify(made=read(DATA / "backup.json", {}).get("made", ""))
+
+
+@app.get("/backup.zip")
+def make_backup():
+    out, now = tempfile.TemporaryFile(), datetime.now()
+    backup.make(out, DATA, engine.BASE_DIR, now.isoformat(timespec="seconds"))
+    out.seek(0)
+    write(DATA / "backup.json", {"made": now.isoformat(timespec="seconds")})
+    res = send_file(out, "application/zip", as_attachment=True, download_name=f"Selvedge backup {now:%Y-%m-%d %H.%M}.zip")
+    res.headers["Cache-Control"] = "no-store"
+    return res
+
+
+@app.post("/api/restore")
+def restore_backup():
+    with tempfile.TemporaryFile() as sent, LOCK:
+        shutil.copyfileobj(request.stream, sent)
+        return jsonify(backup.restore(sent, DATA, engine.BASE_DIR, ROOT / "Sample Resumes"))
 
 
 if __name__ == "__main__":

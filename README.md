@@ -46,6 +46,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
 | **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
+| **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
 | **New role alerts** | A Mac notification when a new role opens on directconsideration.com. |
 
 ## How it works
@@ -185,7 +186,7 @@ Selvedge has no accounts, analytics or server of its own.
 
 | Data | Where it goes |
 |---|---|
-| Your resumes, PDFs and saved jobs | Kept in this folder. Not backed up anywhere else. |
+| Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
 | Resume text, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
@@ -253,6 +254,17 @@ Not yet. Selvedge only reads LaTeX resumes in the layout of the samples.
 </details>
 
 <details>
+<summary><b>How do I move to a new computer?</b></summary>
+
+<br>
+
+Open **Backup** in Selvedge, choose **Back up now**, and copy the file across. Set Selvedge up on the new computer, open **Backup** there and choose the file. Your own resumes replace the samples. Chat exports aren't included, but the facts you approved from them are.
+
+The file isn't encrypted and holds your contact details, so keep it private.
+
+</details>
+
+<details>
 <summary><b>I deleted a job. Can I get it back?</b></summary>
 
 <br>
@@ -282,6 +294,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `ai.py` | Every Claude call. |
 | `postings.py` | Reads job postings from hiring systems and web pages. |
 | `tracker.py` | Reads the tracker sheet and works out the insights. No AI. |
+| `backup.py` | Makes and restores backups. No AI. |
 | `watch.py` | Finds new roles and sends the alerts. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `extension/` | The Chrome side panel. |

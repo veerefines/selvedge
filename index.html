@@ -305,7 +305,7 @@ summary::marker { color: var(--soft); }
   .between { flex-wrap: wrap; } .meter { grid-template-columns: 104px 1fr auto; } .parts { padding-left: 0; } .bullet ul { columns: 1; }
 }
 /* the browser extension's side panel */
-.inpanel .top { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
+.inpanel .top, .inpanel [href="#backup"] { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
 .inpanel .home { padding: 18px 12px 30px; } .inpanel .home h1 { font-size: 26px; margin-bottom: 16px; } .inpanel .slab textarea.long { min-height: 38vh; }
 </style>
 </head>
@@ -318,6 +318,7 @@ summary::marker { color: var(--soft); }
   <a class="bg" href="#applications">Applications <span id="applied"></span></a>
   <a class="bg" href="#roles">New roles</a>
   <a class="bg" href="#background">Background <span id="facts"></span></a>
+  <a class="bg" href="#backup">Backup</a>
 </nav>
 <main id="main"></main>
 <div class="busy" id="busy" role="status" hidden></div>
@@ -1096,6 +1097,48 @@ async function background() {
 }
 
 // ---------- start ----------
+// ---------- backup ----------
+async function backup() {
+  const {made} = await api("/api/backup");
+  if (location.hash !== "#backup") return;
+  const last = h("p.quiet.small", {role: "status"}), said = h("div", {role: "status"});
+  const stamp = at => last.textContent = at ? `Last made ${new Date(at).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}.` : "You haven't made one yet.";
+  stamp(made);
+  const file = h("input", {type: "file", accept: ".zip", hidden: true, onchange: () => { const zip = file.files[0]; file.value = ""; if (zip) bringBack(zip); }});
+  const saveIt = async () => {
+    const name = `Selvedge backup ${new Date().toLocaleDateString("sv")}.zip`;
+    let to = null;
+    // Chrome can ask where to save. Other browsers put it in Downloads.
+    if (window.showSaveFilePicker) try { to = await showSaveFilePicker({suggestedName: name, types: [{accept: {"application/zip": [".zip"]}}]}); }
+      catch (e) { if (e.name === "AbortError") return; }
+    run("Making your backup.", async () => {
+      said.replaceChildren();
+      const res = await fetch("/backup.zip");
+      if (!res.ok) throw new Error("The backup couldn't be made. The Terminal window running Selvedge shows the details.");
+      const zip = await res.blob();
+      if (to) { const w = await to.createWritable(); await w.write(zip); await w.close(); }
+      else { const a = h("a", {href: URL.createObjectURL(zip), download: name}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+      stamp(new Date());
+      said.replaceChildren(h("p.notice", {style: "background:var(--mint)"}, `Saved ${to ? to.name : name}${to ? "" : " to your downloads"}.`));
+    });
+  };
+  const bringBack = zip => run("Restoring your backup.", async () => {
+    said.replaceChildren();
+    const res = await fetch("/api/restore", {method: "POST", headers: {"Content-Type": "application/zip"}, body: zip}), got = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(got.error || "The backup couldn't be restored. The Terminal window running Selvedge shows the details.");
+    const added = [got.jobs && count(got.jobs, "job"), got.facts && count(got.facts, "fact"), got.resumes && count(got.resumes, "base resume")].filter(Boolean);
+    said.replaceChildren(h("p.notice", {style: "background:var(--mint)"}, [added.length ? `Brought back ${added.join(", ")}.` : "Nothing was missing, so nothing changed.",
+      got.kept && `${count(got.kept, "job")} already here ${got.kept === 1 ? "was" : "were"} left alone.`, got.different.length && `Your own copy of ${got.different.join(", ")} was kept, because it's different from the backup's.`].filter(Boolean).join(" ")));
+    sheetAt = 0; await refresh(); loadSheet();
+  });
+  main.className = "panel plain";
+  main.replaceChildren(h("div.stack", null, h("h1", null, "Backup"), h("p", null, "Your jobs, saved versions, letters, prep, approved facts and base resumes exist only on this computer. A backup puts them all in one file."), h("div.errors"), said),
+    h("section.part.stack", null, h("h2", null, "Save a backup"), h("p", null, "Keep it somewhere other than this computer, such as a USB drive or your cloud storage. It isn't encrypted and holds your contact details, so don't share it."),
+      h("button", {onclick: saveIt}, "Back up now"), last),
+    h("section.part.stack", null, h("h2", null, "Restore"), h("p", null, "Adds back whatever is missing here, including jobs you've deleted since. Anything you already have stays as it is."),
+      h("button.ghost", {onclick: () => file.click()}, "Choose a backup"), file));
+}
+
 async function refresh() {
   state = await api("/api/state");
   $("jobs").replaceChildren(...state.jobs.map(j => h("a", {href: "#job/" + j.id}, h("b", null, j.company), h("span", null, j.role), (j.final || j.applied) && h("div.marks", null, j.final && h("em.badge", null, "Final"), j.applied && h("em.badge.sent", null, "Applied")), j.score != null && h("b.num", {title: "Tailored score"}, String(j.score)))));
@@ -1117,6 +1160,7 @@ async function route() {
     else if (where === "applications") applications();
     else if (where === "roles") { await refresh(); await roles(); }
     else if (where === "background") await background();
+    else if (where === "backup") await backup();
     else newJob();
   } catch (e) { main.className = "panel plain"; main.replaceChildren(h("p.notice", {role: "alert"}, e.message)); }
 }
