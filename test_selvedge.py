@@ -2,8 +2,10 @@
 import hashlib
 import http.client
 import json
+import socket
 import sys
 import tempfile
+import time
 import unittest
 import urllib.error
 from datetime import date
@@ -524,6 +526,27 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
                 (None, [{"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1798253400}}], "plan's limit")):
             with self.assertRaisesRegex(ai.AIError, says):
                 self.ask(jd, {"facts": []}, events=events, status=status)
+
+    def test_hostile_pages_cannot_stall_or_redirect_us(self):
+        start = time.monotonic()
+        for junk in (" ", "\n", "<", "<li", "<li ", "<!--", "<script ", "<title>", "<script type=application/ld+json>"):
+            with mock.patch.object(postings, "_html", return_value="a" + junk * (400_000 // len(junk)) + "b"):
+                postings.page("https://acme.example/x")
+        self.assertLess(time.monotonic() - start, 10)
+        # The name looked public when checked, then led to this Mac. Nothing may be sent.
+        with socket.create_server(("127.0.0.1", 0)) as server:
+            server.settimeout(5)
+            link = postings._public_only(http.client.HTTPConnection)("127.0.0.1", server.getsockname()[1], timeout=5)
+            with self.assertRaises(ValueError):
+                link.request("GET", "/")
+            peer, _ = server.accept()
+            with peer:
+                self.assertEqual(peer.recv(10), b"")
+
+    def test_notifications_never_run_their_text(self):
+        with mock.patch.object(watch.subprocess, "run") as run:
+            watch.notify("title", '-edo shell script "x"')
+        self.assertEqual(run.call_args[0][0], ["osascript", "-", '-edo shell script "x"', "title"])
 
     def test_pages_are_read_safely(self):
         for url in ("http://127.0.0.1:5050/", "http://localhost/", "http://192.168.1.1/", "http://[::1]/", "file:///etc/passwd", "https://10.0.0.1/"):

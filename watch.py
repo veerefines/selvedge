@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from app import DATA, read, write
-from postings import text
+from postings import _without, text
 
 SITE = "https://directconsideration.com"
 STORE = DATA / "openings.json"
@@ -31,7 +31,7 @@ def get(url):
 
 def roles(page):
     """Each "Apply" link, with the heading above it and the text in between."""
-    page = re.sub(r"<(script|style)\b.*?</\1>", "", page, flags=re.S)
+    page = _without(page, r"<(script|style)\b")
     out, title, start = [], "", 0
     for m in re.finditer(r"<h[1-4]\b[^>]*>(.*?)</h[1-4]>|<a\b[^>]*?href=\"(https?://[^\"]+)\"[^>]*>(.*?)</a>", page, re.S):
         if m[1] is not None:
@@ -43,8 +43,9 @@ def roles(page):
 
 
 def notify(title, body):
-    script = ["on run argv", 'display notification (item 1 of argv) with title (item 2 of argv) sound name "Glass"', "end run"]
-    subprocess.run(["osascript", *(x for line in script for x in ("-e", line)), body, title], check=True)
+    script = 'on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv) sound name "Glass"\nend run'
+    # The "-" ends osascript's options, so a heading that starts with "-e" is shown, not run.
+    subprocess.run(["osascript", "-", body, title], input=script, text=True, check=True)
 
 
 def check():

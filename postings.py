@@ -44,10 +44,34 @@ def system(url):
 
 
 def text(markup):
-    t = re.sub(r"\s*<li[^>]*>\s*", "\n- ", markup)
-    t = re.sub(r"<(br|/p|/div|/h\d|/ul|/ol)[^>]*>", "\n", t)
-    t = html.unescape(re.sub(r"<[^>]+>", "", t)).replace("\xa0", " ")
-    return re.sub(r"\s*\n\s*\n\s*", "\n\n", t).strip()
+    # Each pattern takes one pass. Looser ones took hours on a page made of nothing but spaces or "<".
+    t = re.sub(r"(?:(?<!\s)\s+)?<li[^<>]*>\s*", "\n- ", markup)
+    t = re.sub(r"<(br|/p|/div|/h\d|/ul|/ol)[^<>]*>", "\n", t)
+    t = html.unescape(re.sub(r"<[^<>]+>", "", t)).replace("\xa0", " ")
+    return re.sub(r"\s+", lambda m: "\n\n" if m[0].count("\n") > 1 else m[0], t).strip()
+
+
+def _blocks(markup, opening):
+    """(start, start of contents, end of contents, end) of each comment or element. `opening` captures the element's name.
+    One pattern for the whole block would rescan the page for every tag that's never closed."""
+    at, unclosed = 0, set()
+    for m in re.finditer(opening, markup, re.I):
+        close = f"</{m[1].lower()}>" if m[1] else "-->"
+        if m.start() < at or close in unclosed:
+            continue
+        if end := re.compile(re.escape(close), re.I).search(markup, m.end()):
+            at = end.end()
+            yield m.start(), m.end(), end.start(), at
+        else:
+            unclosed.add(close)
+
+
+def _without(markup, opening):
+    kept, at = [], 0
+    for start, _, _, end in _blocks(markup, opening):
+        kept.append(markup[at:start])
+        at = end
+    return "".join(kept) + markup[at:]
 
 
 def _get(url):
@@ -170,14 +194,33 @@ def _feed(url):
 
 def _check_public(url):
     """Links come from web searches and job posts, so none may reach this Mac or its network."""
-    # shortcut: the name is looked up again to connect, so a hostile DNS server could still switch it. Pin the address
-    # if this ever fetches more than page text.
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or parts.port not in (None, 80, 443):
         raise ValueError("not a public web link")
     for found in socket.getaddrinfo(parts.hostname, 443, type=socket.SOCK_STREAM):
         if not ipaddress.ip_address(found[4][0].split("%")[0]).is_global:
             raise ValueError("not a public web link")
+
+
+def _public_only(kind):
+    """The name is looked up again to connect, and a hostile site can answer differently, so check where we ended up."""
+    class Connection(kind):
+        def connect(self):
+            super().connect()
+            if not ipaddress.ip_address(self.sock.getpeername()[0].split("%")[0]).is_global:
+                self.close()
+                raise ValueError("not a public web link")
+    return Connection
+
+
+class _Http(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_public_only(http.client.HTTPConnection), req)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_public_only(http.client.HTTPSConnection), req)
 
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
@@ -189,7 +232,7 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 def _html(url):
     _check_public(url)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "text/html", "Accept-Encoding": "identity"})
-    with urllib.request.build_opener(_Redirects).open(req, timeout=20) as res:
+    with urllib.request.build_opener(_Redirects, _Http, _Https, urllib.request.ProxyHandler({})).open(req, timeout=20) as res:
         if res.headers.get_content_type() not in ("text/html", "application/xhtml+xml", "text/plain"):
             raise ValueError("not a web page")
         data = res.read(5_000_000)
@@ -209,9 +252,9 @@ def _words_of(value):
 
 def _job_data(markup):
     """The posting many career sites embed for search engines, often the only copy that doesn't need JavaScript."""
-    for block in re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", markup, re.S | re.I):
+    for _, start, end, _ in _blocks(markup, r"<(script)[^<>]{0,1000}application/ld\+json[^<>]{0,1000}>"):
         try:
-            data = json.loads(block, strict=False)
+            data = json.loads(markup[start:end], strict=False)
         except ValueError:
             continue
         for item in data if isinstance(data, list) else data.get("@graph", [data]):
@@ -245,8 +288,8 @@ def page(url):
                 return {"title": "", "text": "", "why": why}
         except (OSError, ValueError, LookupError, http.client.HTTPException):
             return {"title": "", "text": "", "why": why}
-    title = re.search(r"<title[^>]*>(.*?)</title>", markup, re.S | re.I)
-    body = re.sub(r"<!--.*?-->|<(script|style|svg|noscript|head|title|template)\b.*?</\1>", "", markup, flags=re.S | re.I)
+    title = next((markup[start:end] for _, start, end, _ in _blocks(markup, r"<(title)[^<>]*>")), "")
+    body = _without(markup, r"<!--|<(script|style|svg|noscript|head|title|template)\b")
     body = text(re.sub(r"</(td|th|section|article|header|dt|dd)>", "\n", body))
     body = re.sub(r"(?m)^\s*[\[{][\"{].*$", "", body)  # settings some sites leave in the page as JSON
-    return {"title": text(title[1]) if title else url, "text": f"{_job_data(markup)}\n\n{body}".strip(), "why": why}
+    return {"title": text(title) if title else url, "text": f"{_job_data(markup)}\n\n{body}".strip(), "why": why}
