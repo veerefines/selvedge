@@ -35,7 +35,7 @@ You need:
 - **Python 3.13**
 - **[Claude Code](https://code.claude.com/docs)**, signed in with your own paid Claude plan: run `claude`, then type `/login`
 - **LaTeX**, for the PDFs
-  - macOS: `brew install --cask basictex`, open a new Terminal window, then `sudo tlmgr install titlesec enumitem charter`
+  - macOS: `brew install --cask basictex`, open a new Terminal window, then `sudo tlmgr update --self` and `sudo tlmgr install titlesec enumitem charter`
   - Debian or Ubuntu: `sudo apt install texlive-latex-extra texlive-fonts-recommended`
 
 Selvedge is developed on a Mac. Linux is untested, Windows isn't expected to work yet, and the new role alerts are Mac only.
