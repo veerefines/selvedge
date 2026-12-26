@@ -16,7 +16,7 @@ import pypdf
 
 ROOT = Path(__file__).parent
 BASE_DIR = ROOT / "BASE Resumes"
-LOCAL_TEX = ROOT / ".texlive/bin/universal-darwin/pdflatex"
+LOCAL_TEX = next(ROOT.glob(".texlive/bin/*/pdflatex"), None)  # from setup.sh
 
 BULLET_SECTIONS = ("Experience", "Projects")  # evidence is tied to the role or project here
 MIN_SIMILARITY = 0.65  # Hem may change roughly a third of a line's words
@@ -518,9 +518,9 @@ def _tex_folders(exe):
 
 
 def _latex(tex, folder):
-    exe = shutil.which("pdflatex") or (LOCAL_TEX.exists() and str(LOCAL_TEX))
+    exe = str(LOCAL_TEX or "") or shutil.which("pdflatex")
     if not exe:
-        raise ResumeError("LaTeX isn't installed, so PDFs can't be built. See README.md.")
+        raise ResumeError("LaTeX isn't installed, so PDFs can't be built. Run setup.sh.")
     (folder / "resume.tex").write_text(tex)
     try:
         run = subprocess.run([exe, "-recorder", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],

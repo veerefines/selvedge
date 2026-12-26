@@ -1228,7 +1228,11 @@ function applications() {
     }
     lay(chosen("compareBy", ways));
     return [h("section.denim", null, h("div.row", null, h("h2", null, "Compare your applications"), h("div.push", null, toggle("Compare by", ways, "compareBy", lay))), h("div", {style: "margin-top:18px"}, legend()), box),
-      h("p.quiet.small", {style: "margin-top:16px"}, "“Got further” means an assessment, interview or offer, even if a rejection followed. A gap of two or three applications is usually chance, so read these as hints.")];
+      h("p.quiet.small", {style: "margin-top:16px"}, "“Got further” means an assessment, interview or offer, even if a rejection followed. A gap of two or three applications is usually chance, so read these as hints."),
+      h("section.part", null, h("h2", null, "Which resume works best"), sheet.best.map(b => h("div", {style: "margin-top:20px"}, h("h3", null, b.title), h("p.quiet", null, b.says),
+        b.rows.length > 0 && h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, ["", "Sent", "Answered or quiet for a month", "Got further"].map(t => h("th", {scope: "col"}, t)))),
+          h("tbody", null, b.rows.map(t => h("tr", null, h("td", null, t.name), h("td", null, String(t.sent)), h("td", null, String(t.settled)), h("td", null, t.settled ? `${t.forward} (${Math.round(100 * t.forward / t.settled)}%)` : "None yet")))))))),
+        h("p.quiet.small", {style: "margin-top:14px"}, "Selvedge knows the resume when you mark a version as final, or fill in Resume Version in your sheet."))];
   }
   let shownCold = 10;
   const drafts = new Map();  // what you changed, kept while the page is open

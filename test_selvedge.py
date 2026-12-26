@@ -832,6 +832,21 @@ class Tracker(unittest.TestCase):
             r["days"] = 40
         self.assertNotIn("Cold", [f["company"] for f in tracker.follow_ups(rows, today)])
 
+    def test_best_resume_needs_enough_and_more_than_luck(self):
+        row = lambda name, forward=False, outcome="no", days=5: {"resume": name, "tailored": "", "forward": forward, "outcome": outcome, "days": days}
+        says = lambda rows: tracker.best_resume(rows)[0]["says"]
+        few = [row("AI", True)] * 3 + [row("SWE")] * 200
+        self.assertIn("Too few", says(few))
+        self.assertIn("Too few", says([]))
+        luck = [row("AI", True)] * 4 + [row("AI")] * 26 + [row("SWE", True)] * 2 + [row("SWE")] * 28
+        self.assertIn("No clear winner", says(luck))
+        clear = [row("AI", True)] * 15 + [row("AI")] * 15 + [row("SWE", True)] + [row("SWE")] * 29
+        self.assertIn("AI got further more often than SWE", says(clear))
+        # New applications aren't held against a resume yet. Ones quiet for a month are.
+        table = tracker.best_resume([row("AI", outcome="waiting"), row("AI", outcome="waiting", days=31), row("AI", outcome="waiting", days=None)])[0]["rows"]
+        self.assertEqual(table, [{"name": "AI", "sent": 3, "settled": 1, "forward": 0}])
+        self.assertAlmostEqual(tracker.by_chance(3, 4, 1, 4), 0.4857, 4)  # Fisher's tea tasting
+
     def test_only_clear_matches_are_linked(self):
         job = {"id": "a", "url": "https://acme.example/1", "company": "Other", "role": "Other", "resume": "AI"}
         rows = tracker.parse(SHEET)[0]

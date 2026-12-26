@@ -1,0 +1,32 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Mac, os: macos-latest}
+          - {name: Linux, os: ubuntu-latest}
+          - {name: Linux with its own LaTeX, os: ubuntu-latest, apt: true}
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - if: matrix.apt
+        run: sudo apt-get update -q && sudo apt-get install -yq texlive-latex-extra texlive-fonts-recommended
+      - run: ./setup.sh
+      - name: The second run changes nothing
+        run: ./setup.sh
+      - run: .venv/bin/python -W ignore -m unittest
+      - name: The page's script parses
+        run: node -e 'new Function(require("fs").readFileSync("index.html", "utf8").match(/<script>([\s\S]*)<\/script>/)[1])'

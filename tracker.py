@@ -3,6 +3,7 @@ import csv
 import http.client
 import io
 import re
+from math import comb
 import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
@@ -112,7 +113,43 @@ def match(rows, jobs):
     for n, job_id in found.items():
         rows[n]["job"] = job_id
         rows[n]["resume"] = rows[n]["resume"] or by_id[job_id]["resume"]
+        rows[n]["tailored"] = by_id[job_id].get("tailored", "")
     return rows
+
+
+ENOUGH = 20  # answered or long-quiet applications a resume needs before it's compared
+
+
+def by_chance(a, n, b, m):
+    """How often chance alone would put a of n and b of m at least this far apart (Fisher's exact test, both sides)."""
+    ways = lambda k: comb(n, k) * comb(m, a + b - k)
+    return sum(w for k in range(max(0, a + b - m), min(n, a + b) + 1) if (w := ways(k)) <= ways(a)) / comb(n + m, a + b)
+
+
+def best_resume(rows):
+    """[{"title", "rows": [{"name", "sent", "settled", "forward"}], "says"}] by resume and by how much it was tailored.
+    An application counts once it's been answered or has been quiet for 30 days, so new ones don't drag a resume down."""
+    out = []
+    for title, key in (("By resume", "resume"), ("By how it was tailored", "tailored")):
+        groups = {}
+        for r in rows:
+            if r.get(key):
+                groups.setdefault(r[key], []).append(r)
+        table = []
+        for name, own in groups.items():
+            done = [r for r in own if r["outcome"] != "waiting" or (r["days"] or 0) >= 30]
+            table.append({"name": name, "sent": len(own), "settled": len(done), "forward": sum(r["forward"] for r in done)})
+        table.sort(key=lambda t: (-(t["settled"] >= ENOUGH), -t["forward"] / max(t["settled"], 1), -t["sent"]))
+        fair = [t for t in table if t["settled"] >= ENOUGH]
+        if len(fair) < 2:
+            says = f"Too few to tell. This needs at least two with {ENOUGH} applications each that were answered or have been quiet for a month."
+        else:
+            best, last = fair[0], fair[-1]
+            chance = by_chance(best["forward"], best["settled"], last["forward"], last["settled"]) * (len(fair) * (len(fair) - 1) / 2)  # every pair is a chance to be fooled
+            says = (f"{best['name']} got further more often than {last['name']}, by more than chance usually explains. The jobs you used each for may still be part of it."
+                    if chance < 0.05 else "No clear winner. Differences this size often come from chance.")
+        out.append({"title": title, "rows": table, "says": says})
+    return out
 
 
 def outcome(stage):

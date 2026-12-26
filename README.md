@@ -48,6 +48,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
 | **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
+| **Which resume works best** | How often each resume and each kind of tailoring got further, with a plain warning when there are too few to tell. |
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
 | **New roles** | Roles from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Tailor for one in a click. |
@@ -83,39 +84,28 @@ It also points out patterns, such as how quickly rejections usually arrive, and 
 
 **You need**
 
-- [Python 3.13](https://www.python.org/downloads/)
+- [Python 3.12](https://www.python.org/downloads/) or newer
 - [Claude Code](https://code.claude.com/docs), signed in with your own paid Claude plan: run `claude`, then type `/login`
-- LaTeX, to build the PDFs
 
-**Install LaTeX on a Mac**
-
-```sh
-brew install --cask basictex
-```
-
-Open a new Terminal window, then:
+**Set it up**
 
 ```sh
-sudo tlmgr update --self
-sudo tlmgr install titlesec enumitem charter
+git clone https://github.com/veerefines/selvedge.git && cd selvedge
+./setup.sh
 ```
 
-On Debian or Ubuntu, use `sudo apt install texlive-latex-extra texlive-fonts-recommended` instead.
+This installs what's needed inside the folder and nothing outside it, with no password. If you don't have LaTeX, which makes the PDFs, it downloads a small copy of about 100 MB.
 
 **Run it**
 
 ```sh
-git clone https://github.com/veerefines/selvedge.git && cd selvedge
-python3.13 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-cp -R "Sample Resumes" "BASE Resumes"
 .venv/bin/python app.py
 ```
 
 Open **http://127.0.0.1:5050** and paste a job. It starts with the sample resumes, so you can try it before adding your own.
 
 > [!NOTE]
-> Selvedge is developed on a Mac. Linux is untested, Windows isn't expected to work yet, and new role alerts are Mac only.
+> Selvedge is developed on a Mac. Its tests also run on Linux, though using it there day to day is untried. Windows isn't expected to work yet, and notifications are Mac only.
 
 ### Make it yours
 
@@ -287,7 +277,7 @@ Yes. Use Undo right after deleting, or move its folder from `data/deleted` back 
 
 Bug reports, ideas and code are welcome. These would help most:
 
-- **Try it on Linux** and report what breaks.
+- **Use it on Linux** and report what breaks.
 - **Send job links it can't read.**
 - **Support more resume layouts.**
 

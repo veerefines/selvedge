@@ -542,13 +542,14 @@ def applications():
     for p in (DATA / "jobs").glob("*/job.json"):
         j = read(p)
         n = final(j["id"])
+        sent = read(version_path(j["id"], n) / "version.json")["state"] if n else {}
         jobs.append({**{k: j[k] for k in ("id", "url", "company", "role")},
-                     "resume": read(version_path(j["id"], n) / "version.json")["state"]["base"] if n else ""})
+                     "resume": sent.get("base", ""), "tailored": {"hem": "Small edits", "recut": "Recut"}.get(sent.get("mode"), "")})
     today = date.today()
     rows = tracker.enrich(tracker.match(kept["rows"], jobs), today)
     name = next((engine.person(tex) for tex in engine.bases().values()), "")
     done = read(DATA / "followups.json", {})
-    return jsonify(follow=[{**f, "done": done.get(f["key"])} for f in tracker.follow_ups(rows, today, name)], updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, today),
+    return jsonify(follow=[{**f, "done": done.get(f["key"])} for f in tracker.follow_ups(rows, today, name)], updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, today), best=tracker.best_resume(rows),
                    rows=[{k: r[k] for k in ("date", "on", "company", "role", "stage", "resume", "url", "apply_url", "job", "source",
                                          "kind", "outcome", "forward", "days", "yes_days")} for r in rows])
 
