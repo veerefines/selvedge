@@ -47,16 +47,12 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A[Job link or<br>description] --> B[Read the job]
-    B --> C[Research company<br>and similar postings]
-    C --> D[Suggest edits]
-    D --> E{Backed up?}
-    E -- yes --> F[You approve]
-    E -- no --> X[Blocked]
-    F --> G[PDF, score<br>and ATS check]
-```
+1. **Read the job.** It pulls out the requirements, the keywords, and anything that could rule you out.
+2. **Research.** It looks up the company and similar postings. Company facts need a quote found on the page they link to.
+3. **Suggest edits.** Claude proposes changes to the closest of your resumes.
+4. **Check them.** Anything your resume or approved facts don't back up is blocked.
+5. **You approve.** Turn off whatever you don't want.
+6. **Build the PDF.** You get the finished resume, its score and the ATS check.
 
 Claude reads, researches and suggests. Checking edits, building the PDF, adding up the score and counting keywords are plain code you can read in [`engine.py`](engine.py) and [`ai.py`](ai.py).
 
