@@ -21,6 +21,7 @@ import ai
 import app
 import backup
 import engine as e
+import match
 import postings
 import tracker
 import watch
@@ -899,7 +900,9 @@ class Jobs(unittest.TestCase):
             site[f"{watch.SITE}/sitemap.xml"] = "".join(f"<loc>{watch.SITE}/p/{n}</loc>\n<lastmod>2026-12-0{n + 1}</lastmod>" for n in ids)
 
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(watch, "STORE", Path(tmp) / "o.json"), \
-                mock.patch.object(watch, "get", site.__getitem__), mock.patch.object(watch, "notify") as ping:
+                mock.patch.object(watch, "get", site.__getitem__), mock.patch.object(watch, "notify") as ping, \
+                mock.patch.object(watch, "PREFS", Path(tmp) / "p.json"), \
+                mock.patch.object(match.postings, "page", return_value={"title": "", "text": "", "why": "blocked"}):
             sitemap([6, 5, 4, 3, 2, 1, 0])
             watch.check()
             ping.assert_not_called()  # the first run only fills the page
@@ -907,10 +910,29 @@ class Jobs(unittest.TestCase):
             sitemap([7, 6, 5, 4, 3, 2, 1, 0])
             watch.check()
             watch.check()
-            ping.assert_called_once_with("1 new software role", "Acme SWE Intern")
+            ping.assert_called_once_with("1 new role for you", "Acme SWE Intern")  # unreadable, so its title decides
             self.assertEqual(app.read(watch.STORE)["roles"][0], {
                 "title": "Acme SWE Intern", "note": "Cohort: Summer 2027", "url": "https://acme.example/1?a=1&b=2",
-                "issue": f"{watch.SITE}/p/7", "date": "2026-12-08"})
+                "issue": f"{watch.SITE}/p/7", "date": "2026-12-08", "look": {"asked": [], "place": ""}})
+
+    def test_new_roles_are_rated_by_the_skills_they_name(self):
+        """Uses the sample resumes, which list Python, Go and Kafka but not Rust or Scala."""
+        found = match.asked("Go to market with C-level partners and swift delivery. Requirements: Python, Go, Kafka or Rust. Golang a plus.")
+        self.assertEqual(sorted(found), ["Go", "Kafka", "Python", "Rust"])
+        self.assertEqual(match.asked("Go the extra mile, excel at work, and spark ideas for the rest of us."), [])
+        role = lambda *asked, title="Acme SWE Intern": {"title": title, "note": "In Boston.", "url": "u", "look": {"asked": list(asked), "place": ""}}
+        good, part, bad, few = role("Python", "Go", "Kafka"), role("Python", "Go", "Rust", "Scala"), role("Rust", "Scala", "CUDA"), role("Python")
+        self.assertEqual([match.rate(r)["fit"] for r in (good, part, bad, few)], ["strong", "part", "weak", ""])
+        self.assertEqual((match.rate(part)["have"], match.rate(part)["missing"]), (["Python", "Go"], ["Rust", "Scala"]))
+        want = lambda r, **prefs: match.wanted(r, match.rate(r), prefs)
+        self.assertEqual([want(good), want(bad), want(few), want(role(title="Acme Chef"))], [True, False, True, False])
+        self.assertEqual([want(bad, all=True), want(good, never="acme"), want(good, only="Boston, Remote"), want(good, only="Austin")], [True, False, True, False])
+        # A busy site is tried again later; anything else is settled.
+        with mock.patch.object(match.postings, "page", return_value={"title": "", "text": "", "why": "busy"}):
+            r = {"title": "t", "note": "", "url": "u"}
+            for left in (None, None, {"asked": [], "place": ""}):
+                watch.look(r)
+                self.assertEqual(r["look"], left)
 
     def test_deadline_alerts(self):
         head = "Date Applied,Company,Job Title,Current Stage,OA Due Date,OA Completed Date,Interview Date\n"

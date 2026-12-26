@@ -52,7 +52,7 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .side { color: #fff; padding: 24px 14px 18px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; height: 100vh; }
 .side a { color: #fff; text-decoration: none; }
 .name { padding: 0 8px; } .name img { display: block; height: 36px; width: auto; } .name .glyph { display: none; }
-.side .gold { color: var(--ink); text-align: center; }
+.side .gold { color: var(--ink); text-align: center; } .side .gold.on { background: #ffffff1f; color: #fff; }
 .jobs { flex: 1; overflow: auto; margin: 0 -4px; padding: 0 4px; }
 .jobs a, .bg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 9px 12px; border-radius: 10px; position: relative; }
 .jobs a:hover, .bg:hover { background: #ffffff17; }
@@ -76,22 +76,32 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 }
 
 /* home */
-.home { color: #fff; width: 100%; max-width: 840px; margin: auto; padding: 40px 32px 9vh; }
-.home h1 { font-size: clamp(38px, 5.4vw, 64px); font-weight: 800; letter-spacing: -.045em; line-height: 1; margin-bottom: 26px; }
-.slab { background: #fff; color: var(--ink); border-radius: 22px; padding: 28px 28px 24px 48px; position: relative; box-shadow: 0 24px 60px -20px #0a1040b3; }
-.slab::before { content: ""; position: absolute; left: 22px; top: 28px; bottom: 28px; border-left: 3px dashed var(--thread); }
-.slab textarea { border: 0; padding: 0 12px 0 0; min-height: 132px; font-size: 17px; border-radius: 0; resize: none; display: block; }
+.home { color: #fff; width: 100%; max-width: 980px; margin: 0 auto; padding: clamp(36px, 11vh, 120px) 32px 60px; }
+.home h1 { font-size: clamp(36px, 5vw, 60px); font-weight: 800; letter-spacing: -.045em; line-height: 1; margin-bottom: 26px; }
+.home .under { margin: -8px 0 18px; color: #d9dffa; } .under .text { color: #fff; }
+.slab { background: #fff; color: var(--ink); border-radius: 20px; overflow: hidden; box-shadow: 0 24px 60px -20px #0a1040b3; transition: box-shadow .2s; }
+.slab:focus-within { box-shadow: 0 0 0 3px var(--tape), 0 24px 60px -20px #0a1040b3; }
+.tape { height: 18px; background: var(--mist); }
+.tape i { display: block; height: 100%; width: 0; border-right: 5px solid var(--indigo); transition: width .7s cubic-bezier(.2, .9, .25, 1); background: repeating-linear-gradient(90deg, transparent 0 49px, var(--ink) 49px 50px) 0 0 / 100% 12px no-repeat, repeating-linear-gradient(90deg, transparent 0 9px, #151a3080 9px 10px) 0 0 / 100% 6px no-repeat, var(--tape); }
+.tape i[style*="width: 0"] { border: 0; }
+.slab textarea { border: 0; padding: 22px 28px 12px; min-height: 104px; font-size: 19px; border-radius: 0; resize: none; display: block; field-sizing: content; max-height: 44vh; }
 .slab textarea:focus-visible { outline: none; box-shadow: none; }
-.slab:has(textarea:focus-visible) { outline: 3px solid var(--tape); outline-offset: 3px; }
-.slab .field { margin-bottom: 10px; }
-.slab .row { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
-.slab .push { flex: none; } .slab .push button { padding: 12px 22px; }
-.slab textarea.long { min-height: 44vh; font-size: 15px; }
-.chip { background: var(--mist); border-radius: 10px; padding: 0 14px; min-height: 44px; display: inline-flex; gap: 12px; align-items: center; font-size: 13.5px; max-width: 100%; }
-.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
-.chip button { padding: 4px 0; font-size: 13.5px; background: none; color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
-.chip button:hover { color: var(--deep); }
-.home .under { margin-top: 20px; color: #d9dffa; }
+.slab textarea.long { min-height: 38vh; font-size: 15px; }
+.slab .row { padding: 6px 14px 14px 28px; flex-wrap: nowrap; } .slab .row p { flex: 1; min-width: 0; font-size: 13.5px; color: var(--soft); } .slab .gold { flex: none; padding: 13px 20px; font-size: 16px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.next { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 30px 44px; margin-top: 46px; }
+.next h2 { font-size: 16px; padding-bottom: 10px; border-bottom: 2px dashed #ffffff40; } .next section > a { color: #d9dffa; font-size: 13.5px; display: inline-block; margin-top: 12px; }
+.next li > * { line-height: 1.45; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; width: 100%; text-align: left; background: none; color: #fff; text-decoration: none; padding: 11px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 10px; font-weight: 400; }
+.next li > :hover { background: #ffffff17; } .next li b, .next li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .next li span { font-size: 13.5px; font-weight: 400; color: #cfd6f5; }
+.next li em { grid-area: 1 / 2 / 3 / 3; align-self: center; font-style: normal; font-size: 13.5px; font-weight: 600; color: var(--tape); }
+
+/* new roles */
+.rolebar { margin-top: 22px; } .rolebar .switch { background: var(--mist); } .rolebar input { flex: 1 1 200px; width: auto; }
+.alerts { margin-top: 14px; font-size: 14.5px; } .alerts > summary { color: var(--link); font-weight: 600; } .alerts > div { background: var(--mist); border-radius: 14px; padding: 18px 20px; margin-top: 10px; }
+.role { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 6px 22px; padding: 18px 0; border-top: 1px solid var(--line); align-items: start; } .part .role:first-child { margin-top: 10px; }
+.role h3 { font-size: 16.5px; line-height: 1.3; } .role p { margin-top: 4px; }
+.fit { font-size: 13px; color: var(--soft); --c: var(--good); } .fit b { font-size: 22px; line-height: 1.1; color: var(--ink); letter-spacing: -.02em; } .fit.part { --c: var(--tape); } .fit.weak { --c: #b9c3e4; }
+.fit i { display: block; height: 8px; border-radius: 3px; margin: 5px 0 4px; background: linear-gradient(var(--c) 0 0) 0 / var(--w) 100% no-repeat var(--mist); }
 
 /* panel */
 .panel { background: #fff; border-radius: 22px; margin: 10px 10px 10px 0; min-width: 0; }
@@ -299,7 +309,7 @@ summary::marker { color: var(--soft); }
 .badge.sent, .jobs .badge.sent, .side [aria-current] .badge.sent { background: var(--mint); color: var(--good); }
 .ask { border: 0; border-radius: 18px; padding: 28px 30px 26px; width: min(440px, calc(100vw - 32px)); color: var(--ink); box-shadow: 0 30px 80px -20px #0a1040; } .ask::backdrop { background: #131c56b3; }
 .ask p { margin: 10px 0 24px; } .ask .row { justify-content: flex-end; } .danger { background: var(--thread); } .danger:hover { background: #a30e2f; }
-.actions { margin-top: 10px; gap: 8px 16px; } .actions .ghost { padding: 6px 14px; } .under .text { color: #fff; }
+.actions { margin-top: 10px; gap: 8px 16px; } .actions .ghost { padding: 6px 14px; }
 .side [aria-current] .badge { color: #fff; }
 
 .fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; border-top: 1px solid var(--line); padding: 14px 0; }
@@ -325,7 +335,7 @@ summary::marker { color: var(--soft); }
   .fold { display: none; } .bg:has(+ .bg) { margin-bottom: 0; }
   .side .gold { padding: 7px 14px; } .bg { padding: 7px 10px; }
   .jobs { order: 5; flex: 0 0 100%; display: flex; gap: 6px; } .jobs a { flex: 0 0 190px; background: #ffffff14; }
-  .panel { margin: 0; border-radius: 22px 22px 0 0; } .home { padding: 40px 18px 60px; } .slab { padding: 22px 20px 20px 36px; } .slab::before { left: 16px; }
+  .panel { margin: 0; border-radius: 22px 22px 0 0; } .home { padding: 30px 16px 60px; } .slab textarea { padding: 18px 18px 10px; } .slab .row { flex-wrap: wrap; padding: 6px 14px 14px 18px; } .slab .row p { flex: 1 1 100%; } .slab .gold { flex: 1; } .role { grid-template-columns: minmax(0, 1fr); } .fit:not(.none) { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; } .role > :last-child { justify-self: start; margin-top: 6px; }
   .head, .view { padding-left: 18px; padding-right: 18px; }
   .tools { padding-left: 14px; padding-right: 14px; } .buildbar { margin-left: 10px; margin-right: 10px; } .head .actions { flex-wrap: wrap; }
   .paper, .tip, .asides, .blocked, .sheet > .errors, .sheet > .notice { margin-left: 10px; margin-right: 10px; } .paper { padding: 22px 16px; }
@@ -419,18 +429,33 @@ async function run(message, task) {
 
 // ---------- new job ----------
 const isLink = t => /^https?:\/\/\S+$/.test(t.trim());
+const SYSTEMS = {"greenhouse.io": "Greenhouse", "lever.co": "Lever", "ashbyhq.com": "Ashby", "myworkdayjobs.com": "Workday", "oraclecloud.com": "Oracle", "amazon.jobs": "Amazon", "atoz.amazon": "Amazon", "apple.com": "Apple", "microsoft.com": "Microsoft"};
+let openings = null;  // {roles, checked, prefs}, as last fetched
+const tailorFor = url => { if (working) { nagUntil = Date.now() + 5000; return; } draftUrl = ""; draftText = url; fetchNow = true; if (/^#(new)?$/.test(location.hash || "#")) route(); else location.hash = "new"; };
+const doneFor = r => state.jobs.find(j => j.url === r.url);
+const fits = {strong: "Strong match", part: "Partial match", weak: "Weak match", "": "Not rated"};
+const outOf = r => `${r.have.length} of ${r.have.length + r.missing.length} skills`;
+
 function newJob(note) {
   const was = gone; gone = null;  // the undo is offered once, right after deleting
-  const go = h("button", {onclick: submit}), from = h("div");
-  const box = h("textarea" + (draftText.length > 400 ? ".long" : ""), {id: "jd", value: draftText, placeholder: "https://jobs.example.com/role, or the whole description",
+  const go = h("button.gold", {"data-go": "", onclick: submit}), tape = h("i"), told = h("p", {role: "status"}), under = h("div.next");
+  const box = h("textarea" + (draftText.length > 400 ? ".long" : ""), {id: "jd", value: draftText, placeholder: "Paste a link, or the whole job description",
     oninput: () => { draftText = box.value; if (!draftText.trim()) draftUrl = ""; label(); },
     onpaste: () => { if (box.value && box.selectionEnd - box.selectionStart >= box.value.length) draftUrl = ""; }});
+  // The tape measures what's been pasted: how much of a job there is to work from.
   function label() {
-    go.textContent = isLink(box.value) ? "Get the posting" : "Tailor my resume";
-    from.replaceChildren(draftUrl ? h("div.chip", null, h("span", null, `From ${host(draftUrl)}`), h("button", {onclick: () => { draftUrl = ""; label(); }, "aria-label": "Remove this link from the job"}, "Remove")) : "");
+    const text = box.value.trim(), url = isLink(text), words = text ? text.split(/\s+/).length : 0, short = !url && text.length < 200;
+    go.replaceChildren(url ? "Read this posting" : "Tailor my resume", h("kbd", null, enter));
+    go.disabled = !working && !text;
+    tape.style.width = !text ? "0" : url ? "100%" : `${Math.max(4, Math.min(100, text.length / 25))}%`;
+    const known = url && Object.entries(SYSTEMS).find(([d]) => host(text) === d || host(text).endsWith("." + d));
+    told.replaceChildren(...(url ? [known ? `A ${known[1]} posting. It can be read directly.` : `A link to ${host(text)}. If it can't be read, you can paste the text instead.`]
+      : draftUrl ? [`${count(words, "word")} from ${host(draftUrl)}. `, h("button.text", {onclick: () => { draftUrl = ""; label(); }, "aria-label": "Remove this link from the job"}, "Remove link")]
+      : [!text ? `Starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.` : short ? "Too short to work from yet. Paste the whole description." : `${count(words, "word")} to work from.`]));
   }
   function submit() {
     const text = box.value.trim();
+    if (!text) return;
     if (isLink(text)) return run("Reading the job page.", async () => {
       draftUrl = text;  // kept if the page can't be read, so a pasted description still has its link
       let p;
@@ -438,8 +463,9 @@ function newJob(note) {
       catch (e) { if (!/closed or moved/.test(e.message)) { draftText = box.value = ""; } else draftUrl = ""; label(); throw e; }
       draftText = `${p.role}${p.company && " at " + p.company}\n\n${p.description}`;
       if (!/^#(new)?$/.test(location.hash || "#")) return;
-      newJob("This is the text from that link. Fix anything that's off, then tailor.");
-    });
+      newJob(p.exact ? "" : "This is the text from that link. Fix anything that's off, then tailor.");
+      whole = p.exact;
+    }).then(() => { if (whole) { whole = false; main.querySelector("[data-go]")?.click(); } });  // straight from the hiring system, so there's nothing to look over
     let made = false;
     run("Reading the job description.", async () => {
       job = await api("/api/jobs", {jd: text, url: draftUrl});
@@ -449,29 +475,69 @@ function newJob(note) {
       made = true;
     }).then(() => made && pipeline());
   }
+  let whole = false;
   main.className = "home";
-  main.replaceChildren(h("h1", null, "Which job is this for?"), h("div.errors", {style: "color:var(--ink);margin-bottom:14px"}),
-    h("div.slab", null, h("label.field", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, from, h("div.push", null, go))),
+  main.replaceChildren(h("h1", null, "Which job is next?"), h("div.errors", {style: "color:var(--ink);margin-bottom:14px"}),
     was && h("p.under.row", {role: "status"}, `Deleted ${was.role} at ${was.company}.`, h("button.text", {onclick: () => run("Bringing the job back.", async () => {
       await api(`/api/jobs/${was.id}/restore`, {}); sheetAt = 0; await refresh(); location.hash = "job/" + was.id; })}, "Undo")) || "",
-    h("p.under", null, note || `Selvedge starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.`));
+    note ? h("p.under", {role: "status"}, note) : "",
+    h("div.slab", null, h("div.tape", {"aria-hidden": "true"}, tape), h("label.unseen", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, told, go)), under);
+  // What else could be next: roles that fit, and jobs that were started but not sent.
+  const later = () => {
+    const good = (openings ? openings.roles : []).filter(r => r.fit === "strong" && !doneFor(r)).slice(0, 4);
+    const open = state.jobs.filter(j => !j.applied).slice(0, 4);
+    under.replaceChildren(...[
+      good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => tailorFor(r.url), title: `You have ${r.have.join(", ")}`},
+        h("b", null, r.title), h("span", null, [r.place, outOf(r)].filter(Boolean).join(", ")), h("em", null, "Tailor"))))), h("a", {href: "#roles"}, "See all new roles")),
+      open.length > 0 && h("section", null, h("h2", null, "Pick up where you left off"), h("ul", null, open.map(j => h("li", null, h("a", {href: "#job/" + j.id},
+        h("b", null, j.company), h("span", null, j.role), h("em", null, j.final ? "Ready to send" : j.score != null ? `Score ${j.score}` : "Started"))))))].filter(Boolean));
+  };
+  later();
+  api("/api/openings").then(o => { openings = o; if (under.isConnected) later(); }, () => {});
   label(); box.focus(); box.setSelectionRange(0, 0); box.scrollTop = 0;  // start reading at the top
   if (fetchNow) { fetchNow = false; submit(); }
 }
 
 // ---------- new roles ----------
 async function roles() {
-  const {roles, checked} = await api("/api/openings");
+  openings = await api("/api/openings");
   if (location.hash !== "#roles") return;
-  const tailorFor = url => { if (working) { nagUntil = Date.now() + 5000; return; } draftUrl = ""; draftText = url; fetchNow = true; location.hash = "new"; };
-  const days = [...new Set(roles.map(r => r.date))];
+  const {roles, checked, prefs} = openings, list = h("div");
+  let words = kept("roleWords") || "", only = kept("roleFit") || "good";
+  const good = r => r.fit === "strong" || r.fit === "part";
+  const kinds = {good: ["Good matches", good], all: ["All", () => true], left: ["Not rated", r => !r.fit]};
+  if (!(only in kinds)) only = "good";
+  const card = r => { const done = doneFor(r), all = r.have.length + r.missing.length;
+    return h("li.role", null, h("div.fit." + (r.fit || "none"), null, r.fit ? [h("b", null, `${r.have.length}/${all}`), h("i", {style: `--w:${100 * r.have.length / all}%`}), h("span", null, fits[r.fit])] : h("span", null, "Not rated")),
+      h("div", null, h("h3", null, r.title), h("p.quiet.small", null, r.note.replace(/^Cohort: /, "")),
+        r.fit ? h("p.small", null, r.have.length > 0 && ["You have ", h("b", null, r.have.join(", ")), ". "], r.missing.length > 0 && h("span.quiet", null, `Not on your resumes: ${r.missing.join(", ")}.`))
+          : h("p.small.quiet", null, "The posting couldn't be read, or names too few skills to compare."),
+        h("p.small", null, link(r.url, `Posting on ${host(r.url)}`), r.place && h("span.quiet", null, `, ${r.place}`), r.base && h("span.quiet", null, `. Closest resume: ${r.base}`))),
+      done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("button", {onclick: () => tailorFor(r.url)}, "Tailor this")); };
+  const draw = () => {
+    const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
+    const said = roles.filter(r => { const t = `${r.title} ${r.note} ${r.place}`.toLowerCase(); return parts.every(w => t.includes(w)); });
+    [...pick.children].forEach((b, i) => { const k = Object.keys(kinds)[i]; b.setAttribute("aria-pressed", k === only); b.textContent = `${kinds[k][0]} ${said.filter(kinds[k][1]).length}`; });
+    const shown = said.filter(kinds[only][1]), days = [...new Set(shown.map(r => r.date))];
+    const rank = r => r.fit ? r.have.length / (r.have.length + r.missing.length) : -1;
+    list.replaceChildren(...(shown.length ? days.map(d => h("section.part", null, h("h2", null, new Date(d + "T12:00").toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"})),
+      h("ul", null, shown.filter(r => r.date === d).sort((a, b) => rank(b) - rank(a)).map(card)))) : [h("p.part.quiet", null, roles.length ? "Nothing matches that. Try fewer words, or choose All." : "No roles yet.")]));
+  };
+  const pick = h("div.switch", {role: "group", "aria-label": "Which roles to show"}, Object.keys(kinds).map(k => h("button", {onclick: () => { only = k; kept("roleFit", k); draw(); }})));
+  const find = h("input", {type: "text", value: words, placeholder: "Role, place or company", "aria-label": "Filter by role, place or company", oninput: () => { words = find.value; kept("roleWords", words); draw(); }});
+  const must = h("input", {type: "text", id: "must", value: prefs.only, placeholder: "intern, new grad, remote"}), never = h("input", {type: "text", id: "never", value: prefs.never, placeholder: "design, a company name"});
+  const every = h("input", {type: "checkbox", id: "every", checked: prefs.all}), saved = h("span.quiet.small", {role: "status"});
   main.className = "panel plain";
   main.replaceChildren(h("h1", null, "New roles"),
-    h("p.quiet", null, "From the ", link("https://directconsideration.com", "Direct Consideration"), " newsletter. ", checked ? `Last checked ${new Date(checked).toLocaleString()}.` : "Not checking yet. Run watch.py install, as described in README.md."),
-    ...days.map(d => h("section.part", null, h("h2", null, new Date(d + "T12:00").toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"})),
-      h("ul", {style: "margin-top:10px"}, roles.filter(r => r.date === d).map(r => { const done = state.jobs.find(j => j.url === r.url);
-        return h("li.claim.row", null, h("div", {style: "flex:1;min-width:240px"}, h("b", null, r.title), h("p.quiet.small", null, r.note), link(r.url, `Posting on ${host(r.url)}`)),
-          done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("button", {onclick: () => tailorFor(r.url)}, "Tailor for this")); })))));
+    h("p.quiet", null, "From the ", link("https://directconsideration.com", "Direct Consideration"), " newsletter, compared with the skills on your resumes. ", checked ? `Last checked ${new Date(checked).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}.` : "Not checking yet. Run watch.py install, as described in README.md."),
+    h("div.errors"), h("div.row.rolebar", null, pick, find),
+    h("details.alerts", null, h("summary", null, "Choose what you're notified about"), h("div.stack", null,
+      h("p.small.quiet", null, "You hear about strong matches, and about software roles that match partly or couldn't be rated. Weak matches only appear here."),
+      h("div", null, h("label.field", {htmlFor: "must"}, "Only if it mentions one of these"), must), h("div", null, h("label.field", {htmlFor: "never"}, "Never if it mentions one of these"), never),
+      h("label.use", {htmlFor: "every"}, every, "Notify me about every role, whatever the match"),
+      h("div.row", null, h("button", {onclick: () => run("Saving.", async () => { await api("/api/openings", {only: must.value, never: never.value, all: every.checked}); saved.textContent = "Saved."; })}, "Save"), saved))),
+    list);
+  draw();
 }
 
 // ---------- from job to first draft ----------
@@ -547,7 +613,7 @@ function progress(now) {
       stage("Research the company and similar postings", looked, now === "research", now === "research" ? "Opening the company's pages, recent news and current postings. This can take a few minutes." : found),
       stage("Tailor your resume", false, now === "hem", now === "hem" ? "Matching your resumes to the job and checking every edit against them. This can take a few minutes." : "")),
     !now && job.check && !looked ? fitCheck() : "",
-    now ? "" : h("button", {onclick: () => pipeline()}, job.check?.verdict === "skip" ? "Tailor it anyway" : looked || job.check ? "Tailor my resume" : "Continue"));
+    now ? "" : h("button", {"data-go": "", onclick: () => pipeline()}, job.check?.verdict === "skip" ? "Tailor it anyway" : looked || job.check ? "Tailor my resume" : "Continue", h("kbd", null, enter)));
 }
 // Stops after the fit check unless it's a clear yes, so the long part only runs on jobs you want.
 function pipeline() {
@@ -1331,6 +1397,7 @@ async function refresh() {
   here();
 }
 function here() {
+  document.querySelector(".side .gold").classList.toggle("on", /^#(new)?$/.test(location.hash || "#"));
   document.querySelectorAll(".side a:not(.name, .gold)").forEach(a => a.hash === location.hash ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
 }
 async function route() {

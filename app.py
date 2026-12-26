@@ -15,6 +15,7 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 import ai
 import backup
 import engine
+import match
 import postings
 import tracker
 from engine import ROOT, Evidence, Line, ResumeError, plain
@@ -506,8 +507,20 @@ def state():
 
 @app.get("/api/openings")
 def openings():
-    """Roles found by watch.py."""
-    return jsonify(read(DATA / "openings.json", {"roles": [], "checked": ""}))
+    """Roles found by watch.py, rated against the resumes as they are now."""
+    kept = read(DATA / "openings.json", {"roles": [], "checked": ""})
+    return jsonify(checked=kept.get("checked", ""), prefs={"only": "", "never": "", "all": False, **read(DATA / "role_alerts.json", {})},
+                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), **match.rate(r)}
+                          for r in kept["roles"]])
+
+
+@app.post("/api/openings")
+def role_alerts():
+    """Which new roles are worth a notification."""
+    prefs = {"only": str(request.json.get("only", ""))[:500], "never": str(request.json.get("never", ""))[:500], "all": bool(request.json.get("all"))}
+    with LOCK:
+        write(DATA / "role_alerts.json", prefs)
+    return jsonify(prefs)
 
 
 @app.get("/api/applications")

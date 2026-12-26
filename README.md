@@ -50,7 +50,8 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **Alerts** | Mac notifications when a new role opens on directconsideration.com, and before an assessment is due or an interview comes up in your tracker. |
+| **New roles** | Roles from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Tailor for one in a click. |
+| **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
 
@@ -180,7 +181,9 @@ In Claude, go to Settings, Privacy, Export data. Unzip the export into a folder 
 .venv/bin/python watch.py uninstall    # stop
 ```
 
-You hear about new roles, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
+You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
+
+A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. Some postings can't be read, and those go by their title. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
 
 Anything missed while your Mac is asleep is picked up when it wakes.
 
@@ -303,6 +306,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `tracker.py` | Reads the tracker sheet and works out the insights and follow-ups. No AI. |
 | `backup.py` | Makes and restores backups. No AI. |
 | `watch.py` | Finds new roles and upcoming dates, and sends the alerts. No AI. |
+| `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `extension/` | The Chrome side panel. |
 | `test_selvedge.py` | The tests. They need LaTeX, but not Claude. |

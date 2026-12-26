@@ -15,6 +15,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import match
 import tracker
 from app import DATA, read, write
 from engine import ResumeError
@@ -26,7 +27,7 @@ ALERTS = DATA / "alerts.json"  # {"sent": {alert: its date}, "tried", "read": wh
 AHEAD = {"assessment": 2, "interview": 1}  # days before the date for the first alert. The second is on the day.
 LABEL = "local.selvedge.watch"
 AGENT = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-SOFTWARE = re.compile(r"\b(software|swe|sde|engineer\w*|developer|ml|mle|ai|aiml|infrastructure|systems|data|security|research)\b", re.I)
+PREFS = DATA / "role_alerts.json"  # {"only", "never": words separated by commas, "all": ping about every role}
 
 
 def get(url):
@@ -54,6 +55,19 @@ def notify(title, body):
     subprocess.run(["osascript", "-", body, title], input=script, text=True, check=True)
 
 
+def look(role):
+    """Read a role's posting to see how well it fits. A posting that can't be read now is tried twice more later."""
+    try:
+        role["look"] = match.look(role)
+    except Exception:  # one odd page mustn't cost anyone the alert
+        traceback.print_exc()
+        role["look"] = None
+    if role["look"] is None:
+        role["tries"] = role.get("tries", 0) + 1
+        if role["tries"] >= 3:
+            role["look"] = {"asked": [], "place": ""}
+
+
 def check():
     known = read(STORE, {"issues": [], "roles": []})
     found = re.findall(r"<loc>([^<]+/p/[\w-]+)</loc>\s*<lastmod>([\d-]+)", get(f"{SITE}/sitemap.xml"))
@@ -69,12 +83,18 @@ def check():
         write(STORE, known)  # before the ping, so a failed ping can't repeat forever
         if first:
             continue
-        software = [r["title"] for r in new if SOFTWARE.search(r["title"])]
-        if new:
-            names = software or [r["title"] for r in new]
-            notify(f"{len(names)} new {'software ' if software else ''}role{'s' * (len(names) != 1)}", "; ".join(names))
-        else:
+        for r in new:
+            look(r)
+        write(STORE, known)
+        prefs, rated = read(PREFS, {}), [(r, match.rate(r)) for r in new]
+        good = sorted((x for x in rated if match.wanted(*x, prefs)), key=lambda x: ["strong", "", "part", "weak"].index(x[1]["fit"]))
+        if good:
+            notify(f"{len(good)} new role{'s' * (len(good) != 1)} for you", "; ".join(
+                r["title"] + (f" ({len(m['have'])} of {len(m['have']) + len(m['missing'])} skills)" if m["fit"] else "") for r, m in good))
+        elif not new:
             notify("New Direct Consideration issue", "No apply links could be read from it. Open it yourself: " + url)
+    for r in [r for r in known["roles"] if not r.get("look")][:10]:  # older ones, and any that couldn't be read
+        look(r)
     write(STORE, {**known, "checked": datetime.now().isoformat(timespec="seconds")})
 
 
