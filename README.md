@@ -63,3 +63,9 @@ Alerts come as Mac notifications while this Mac is awake; anything missed is pic
 Resume text, job descriptions, approved facts and the chats you tick are sent to Claude under your Claude account's privacy settings.
 
 The 0-100 score is Selvedge's own: Impact 40, Presentation 30, Competencies 30. It is modelled on VMock's categories, won't match VMock's number, and doesn't predict how an employer's system ranks you. The ATS check only tests whether the PDF can be read.
+
+## Licence
+
+Copyright (C) 2026 Varun Shivaji Ghorpade.
+
+Selvedge is free software under the [GNU Affero General Public License, version 3](LICENSE) only. You can use, change and share it. If you share a changed version, or let people use one over a network, you have to offer them its source code under the same licence. It comes with no warranty.
