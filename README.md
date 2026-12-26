@@ -67,6 +67,8 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 
 Claude reads, researches and suggests. Checking edits, building the PDF, adding up the score and counting keywords are plain code you can read in [`engine.py`](engine.py) and [`ai.py`](ai.py).
 
+![The home page: a box for a job link, new roles that fit you, and jobs to pick up where you left off](docs/start.png)
+
 ## Track every application
 
 Connect a Google Sheet and Selvedge charts it each time you open the app. Each patch is one application. Click a chart to see the applications behind it.

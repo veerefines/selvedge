@@ -456,7 +456,7 @@ function newJob(note) {
     const known = url && Object.entries(SYSTEMS).find(([d]) => host(text) === d || host(text).endsWith("." + d));
     told.replaceChildren(...(url ? [known ? `A ${known[1]} posting. It can be read directly.` : `A link to ${host(text)}. If it can't be read, you can paste the text instead.`]
       : draftUrl ? [`${count(words, "word")} from ${host(draftUrl)}. `, h("button.text", {onclick: () => { draftUrl = ""; label(); }, "aria-label": "Remove this link from the job"}, "Remove link")]
-      : [!text ? `Starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.` : short ? "Too short to work from yet. Paste the whole description." : `${count(words, "word")} to work from.`]));
+      : [!text ? state.bases.length === 1 ? `Starts from your ${state.bases[0]} resume.` : `Starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.` : short ? "Too short to work from yet. Paste the whole description." : `${count(words, "word")} to work from.`]));
   }
   function submit() {
     const text = box.value.trim();
@@ -866,7 +866,7 @@ const views = {
   Company: () => {
     const r = job.research, kinds = {builds: "What they build", stack: "How they build it", values: "Who they look for", news: "Recent news"};
     if (!r || !r.claims.length) return h("section", null, h("h2", null, job.company),
-      h("p", null, job.company_error ? `The research didn't finish. ${job.company_error}` : r.opened ? `Opened ${count(r.opened, "page")}, but nothing on them could be confirmed as being about this company.` : "Couldn't open any pages about this company."),
+      h("p", null, job.company_error ? `The research didn't finish. ${job.company_error}` : r?.opened ? `Opened ${count(r.opened, "page")}, but nothing on them could be confirmed as being about this company.` : "Couldn't open any pages about this company."),
       again());
     return [
       h("section", null, h("h2", null, job.company), job.company_error && h("p.notice", null, `The latest try failed, so this is from before. ${job.company_error}`),
@@ -1078,7 +1078,7 @@ function showJob(j, fresh) {
   const left = h("div.left");
   const showEdits = () => {
     const [body, bar] = pane === "edits" ? edits() : [recut()], at = left.querySelector(".sheet")?.scrollTop || 0;
-    const base = h("select", {id: "base", onchange: e => tailor(e.target.value)}, state.bases.map(b => h("option", {value: b, selected: b === job.base}, b)));
+    const base = h("select", {id: "base", onchange: e => tailor(e.target.value)}, !state.bases.includes(job.base) && h("option", {value: job.base, selected: true, disabled: true}, `${job.base} (removed)`), state.bases.map(b => h("option", {value: b, selected: b === job.base}, b)));
     const sheet = h("div.sheet", null, h("div.errors"), body);
     left.replaceChildren(...[h("div.tools.row", null, h("div.switch", {role: "group", "aria-label": "How much to change"}, side("edits", job.mode === "recut" ? "Recut edits" : "Small edits"), side("recut", "Recut")),
       pane === "edits" && h("label.push", {htmlFor: "base"}, "Starting from ", base)), sheet, bar].filter(Boolean));
