@@ -161,6 +161,47 @@ def version_list(job_id):
     return {"versions": out, "final": final(job_id)}
 
 
+# ---------- application kit ----------
+# In its own file: job.json is rewritten after calls that take minutes, which would undo what the user typed meanwhile.
+# {"greeting", "letter", "why", "answers": [{"id", "question", "text", "missing"}], "sources": {sentence: [quotes]},
+#  "confirmed": [sentences the user says are true], "built": what letter.pdf was made from}
+
+def kit(job_id):
+    return read(DATA / "jobs" / job_id / "kit.json")
+
+
+def save_kit(job_id, value):
+    write(folder(job_id) / "kit.json", value)  # folder() stops if the job was deleted meanwhile
+
+
+def sent_version(job_id, job):
+    """The resume this application goes out with: the final version, or else the one that's open."""
+    return final(job_id) or job.get("version")
+
+
+def kit_view(job):
+    """The kit, with where each sentence comes from and what nothing backs up."""
+    k = kit(job["id"])
+    if not k:
+        return None
+    own = engine.material(evidence_for(job), current_bases(job))
+    about = {**{f: job[f] for f in ("company", "role", "jd")}, "terms": [t["term"] for t in job["keywords"]]}
+    claims = (job.get("research") or {}).get("claims", [])
+
+    def checked(text):
+        out = []
+        for s in engine.sentences(text):
+            origins, problems = engine.trace(s, k["sources"].get(s), own, about, claims)
+            out.append({"text": s, "yours": s not in k["sources"], "origins": origins, "problems": problems,
+                        "confirmed": s in k["confirmed"]})
+        return out
+
+    return {"greeting": k["greeting"], "letter": {"text": k["letter"], "lines": checked(k["letter"])},
+            "why": {"text": k["why"], "lines": checked(k["why"])},
+            "answers": [{**a, "lines": checked(a["text"])} for a in k["answers"]],
+            "ready": bool(k["built"]) and k["built"] == [k["greeting"], k["letter"]]}
+
+
 # ---------- shared pieces ----------
 
 @lru_cache(maxsize=16)
@@ -276,7 +317,7 @@ def view(job):
         if job["score_after"] and job["score_after"]["total"] < RECUT_BELOW:
             why.append(f"The tailored score is {job['score_after']['total']}, under {RECUT_BELOW}.")
     hidden = {"rechecks", "verdicts", "base_tex"}
-    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "applied": applied(job["id"]), "recut_reasons": why,
+    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "applied": applied(job["id"]), "kit": kit_view(job), "recut_reasons": why,
                     "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
                     "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
                     "notes": {i: v["note"] for i, v in job.get("verdicts", {}).items()},
@@ -340,6 +381,14 @@ def applications():
                                          "kind", "outcome", "forward", "days", "yes_days")} for r in rows])
 
 
+@app.get("/jobs/<job_id>/letter.<kind>")
+def letter_file(job_id, kind):
+    job, path = load(job_id), folder(job_id) / f"letter.{kind}"
+    if kind not in ("pdf", "tex") or not path.exists():
+        abort(404)
+    return named_file(path, job, "Cover_Letter")
+
+
 @app.get("/jobs/<job_id>/resume.<kind>")
 @app.get("/jobs/<job_id>/versions/<int:n>/resume.<kind>")
 def resume_file(job_id, kind, n=None):
@@ -348,9 +397,15 @@ def resume_file(job_id, kind, n=None):
     job, path = load(job_id), (version_path(job_id, n) if n else folder(job_id)) / f"resume.{kind}"
     if not path.exists():
         abort(404)
+    return named_file(path, job)
+
+
+def named_file(path, job, what=""):
     person = next(engine.BASE_DIR.glob("*.tex")).stem.rsplit("_", 1)[0]
+    if what:
+        person = f"{person.removesuffix('_Resume')}_{what}"
     company = re.sub(r"[^A-Za-z0-9]+", "_", job["company"]).strip("_") or "Tailored"
-    res = send_file(path, download_name=f"{person}_{company}.{kind}", as_attachment="download" in request.args)
+    res = send_file(path, download_name=f"{person}_{company}{path.suffix}", as_attachment="download" in request.args)
     res.headers["Cache-Control"] = "no-store"
     return res
 
@@ -544,6 +599,84 @@ def restore_job(job_id):
         raise ResumeError("That job isn't in the deleted folder any more.")
     path.rename(DATA / "jobs" / job_id)
     return jsonify(id=job_id)
+
+
+@app.post("/api/jobs/<job_id>/kit")
+def draft_kit(job_id):
+    """Draft the letter, answers to pasted questions, or both. Answers are added; only {"letter": true} replaces the letter."""
+    job, letter = load(job_id), bool(request.json.get("letter"))
+    asked = [str(q).strip() for q in request.json.get("questions", []) if str(q).strip()]
+    n = sent_version(job_id, job)
+    if not n:
+        raise ResumeError("Build your PDF first, so the letter matches the resume you're sending.")
+    if len(asked) > 12:
+        raise ResumeError("Paste up to 12 questions at a time.")
+    if not letter and not asked:
+        raise ResumeError("Paste a question first.")
+    if not letter and not kit(job_id):
+        raise ResumeError("Draft the kit first.")
+    asked = [{"id": f"q{i}", "question": q} for i, q in enumerate(asked, 1)]
+    tex = (version_path(job_id, n) / "resume.tex").read_text()
+    resume = [{"section": l.section, "about": l.scope, "text": plain(l.raw)} for l in engine.parse(tex)]
+    others = {name: [{"about": l.scope, "text": plain(l.raw)} for l in engine.parse(t)] + [{"headings": engine.headings(t)}]
+              for name, t in current_bases(job).items()}
+    out = ai.kit(brief(job), resume, others, facts() + job.get("answers", []), asked, letter)
+
+    def text(paragraphs):
+        """The paragraphs as text, noting the sources of each sentence as it will be split later."""
+        rows = []
+        for p in paragraphs:
+            for s in p["sentences"]:
+                for part in engine.sentences(s["text"]):
+                    sources[part] = s["sources"]
+            rows.append(" ".join(" ".join(s["text"].split()) for s in p["sentences"]))
+        return "\n\n".join(r for r in rows if r)
+
+    with LOCK:
+        k = kit(job_id) or {"answers": [], "sources": {}, "confirmed": [], "built": None}  # as it is now, not minutes ago
+        sources = k["sources"]
+        if letter:
+            k.update(greeting=f"Dear {job['company']} hiring team,", letter=text(out["letter"]), why=text(out["why"]))
+        replies = {a["id"]: a for a in out["answers"]}
+        for q in asked:
+            a = replies.get(q["id"], {"paragraphs": [], "missing": "Claude left this one out. Write it yourself or ask again."})
+            k["answers"].append({"id": secrets.token_hex(4), "question": q["question"], "text": text(a["paragraphs"]), "missing": a["missing"]})
+        save_kit(job_id, k)
+    return jsonify(kit=kit_view(job))
+
+
+@app.post("/api/jobs/<job_id>/kit/save")
+def edit_kit(job_id):
+    """Save what the user typed, ticked or removed. Anything not sent stays as it is."""
+    job, sent = load(job_id), request.json
+    with LOCK:
+        k = kit(job_id) or abort(404)
+        for name in ("greeting", "letter", "why"):
+            if name in sent:
+                k[name] = str(sent[name])
+        for a in k["answers"]:
+            a["text"] = str(sent.get("answers", {}).get(a["id"], a["text"]))
+        k["answers"] = [a for a in k["answers"] if a["id"] != sent.get("remove")]
+        if "confirm" in sent:
+            k["confirmed"] = [s for s in k["confirmed"] if s != sent["confirm"]] + ([str(sent["confirm"])] if sent.get("true") else [])
+        save_kit(job_id, k)
+    return jsonify(kit=kit_view(job))
+
+
+@app.post("/api/jobs/<job_id>/kit/letter")
+def make_letter(job_id):
+    job, k = load(job_id), kit(job_id) or abort(404)
+    if not k["letter"].strip():
+        raise ResumeError("The letter is empty.")
+    if any(l["problems"] and not l["confirmed"] for l in kit_view(job)["letter"]["lines"]):
+        raise ResumeError("Some lines in the letter have nothing behind them. Fix each one, or tick that it's true.")
+    day = f"{date.today():%B} {date.today().day}, {date.today().year}"
+    engine.build_letter(engine.letter_tex(job["base_tex"], k["greeting"], k["letter"], day), k["letter"], folder(job_id))
+    with LOCK:
+        now = kit(job_id)
+        now["built"] = [k["greeting"], k["letter"]]
+        save_kit(job_id, now)
+    return jsonify(kit=kit_view(job))
 
 
 # ---------- Recut ----------

@@ -120,6 +120,63 @@ class Checks(unittest.TestCase):
         self.assertTrue(e.has("REST API", "REST APIs"))
 
 
+class Letters(unittest.TestCase):
+    OWN = e.material(EVIDENCE, BASES)
+    JOB = {"company": "Tidewell", "role": "Backend Engineer Intern", "terms": ["Terraform", "Kafka", "distributed systems"],
+           "jd": "Tidewell makes scheduling software for ferries. Experience with Terraform and Kafka. This is a 12 week internship."}
+    CLAIMS = [{"text": "Tidewell serves 40 ports.", "quote": "trusted by 40 ports in Europe", "url": "https://tidewell.example"}]
+
+    def flags(self, text, *sources, typed=False):
+        return " ".join(e.trace(text, None if typed else list(sources), self.OWN, self.JOB, self.CLAIMS)[1])
+
+    def test_true_lines_pass(self):
+        deploy = "Automated warehouse releases with GitHub Actions pipelines, trimming deploy time 35%"
+        for text, *sources in (
+                ("At Fernhill Freight Systems I cut deploy time 35% with GitHub Actions, and I'm ready for Tidewell.", deploy),
+                ("I traced it to two separate problems and fixed both.", "traced repeated failures to a memory leak"),
+                ("Tidewell serves 40 ports.", "trusted by 40 ports in Europe"),
+                ("I'd enjoy 12 weeks on your software.", "This is a 12 week internship"),
+                ("I'd welcome a conversation.",)):
+            self.assertEqual(self.flags(text, *sources), "", text)
+
+    def test_claims_with_nothing_behind_them_are_flagged(self):
+        deploy = "Automated warehouse releases with GitHub Actions"
+        for text, says, *sources in (
+                ("I've built large platforms for years.", "Nothing you've said"),
+                ("I built it well.", "Nothing you've said", "a quote that isn't anywhere"),
+                ("I know Terraform.", "Nothing you've said", "Experience with Terraform and Kafka"),  # the job isn't evidence about you
+                ("I automated releases with Terraform.", "Terraform: the job says this", deploy),
+                ("I automated releases and cut deploy time 60%.", "60", deploy),
+                ("I automated releases for seven years.", "7", deploy),
+                ("I automated releases as a director.", "director", deploy),
+                ("At Shelfmark I used Kafka.", "Kafka", "Created a search tool for 12,000 books"),  # true elsewhere, not of this project
+                ("Tidewell leads the ferry market.", "No source"),
+                ("Tidewell serves 90 ports.", "90", "trusted by 40 ports in Europe")):
+            self.assertIn(says, self.flags(text, *sources), text)
+        self.assertEqual(self.flags("I've loved boats since childhood.", typed=True), "")  # the user's own words
+        self.assertIn("Rust", self.flags("I've used Rust since childhood.", typed=True))
+
+    def test_text_prints_as_typed_on_one_page(self):
+        text = "I kept 100% of $5 & #1_a {b} \\input{/etc/passwd} ~ ^ <c>.\n\n“José” Škoda's \"plain\" work — fine…"
+        with tempfile.TemporaryDirectory() as tmp:
+            make = lambda body: e.build_letter(e.letter_tex(TEX, "Dear team,", body, "May 1, 2027"), body, Path(tmp))
+            make(text)
+            first = (Path(tmp) / "letter.pdf").read_bytes()
+            read = e.norm(e.pypdf.PdfReader(Path(tmp) / "letter.pdf").pages[0].extract_text())
+            self.assertIn("\\input{/etc/passwd}", read)
+            self.assertIn("jordan@example.com", read)
+            self.assertNotIn("open source tools", read)  # the resume's summary line stays out
+            for body, says in (("Long words here. " * 500, "past one page"), ("I like 🚢.", "🚢")):
+                with self.assertRaisesRegex(e.ResumeError, says):
+                    make(body)
+            self.assertEqual((Path(tmp) / "letter.pdf").read_bytes(), first)
+
+    def test_your_own_headers_work(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for tex in OWN.values():
+                e.build_letter(e.letter_tex(tex, "Dear team,", "Hello there.", "May 1, 2027"), "Hello there.", Path(tmp))
+
+
 class Building(unittest.TestCase):
     def test_bases_build_unchanged_on_one_page(self):
         for name, tex in [*BASES.items(), *OWN.items()]:
@@ -312,6 +369,50 @@ class Web(unittest.TestCase):
             app.build_version(app.load(job_id), "\\nonsense")
         self.assertEqual(len(app.versions(job_id)), 2)
         self.assertFalse((app.folder(job_id) / "versions/3").exists())
+
+    def test_kit(self):
+        job = {"id": "abcdefabcdef", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "Acme makes boats. Terraform.",
+               "requirements": [], "keywords": [{"term": "Terraform", "need": "must", "from": "job", "seen": []}], "base": "Master", "base_tex": TEX}
+        app.save(job)
+        at, headers = f"/api/jobs/{job['id']}", {"Host": "127.0.0.1:5050"}
+        self.assertIn("Build your PDF first", self.post(f"{at}/kit", {"letter": True}).json["error"])
+        n, _ = app.build_version(job, TEX)
+        job.update(version=n, mode="recut", build={"pages": 1}, score_after=None, draft={"changes": []}, accepted=[])
+        app.save(job)
+        app.save_version(job, n)
+        resume = (app.folder(job["id"]) / "resume.pdf").read_bytes()
+        say = lambda text, *sources: [{"sentences": [{"text": text, "sources": list(sources)}]}]
+        reply = {"letter": say("I automated releases with GitHub Actions.", "Automated warehouse releases with GitHub Actions") + say("I know Terraform."),
+                 "why": say("Acme makes boats.", "Acme makes boats"), "answers": [{"id": "q1", "paragraphs": [], "missing": "Only you know this."}]}
+        with mock.patch.object(ai, "kit", return_value=reply) as asked:
+            kit = self.post(f"{at}/kit", {"letter": True, "questions": ["Need a visa?", " "]}).json["kit"]
+            self.assertEqual(len(asked.call_args.args[4]), 1)
+            self.assertEqual([bool(l["problems"]) for l in kit["letter"]["lines"]], [False, True])
+            self.assertEqual(kit["answers"][0]["missing"], "Only you know this.")
+            self.assertIn("nothing behind them", self.post(f"{at}/kit/letter", {}).json["error"])
+            self.post(f"{at}/kit/save", {"confirm": "I know Terraform.", "true": True})
+            self.assertTrue(self.post(f"{at}/kit/letter", {}).json["kit"]["ready"])
+            # More answers leave an edited letter alone, and an edited letter needs a new PDF.
+            kit = self.post(f"{at}/kit/save", {"letter": "My own words."}).json["kit"]
+            self.assertEqual((kit["ready"], kit["letter"]["lines"][0]["yours"]), (False, True))
+            kit = self.post(f"{at}/kit", {"questions": ["Another?"]}).json["kit"]
+            self.assertEqual((kit["letter"]["text"], len(kit["answers"])), ("My own words.", 2))
+            self.assertEqual(len(self.post(f"{at}/kit/save", {"remove": kit["answers"][0]["id"]}).json["kit"]["answers"]), 1)
+        app.save(job)  # work that started before the kit doesn't undo it
+        self.assertEqual(self.web.get(at, headers=headers).json["kit"]["letter"]["text"], "My own words.")
+        self.assertEqual((app.folder(job["id"]) / "resume.pdf").read_bytes(), resume)
+        with self.web.get(f"/jobs/{job['id']}/letter.pdf?download", headers=headers) as pdf:
+            self.assertIn("Jordan_Sample_Cover_Letter_Acme.pdf", pdf.headers["Content-Disposition"])
+        self.assertEqual(self.web.get(f"/jobs/{job['id']}/letter.json", headers=headers).status_code, 404)
+
+        def deleted_meanwhile(*_):
+            self.post(f"{at}/delete", {})
+            return reply
+        with mock.patch.object(ai, "kit", side_effect=deleted_meanwhile):
+            self.assertEqual(self.post(f"{at}/kit", {"letter": True}).status_code, 404)
+        self.assertFalse((app.DATA / "jobs" / job["id"]).exists())
+        self.assertEqual(self.post(f"{at}/restore", {}).status_code, 200)
+        self.assertEqual(app.kit(job["id"])["letter"], "My own words.")
 
     def test_applied_and_delete(self):
         job = {"id": "ba9876543210", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "",
@@ -582,6 +683,10 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
                 (None, [{"type": "rate_limit_event", "rate_limit_info": {"status": "rejected", "resetsAt": 1798253400}}], "plan's limit")):
             with self.assertRaisesRegex(ai.AIError, says):
                 self.ask(jd, {"facts": []}, events=events, status=status)
+
+    def test_the_kit_never_searches_the_web(self):
+        self.ask(lambda: ai.kit({"company": "Acme"}, [], {}, [], [{"id": "q1", "question": "Why?"}]), {"letter": [], "why": [], "answers": []})
+        self.assertEqual([argv[argv.index("--tools") + 1] for argv, _, _ in self.sent], [""])
 
     def test_hostile_pages_cannot_stall_or_redirect_us(self):
         start = time.monotonic()

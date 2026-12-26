@@ -3,6 +3,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -315,6 +316,117 @@ def render(tex, draft, accepted):
         for (a, b), name in reversed(list(zip(spans, names))):
             rows[a:b] = chunks[name]
     return "\n".join(r for r in rows if r is not None)
+
+
+# ---------- cover letters and answers ----------
+
+COUNTS = {w: str(n) for n, w in enumerate("two three four five six seven eight nine ten eleven twelve".split(), 2)}
+COUNTED = re.compile(rf"\b({'|'.join(COUNTS)})\b(?= (?:\w+ )?(?:years?|months?|weeks?|days?|people|engineers|teams|users|customers|times|hundred|thousand|million)\b)", re.I)
+MINE = re.compile(r"\b(I|my|me|mine|myself)\b")
+# "I built", "I've led", "I am a", "I know": a claim about the candidate, which needs something behind it.
+HISTORY = re.compile(r"\bI(?:'ve| have| had| was| am an?|'m an?|(?: \w+ly)? (?:\w+ed|led|built|wrote|ran|made|taught|won|cut|kept|grew|did|know|use|understand|specialize))\b|\b[Mm]y (?:\w+ ){0,3}(?:experience|background|work|degree|years)\b")
+WISH = re.compile(r"\bI(?:'d| would| want| hope| look)\b")
+
+
+def sentences(text):
+    return [" ".join(s.split()) for row in text.split("\n") for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"“'])", row.strip()) if s.strip()]
+
+
+def material(evidence, base_texts):
+    """What a letter may draw on: "items" are [(role, project or label, text)], "heads" the locked titles, employers and dates."""
+    heads = [(t, " ".join([t, *(v for k, v in h.items() if k != "tags")])) for tex in base_texts.values() for t, h in headings(tex).items()]
+    return {"items": evidence.items, "heads": list(dict.fromkeys(heads))}
+
+
+def trace(text, sources, own, job, claims):
+    """Where one sentence comes from, and what about it nothing backs up.
+
+    sources: quotes given for the sentence, or None if the user wrote it. own: from material(). job: {"company", "role",
+    "jd", "terms"}. claims: the saved company research. Returns (origins, problems).
+    """
+    origins, scopes = [], []
+    for quote in map(plain, sources or []):
+        mine = [(about, t) for about, t in own["items"] + own["heads"] if quoted_in(quote, t)]
+        claim = next((c for c in claims if quoted_in(quote, c["text"]) or quoted_in(quote, c["quote"])), None)
+        if mine:
+            scopes += [about for about, _ in mine]
+            origins.append({"from": "you", "about": mine[0][0], "quote": quote})
+        elif claim:
+            origins.append({"from": "company", "url": claim["url"], "quote": quote})
+        elif quoted_in(quote, job["jd"]):
+            origins.append({"from": "job", "quote": quote})
+    kinds, problems = {o["from"] for o in origins}, []
+    said, about_me = norm(text), bool(MINE.search(norm(text)))
+    if sources is not None:
+        if HISTORY.search(said) and "you" not in kinds:
+            problems.append("Nothing you've said was found behind this.")
+        elif not origins and not about_me and (has(job["company"], said) or re.search(r"\byours?\b", said, re.I)):
+            problems.append("No source was found for this about the company.")
+
+    # A quoted line only vouches for its own role or project, so results can't move from one job to another.
+    mine = "\n".join([t for about, t in own["items"] if not scopes or about in scopes] + [t for _, t in own["heads"]])
+    named = f"{job['company']} {job['role']} I "
+    theirs = "\n".join([job["jd"], *(f"{c['text']} {c['quote']}" for c in claims)])
+    allowed = "\n".join([mine, named] + ([] if about_me else [theirs]))
+    amounts = [COUNTS[w.lower()] for w in COUNTED.findall(said)]
+    wish = theirs if WISH.search(said) and not HISTORY.search(said) else ""  # "I'd enjoy 12 weeks" claims nothing
+    known = set(numbers(allowed + "\n" + wish)) | {COUNTS[w] for w in COUNTS if has(w, allowed)}
+    loose = unsupported("", text, [], job["terms"], allowed)
+    loose += [n for n in [*numbers(said), *amounts] if n not in known and n not in loose]
+    loose = [n for n in dict.fromkeys(loose) if norm(n) not in ("I", "I'm", "I've", "I'd", "I'll")]
+    wanted, unknown = [n for n in loose if has(n, theirs)], [n for n in loose if not has(n, theirs)]
+    if wanted:
+        problems.append(f"{', '.join(wanted)}: the job says this, but what's behind this line doesn't.")
+    if unknown:
+        problems.append(f"{', '.join(unknown)}: not found in what's behind this line.")
+    titles = {m.lower() for m in TITLES.findall(said)} - {m.lower() for m in TITLES.findall(allowed)}
+    if about_me and titles:
+        problems.append(f"{', '.join(sorted(titles))}: not a title you've given.")
+    return origins, problems
+
+
+def escape(text):
+    """Plain text to LaTeX that prints exactly that text. Nothing in it can act as a command."""
+    text = unicodedata.normalize("NFC", text)
+    marks = {"–": "--", "—": "---", "’": "'", "‘": "`", "“": "``", "”": "''", "…": "...", "\u00a0": " ", "\t": " ", "‑": "-",
+             "\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
+             "<": r"\textless{}", ">": r"\textgreater{}", "|": r"\textbar{}", **{c: "\\" + c for c in "%&$#_{}"}}
+    text = re.sub(r'(^|[\s(])"', r"\1“", text).replace('"', "”")
+    odd = sorted({c for c in text if c not in marks and not " " <= c <= "~" and not "À" <= c <= "ž"})
+    if odd:
+        raise ResumeError(f"The letter has characters this template can't print: {' '.join(odd)}. Replace them, then try again.")
+    return "".join(marks.get(c, c) for c in text)
+
+
+def letter_tex(tex, greeting, text, day):
+    """A cover letter with the resume's own fonts and contact details."""
+    preamble, body = tex.split("\\begin{document}", 1)
+    head = body.split("\\begin{center}", 1)[1].split("\\end{center}")[0].strip().split("\n")[:-1]  # the last row is the summary
+    contact = re.sub(r"\\\\\[[\d.]+pt\]$", "", "\n".join(head).strip())
+    author = re.search(r"pdfauthor=\{([^{}]+)\}", preamble)
+    name = author[1] if author else plain(head[0].split("\\textbf", 1)[-1].split("\\\\")[0]).title()
+    parts = [escape(" ".join(p.split())) for p in re.split(r"\n\s*\n", text.strip())]
+    return "\n".join([preamble + rf"\hypersetup{{pdftitle={{{name} - Cover Letter}}}}",
+                      r"\begin{document}", r"\newgeometry{top=0.8in,bottom=0.8in,left=1in,right=1in}",
+                      r"\noindent\makebox[\textwidth][c]{\begin{minipage}{8in}\centering\bodysize", contact, r"\end{minipage}}\par",  # as wide as a resume, so it stays on one line
+                      r"\fontsize{10.8pt}{15pt}\selectfont\setlength{\parskip}{9pt}\vspace{8pt}",
+                      escape(day) + r"\par", escape(greeting) + r"\par", *(p + r"\par" for p in parts),
+                      r"Sincerely,\par", name, r"\end{document}", ""])
+
+
+def build_letter(tex, text, folder):
+    """Build letter.pdf from letter_tex(). It's only kept if it fits a page and every paragraph reads back."""
+    with tempfile.TemporaryDirectory() as tmp:
+        built = build(tex, Path(tmp))
+        if built["pages"] > 1:
+            raise ResumeError("The letter runs past one page. Shorten it, then make the PDF again.")
+        def bare(t):
+            return re.sub(r"[\s\u0300-\u036f-]", "", norm(unicodedata.normalize("NFKD", t)))  # PDFs store some accents apart
+        lost = [p for p in re.split(r"\n\s*\n", text.strip()) if bare(p) not in bare(built["text"])]
+        if lost:
+            raise ResumeError(f"A paragraph doesn't read back correctly from the PDF: “{lost[0][:80]}”. Look for unusual characters.")
+        for kind in ("tex", "pdf"):
+            shutil.copy(Path(tmp) / f"resume.{kind}", folder / f"letter.{kind}")
 
 
 # ---------- PDF ----------

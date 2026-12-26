@@ -185,6 +185,27 @@ class Facts(BaseModel):
     facts: list[Fact]
 
 
+class Said(BaseModel):
+    text: str
+    sources: list[str]
+
+
+class Paragraph(BaseModel):
+    sentences: list[Said]
+
+
+class Answer(BaseModel):
+    id: str
+    paragraphs: list[Paragraph]
+    missing: str
+
+
+class Kit(BaseModel):
+    letter: list[Paragraph]
+    why: list[Paragraph]
+    answers: list[Answer]
+
+
 # ---------- plumbing ----------
 
 def _claude(*args, **options):
@@ -529,7 +550,49 @@ About 125 characters fit on a line.
     return out.model_dump()
 
 
-# ---------- 4. chats ----------
+# ---------- 4. application kit ----------
+
+def kit(job, resume, resumes, facts, asked, letter=True):
+    """A cover letter and short answers. Every sentence comes with the quotes it rests on, which code then looks up."""
+    wanted = (f"""letter: the body of a cover letter, 3 or 4 paragraphs and 220 to 300 words, without a greeting or sign-off. Open with \
+the strongest reason this candidate fits this role. Then show one or two pieces of their work that match what the job needs \
+most, with results. Say why this company, from company_research or the job description. End with one short, direct sentence.
+why: a separate answer to "Why do you want to work at {job['company']}?", 60 to 100 words, that doesn't repeat the letter.""" if letter
+              else "letter and why: empty lists. They're already written.")
+    out = _run(
+        "You write honest, specific job application text in a candidate's own voice. " + UNTRUSTED,
+        _data(job=job, resume_being_sent=resume, other_resumes=resumes, approved_facts=facts, application_questions=asked) + f"""
+
+Write in the first person.
+
+{wanted}
+
+answers: one per application question, with its id. Answer exactly what's asked, usually in 60 to 120 words, and stay well \
+within any word or character limit it states. A yes or no question gets a short answer. If the material doesn't hold the \
+answer, leave paragraphs empty and say in missing, in one short sentence to the candidate, what they need to write \
+themselves. Always do that for work authorization, sponsorship, visa, pay, start dates, relocation, demographic, health, \
+criminal record and referral questions, unless an approved fact states the answer. Otherwise missing is empty.
+
+sources, for every sentence: the quotes it rests on, each copied word for word and at least three words long, from one place.
+- A sentence about the candidate needs a quote from the resumes or approved facts for everything it claims. Keep each \
+result with the role or project it came from.
+- A sentence about the company or the job needs a quote from company_research or the job description.
+- Only a wish, an opinion or a closing line can have no sources.
+Code looks up every quote, name and number, and flags sentences that fail.
+
+Rules:
+- Claim nothing the material doesn't say. Never say the candidate has used something only the job mentions, and don't claim \
+to have used the company's product or followed it for years.
+- Copy numbers and names exactly, and write numbers as digits.
+- Keep the company's own technologies out of sentences with "I" or "my" unless the candidate has used them.
+- Sound like a person: plain words, varied sentences, specific details. No em dashes, no flattery, no "I am writing to \
+apply", "passionate", "thrilled", "excited" or "perfect fit".
+- Plain text only, no LaTeX or Markdown.""",
+        Kit, effort="high")
+    return out.model_dump()
+
+
+# ---------- 5. chats ----------
 
 def chat_facts(messages, groups):
     """Career facts from one chat. `messages` holds only what the user wrote."""

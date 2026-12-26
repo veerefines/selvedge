@@ -202,6 +202,11 @@ summary::marker { color: var(--soft); }
 .bullet summary > span { font-family: var(--resume); } .bullet summary > b { font-size: 13.5px; margin-left: 8px; }
 .bullet ul { columns: 2; padding: 8px 0 4px 16px; }
 
+/* kit */
+.kit textarea { min-height: 120px; font: 15px/1.55 var(--resume); } .kit textarea.letter { min-height: 380px; }
+.kit li { border-top: 1px solid var(--line); padding: 10px 0; } .kit li > * + * { margin-top: 4px; } .kit .risky li { border: 0; background: var(--blush); border-radius: 10px; padding: 12px 16px; margin-top: 8px; }
+.kit .use { font-size: 13.5px; } .kit iframe { width: 100%; height: 620px; border: 1px solid var(--line); border-radius: 10px; }
+
 /* applications */
 .wide > * { max-width: 1120px; }
 .views { margin-top: 24px; background: var(--mist); flex-wrap: wrap; }
@@ -366,7 +371,7 @@ async function run(message, task) {
   controls.forEach(b => b.disabled = false);
   if (failed) {
     const box = h("p.notice.error", {role: "alert"}, failed instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : failed.message);
-    (main.querySelector(".errors") || main).prepend(box);
+    ([...main.querySelectorAll("#view .errors, .errors")].reverse().find(e => e.parentElement.offsetParent) || main).prepend(box);
     box.scrollIntoView({block: "center"});
   }
 }
@@ -652,6 +657,17 @@ const views = {
       h("section", null, again())];
   },
 
+  Kit: () => {
+    if (!job.final && !job.version) return h("section", null, h("h2", null, "Build your PDF first"), h("p", null, "Then Selvedge can write a cover letter and answers that match the resume you're sending."));
+    const ask = h("textarea", {id: "ask-more", value: job.asking || "", placeholder: "Describe a project you're proud of. (200 words max)", oninput: () => job.asking = ask.value});
+    const questions = () => ask.value.split("\n").filter(q => q.trim());
+    const asking = (title, note) => [h("label.field", {htmlFor: "ask-more"}, title), h("p.quiet.small", null, note), ask];
+    return h("div.kit", null, h("div.errors"), job.kit ? kitParts(asking, questions) : h("section", null, h("h2", null, "Application kit"),
+      h("p", null, `A cover letter and a short answer to “Why ${job.company}?”, written from your resume, your approved facts and the saved research.`),
+      asking("Questions from the application form (optional)", "Paste them one per line. Leave out pay, visa and personal questions: those are yours to answer."),
+      h("button", {onclick: () => draftKit({letter: true, questions: questions()})}, "Write my kit")));
+  },
+
   "ATS check": () => {
     const failed = job.ats.checks.filter(c => !c.ok).length, skills = job.report.filter(k => k.status !== "gap").map(k => k.term).join(", ");
     const copy = h("button.ghost", {onclick: async () => { try { await navigator.clipboard.writeText(skills); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy. Select the text instead."; } }}, "Copy skills");
@@ -666,6 +682,76 @@ const views = {
       h("section", null, h("details", null, h("summary", null, "See exactly what a parser reads"), h("pre", null, job.ats.text)))];
   },
 };
+function draftKit(body) {
+  const mine = job;
+  return run(body.letter ? "Writing your application kit. This can take a few minutes." : "Answering your questions. This can take a few minutes.", async () => {
+    await kitSaved();
+    const got = await api(`/api/jobs/${mine.id}/kit`, body);
+    if (body.questions.length) mine.asking = "";
+    if (job.id === mine.id) { job.asking = mine.asking; job.kit = got.kit; if (location.hash === "#job/" + mine.id) reopen(); }
+  });
+}
+let kitSaved = async () => {};  // saves anything typed into the kit that hasn't been saved yet
+function kitParts(asking, questions) {
+  const kit = job.kit, id = job.id, at = `/api/jobs/${id}/kit`, checks = [];
+  const typed = () => ({greeting: kit.greeting, letter: kit.letter.text, why: kit.why.text, answers: Object.fromEntries(kit.answers.map(a => [a.id, a.text]))});
+  let timer = null, saving = Promise.resolve();
+  const said = h("p.flag.small", {role: "status"});
+  const save = extra => { clearTimeout(timer); timer = null;
+    return saving = saving.catch(() => {}).then(async () => {
+      const sent = typed(), {kit: got} = await api(at + "/save", {...sent, ...extra});
+      said.textContent = "";
+      if (JSON.stringify(sent) !== JSON.stringify(typed())) return;  // typed more since, and that's saved next
+      kit.letter.lines = got.letter.lines; kit.why.lines = got.why.lines; kit.ready = got.ready;
+      kit.answers.forEach(a => a.lines = (got.answers.find(b => b.id === a.id) || a).lines);
+      checks.forEach(draw => draw());
+    }); };
+  const quietly = extra => save(extra).catch(e => said.textContent = `Not saved. ${e.message}`);
+  kitSaved = async () => { if (timer) await save(); else await saving; };
+  const changed = () => { kit.ready = false; clearTimeout(timer); timer = setTimeout(quietly, 700); checks.forEach(draw => draw()); };
+  const open = part => part.lines.filter(l => l.problems.length && !l.confirmed);
+  const origin = o => o.from === "you" ? [`Your material, ${o.about}: `, h("q", null, o.quote)] : o.from === "company" ? [link(o.url, host(o.url)), ": ", h("q", null, o.quote)] : ["The job description: ", h("q", null, o.quote)];
+  const lineItem = l => h("li", null, h("p", null, l.text), l.problems.map(p => h("p.flag.small", null, p)), l.origins.map(o => h("p.quiet.small", null, origin(o))),
+    !l.origins.length && h("p.quiet.small", null, l.yours ? "You wrote this." : "No source given."),
+    l.problems.length > 0 && h("label.use", null, h("input", {type: "checkbox", checked: l.confirmed, onchange: e => quietly({confirm: l.text, true: e.target.checked})}), "This is true, keep it"));
+  function part(field, label, cls = "") {
+    const size = h("p.quiet.small"), notes = h("div"), all = h("details", null);
+    const box = h("textarea" + cls, {value: field.text, "aria-label": label, oninput: () => { field.text = box.value; changed(); }, onchange: () => timer && quietly()});
+    const draw = () => {
+      const words = field.text.split(/\s+/).filter(Boolean).length, risky = open(field);
+      size.textContent = `${count(words, "word")}, ${count(field.text.length, "character")}`;
+      notes.replaceChildren(...risky.length ? [h("p.small", {style: "margin-top:12px"}, h("b", null, `${count(risky.length, "line")} to check`)), h("ul.risky", null, risky.map(lineItem))] : []);
+      all.replaceChildren(h("summary.small", null, "Where each line comes from"), h("ul", null, field.lines.map(lineItem)));
+      all.hidden = !field.lines.length;
+    };
+    checks.push(draw); draw();
+    return [box, size, notes, all];
+  }
+  const copy = field => { const b = h("button.ghost", {onclick: async () => { try { await navigator.clipboard.writeText(field.text); b.textContent = "Copied"; } catch { b.textContent = "Couldn't copy. Select the text instead."; } }}, "Copy");
+    checks.push(() => { b.disabled = !field.text.trim() || open(field).length > 0; b.title = open(field).length ? "Check the lines above first" : ""; b.textContent = "Copy"; }); return b; };
+  const result = h("div.stack");
+  const drawLetter = () => { const left = open(kit.letter).length;
+    if (kit.ready && result.dataset.ready) return;  // don't reload a PDF that's already showing
+    result.dataset.ready = kit.ready ? "1" : "";
+    result.replaceChildren(h("div.row", null, kit.ready ? [h("a.button", {href: `/jobs/${id}/letter.pdf?download`}, "Download PDF"), h("a", {href: `/jobs/${id}/letter.tex?download`}, "LaTeX")]
+      : h("button", {disabled: left > 0, onclick: () => run("Making the cover letter PDF.", async () => { await kitSaved(); const got = await api(at + "/letter", {}); kit.ready = got.kit.ready; drawLetter(); })}, "Make the PDF"),
+      left > 0 && h("span.quiet.small", null, "Fix or tick the lines above first."),
+      h("button.text.push", {onclick: async () => await sure("Write a different letter?", "This replaces your cover letter and your “why” answer, including anything you changed. Your other answers stay.", "Replace them") && draftKit({letter: true, questions: []})}, "Write a different one")),
+      kit.ready ? h("iframe", {title: "Cover letter PDF", src: `/jobs/${id}/letter.pdf?v=${Date.now()}#toolbar=0&navpanes=0&view=FitH`}) : ""); };
+  checks.push(drawLetter);
+  const greeting = h("input", {type: "text", value: kit.greeting, "aria-label": "Greeting", oninput: () => { kit.greeting = greeting.value; changed(); }, onchange: () => timer && quietly()});
+  const parts = [
+    h("section", null, h("h2", null, "Cover letter"), h("p.quiet.small", null, "Selvedge looks up every quote, name and number, but can't judge every claim. Read it before you send it."), said,
+      greeting, part(kit.letter, "Cover letter", ".letter"), result),
+    h("section", null, h("h2", null, `Why ${job.company}?`), part(kit.why, `Why ${job.company}?`), copy(kit.why)),
+    kit.answers.map(a => h("section", null, h("h2", null, a.question), a.missing && h("p.notice", null, a.missing), part(a, a.question), h("div.row", null, copy(a),
+      h("button.text", {onclick: async () => await sure("Remove this answer?", a.question, "Remove") && run("Removing the answer.", async () => { await save({remove: a.id}); kit.answers = kit.answers.filter(b => b !== a); reopen(); })}, "Remove")))),
+    h("section", null, h("h2", null, "More questions"), asking("Questions from the application form", "Paste them one per line. Your letter and other answers stay as they are."),
+      h("button", {onclick: () => draftKit({letter: false, questions: questions()})}, "Answer these"))];
+  checks.forEach(draw => draw());
+  return parts;
+}
+
 // Not through run(): marking a version has to work while something else is being tailored.
 function finalButton(n, extra) {
   const on = job.final === n, id = job.id;
@@ -700,7 +786,7 @@ function bullets(results) {
 }
 
 function showJob(j, fresh) {
-  if (job && job.id === j.id) j.typed ||= job.typed;
+  if (job && job.id === j.id) { j.typed ||= job.typed; j.asking ||= job.asking; }
   job = j;
   if (!job.draft) return progress(null);
   const draft = JSON.stringify(job.draft.changes.map(c => [c.id, c.new])), last = choices[job.id];

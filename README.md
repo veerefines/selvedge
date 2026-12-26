@@ -42,6 +42,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Score** | 0 to 100 for impact, presentation and competencies, before and after your edits. |
 | **Research** | Company facts with sources, and keywords counted across similar postings. |
 | **ATS check** | Reads your finished PDF back as a parser would, and flags anything lost. |
+| **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
 | **New role alerts** | A Mac notification when a new role opens on directconsideration.com. |
 
@@ -168,7 +169,7 @@ Selvedge has no accounts, analytics or server of its own.
 | Data | Where it goes |
 |---|---|
 | Your resumes, PDFs and saved jobs | Kept in this folder. Not backed up anywhere else. |
-| Resume text, job descriptions, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
+| Resume text, job descriptions, application questions, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Web research | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your tracker | Read from Google, with a copy kept in this folder. Never sent to Claude. |
 
@@ -192,6 +193,15 @@ Selvedge is free. It uses your Claude plan and shares its limits. It ignores API
 <br>
 
 No score can promise that. This one is Selvedge's own: Impact 40, Presentation 30, Competencies 30. It's modelled on VMock's categories, won't match VMock's number, and doesn't predict how an employer's system ranks you. The ATS check only tests whether your PDF can be read.
+
+</details>
+
+<details>
+<summary><b>Can I trust the cover letter?</b></summary>
+
+<br>
+
+Read it before you send it. Code looks up every quote, name and number in what Claude drafts, and you have to fix or confirm each flagged line before making the PDF. It can't catch every exaggeration. Visa, pay and personal questions are left for you to answer.
 
 </details>
 
@@ -239,7 +249,7 @@ Bug reports, ideas and code are welcome. These would help most:
 
 | File | What it does |
 |---|---|
-| `engine.py` | Reads the LaTeX, checks edits, builds PDFs, scores. No AI. |
+| `engine.py` | Reads the LaTeX, checks edits and cover letters, builds PDFs, scores. No AI. |
 | `ai.py` | Every Claude call. |
 | `postings.py` | Reads job postings from hiring systems and web pages. |
 | `tracker.py` | Reads the tracker sheet and works out the insights. No AI. |
