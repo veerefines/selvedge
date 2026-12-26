@@ -1,0 +1,8 @@
+.venv/
+.texlive/
+data/
+Claude Export/
+__pycache__/
+.DS_Store
+BASE Resumes/
+.claude/

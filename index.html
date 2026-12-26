@@ -1,0 +1,833 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Selvedge</title>
+<style>
+:root {
+  --indigo: #1d2a78; --deep: #131c56; --ink: #151a30; --soft: #566083; --mist: #f1f4fc; --line: #dce2f2; --link: #3146c2;
+  --tape: #ffc928; --thread: #c9123a; --blush: #fdeaee; --good: #0a6644; --mint: #d8f3e5;
+  --resume: Charter, "Bitstream Charter", Georgia, serif;
+  --twill: repeating-linear-gradient(-58deg, #ffffff0b 0 1.5px, transparent 1.5px 5px);
+}
+*, ::before, ::after { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: var(--twill) var(--indigo); color: var(--ink); font: 15px/1.5 "Avenir Next", Avenir, system-ui, sans-serif;
+  display: grid; grid-template-columns: 252px minmax(0, 1fr); }
+h1, h2, h3, p, ul, ol, dl, dd, pre { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+h1 { font-size: 26px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; }
+h2 { font-size: 19px; line-height: 1.3; font-weight: 700; letter-spacing: -.01em; }
+h3 { font-size: 15px; font-weight: 700; }
+a { color: var(--link); text-underline-offset: 3px; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--tape); outline-offset: 2px; box-shadow: 0 0 0 2px var(--deep); }
+.quiet { color: var(--soft); }
+.small { font-size: 13.5px; }
+.flag { color: var(--thread); font-weight: 600; }
+.stack > * + * { margin-top: 14px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.push { margin-left: auto; }
+
+button, .button { font: inherit; font-weight: 600; line-height: 1.3; color: #fff; background: var(--indigo); border: 0; border-radius: 10px; padding: 10px 18px; cursor: pointer; text-decoration: none; display: inline-block; }
+button:hover, .button:hover { background: var(--deep); }
+.gold, .gold:hover { background: var(--tape); color: var(--ink); }
+.gold:hover { filter: brightness(1.06); }
+.ghost { background: var(--mist); color: var(--indigo); }
+.ghost:hover { background: var(--line); }
+.text { background: none; color: var(--link); padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+.text:hover { background: none; color: var(--deep); }
+button:disabled { opacity: .5; cursor: default; }
+textarea, input[type=text], select { font: inherit; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; }
+select { width: auto; max-width: 100%; }
+textarea { min-height: 72px; resize: vertical; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--indigo); margin: 0; flex: none; }
+label.field { display: block; font-weight: 600; margin-bottom: 4px; }
+
+/* side */
+.side { color: #fff; padding: 24px 14px 18px; display: flex; flex-direction: column; gap: 18px; position: sticky; top: 0; height: 100vh; }
+.side a { color: #fff; text-decoration: none; }
+.name { font-size: 23px; font-weight: 800; letter-spacing: -.03em; padding: 0 10px; }
+.side .gold { color: var(--ink); text-align: center; }
+.jobs { flex: 1; overflow: auto; margin: 0 -4px; padding: 0 4px; }
+.jobs a, .bg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding: 9px 12px; border-radius: 10px; position: relative; }
+.jobs a:hover, .bg:hover { background: #ffffff17; }
+.jobs span { font-size: 13.5px; color: #cfd6f5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jobs b, .jobs span { grid-column: 1; }
+.jobs b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.jobs .num { grid-row: 1 / 4; grid-column: 2; align-self: center; font-size: 17px; font-weight: 700; color: var(--tape); }
+.side [aria-current] { background: #fff; color: var(--ink); }
+.side [aria-current] span { color: var(--soft); } .side [aria-current] .num { color: var(--indigo); }
+.side [aria-current]::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; border-left: 2px dashed var(--thread); }
+
+.top { display: flex; align-items: center; justify-content: space-between; }
+.bg:has(+ .bg) { margin-bottom: -14px; }
+.fold { background: none; padding: 8px; line-height: 0; }
+.fold:hover { background: #ffffff24; }
+@media (min-width: 861px) {
+  .slim { grid-template-columns: 56px minmax(0, 1fr); }
+  .slim .side { padding-left: 10px; padding-right: 10px; }
+  .slim .side > :not(.top), .slim .name { display: none; }
+}
+
+/* home */
+.home { color: #fff; width: 100%; max-width: 840px; margin: auto; padding: 40px 32px 9vh; }
+.home h1 { font-size: clamp(38px, 5.4vw, 64px); font-weight: 800; letter-spacing: -.045em; line-height: 1; margin-bottom: 26px; }
+.slab { background: #fff; color: var(--ink); border-radius: 22px; padding: 28px 28px 24px 48px; position: relative; box-shadow: 0 24px 60px -20px #0a1040b3; }
+.slab::before { content: ""; position: absolute; left: 22px; top: 28px; bottom: 28px; border-left: 3px dashed var(--thread); }
+.slab textarea { border: 0; padding: 0 12px 0 0; min-height: 132px; font-size: 17px; border-radius: 0; resize: none; display: block; }
+.slab textarea:focus-visible { outline: none; box-shadow: none; }
+.slab:has(textarea:focus-visible) { outline: 3px solid var(--tape); outline-offset: 3px; }
+.slab .field { margin-bottom: 10px; }
+.slab .row { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 20px; }
+.slab .push { flex: none; } .slab .push button { padding: 12px 22px; }
+.slab textarea.long { min-height: 44vh; font-size: 15px; }
+.chip { background: var(--mist); border-radius: 10px; padding: 0 14px; min-height: 44px; display: inline-flex; gap: 12px; align-items: center; font-size: 13.5px; max-width: 100%; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 300px; }
+.chip button { padding: 4px 0; font-size: 13.5px; background: none; color: var(--link); text-decoration: underline; text-underline-offset: 3px; }
+.chip button:hover { color: var(--deep); }
+.home .under { margin-top: 20px; color: #d9dffa; }
+
+/* panel */
+.panel { background: #fff; border-radius: 22px; margin: 10px 10px 10px 0; min-width: 0; }
+.plain { padding: 40px clamp(20px, 5vw, 64px) 100px; }
+.plain > * { max-width: 780px; }
+.part { margin-top: 40px; }
+.stages { margin-top: 30px; }
+.stages li { display: grid; grid-template-columns: 26px 1fr; gap: 0 14px; padding-bottom: 26px; position: relative; }
+.stages li::before { content: ""; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--line); background: #fff; margin: 3px 4px; z-index: 1; }
+.stages li:not(:last-child)::after { content: ""; position: absolute; left: 12px; top: 22px; bottom: -4px; border-left: 2px dashed var(--line); }
+.stages .done::before { background: var(--indigo); border-color: var(--indigo); }
+.stages .done:not(:last-child)::after { border-color: var(--thread); }
+.stages .now::before { border-color: var(--tape); animation: beat 1.2s ease-in-out infinite alternate; }
+@keyframes beat { to { box-shadow: 0 0 0 6px #ffc92855; } }
+.stages b { font-size: 17px; } .stages .wait b { color: var(--soft); font-weight: 500; }
+.stages p { grid-column: 2; }
+
+/* workspace */
+.desk { height: calc(100vh - 20px); display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1.08fr) minmax(0, 1fr); overflow: hidden; }
+.head { grid-column: 1 / 3; display: flex; gap: 20px 40px; align-items: center; justify-content: space-between; padding: 20px 28px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.head > div:first-child { flex: 1; min-width: 260px; }
+.score { display: grid; grid-template-columns: auto 300px; gap: 0 16px; align-items: center; }
+.score .big { font-size: 46px; font-weight: 800; letter-spacing: -.05em; line-height: 1; }
+.track { height: 26px; width: 300px; border-radius: 4px; background: var(--mist); position: relative; }
+.blade { height: 100%; border-radius: 4px 2px 2px 4px; background: repeating-linear-gradient(90deg, transparent 0 29px, var(--ink) 29px 30px) 0 0 / 100% 13px no-repeat, repeating-linear-gradient(90deg, transparent 0 5px, #151a3080 5px 6px) 0 0 / 100% 7px no-repeat, var(--tape); border-right: 5px solid var(--indigo); transition: width 1s cubic-bezier(.2, .9, .25, 1); }
+.was { position: absolute; top: -5px; bottom: -5px; border-left: 2px dashed var(--thread); }
+.score p { grid-column: 2; margin-top: 3px; }
+
+.show-edits, .show-pdf { grid-template-columns: minmax(0, 1fr); }
+.show-edits .head, .show-pdf .head { grid-column: 1; }
+.show-edits .right, .show-pdf .left { display: none; }
+.show-edits .left { padding: 0 max(0px, calc((100% - 1000px) / 2)); }
+.show-pdf .right { border: 0; }
+.show-pdf .view:not(.pdf) { padding-left: max(28px, calc((100% - 860px) / 2)); padding-right: max(28px, calc((100% - 860px) / 2)); }
+.head .switch { background: var(--mist); }
+.left { background: var(--mist); overflow: auto; border-radius: 0 0 0 22px; position: relative; }
+.tools { padding: 16px 28px 0; }
+.switch { display: inline-flex; background: #fff; border-radius: 11px; padding: 3px; }
+.switch button { background: none; color: var(--soft); padding: 7px 16px; border-radius: 8px; }
+.switch [aria-pressed=true] { background: var(--indigo); color: #fff; }
+.tip { background: #fff; border-radius: 12px; padding: 14px 18px; margin: 16px 28px 0; }
+.tip ul { list-style: disc; padding-left: 18px; }
+.notice { background: var(--blush); border-radius: 12px; padding: 13px 18px; white-space: pre-wrap; }
+.errors:empty { display: none; }
+.left > .errors, .left > .notice { margin: 16px 28px 0; }
+
+.paper { background: #fff; margin: 18px 28px 0; padding: 34px 34px 40px; border-radius: 3px; box-shadow: 0 1px 2px #131c5622, 0 14px 34px -18px #131c5655; font: 15px/1.5 var(--resume); overflow-wrap: anywhere; }
+.paper .who { text-align: center; }
+.paper .who b { font-size: 24px; line-height: 1.2; }
+.paper .who p { font-size: 13px; }
+.paper h2 { font: 700 14px/1.4 var(--resume); letter-spacing: .02em; text-transform: uppercase; border-bottom: 1px solid var(--ink); margin: 20px 0 6px; }
+.paper h3 { font: italic 700 15px/1.45 var(--resume); margin-top: 8px; }
+.paper .org { font: 700 15px/1.45 var(--resume); margin-top: 8px; }
+.between { display: flex; justify-content: space-between; gap: 4px 20px; }
+.between > :last-child { white-space: nowrap; font-weight: 400; }
+.paper li { padding-left: 16px; position: relative; margin: 3px 0; }
+.paper li::before { content: "•"; position: absolute; left: 2px; }
+.paper .bare { padding: 0; } .paper .bare::before { content: none; }
+.edit { background: #f4f7ff; box-shadow: inset 3px 0 var(--indigo); border-radius: 0 10px 10px 0; padding: 10px 14px 12px 16px !important; margin: 8px 0 !important; transition: background .2s, box-shadow .2s; }
+.edit::before { content: none !important; }
+.edit.off { background: #fafbfe; box-shadow: inset 3px 0 var(--line); }
+.edit.off .line { opacity: .75; }
+.why { font: 13.5px/1.5 "Avenir Next", Avenir, system-ui, sans-serif; margin-top: 7px; color: var(--soft); }
+.why > * + * { margin-top: 3px; }
+.use { display: inline-flex; gap: 9px; align-items: center; color: var(--ink); font-weight: 600; cursor: pointer; padding: 4px 0; }
+ins { text-decoration: none; background: var(--mint); color: #064a31; border-radius: 3px; padding: 1px 2px; }
+del { color: var(--thread); text-decoration-thickness: 1px; }
+.blocked { margin: 18px 28px 0; } .blocked .edit { background: #fff; box-shadow: inset 3px 0 var(--thread); }
+.buildbar { position: sticky; bottom: 16px; margin: 20px 28px 16px; background: var(--deep); color: #fff; border-radius: 16px; padding: 10px 10px 10px 20px; display: flex; gap: 8px 16px; align-items: center; flex-wrap: wrap; box-shadow: 0 14px 34px -12px #0a104099; z-index: 2; }
+.buildbar .warn { color: #ffd9e0; font-size: 13.5px; order: 1; flex: 0 0 100%; } .warn:empty { display: none; }
+.buildbar .gold { margin-left: auto; } .jump { background: #ffffff1f; margin-left: -10px; }
+.edit { scroll-margin-top: 20px; }
+@media (prefers-reduced-motion: no-preference) { .left { scroll-behavior: smooth; } }
+
+.right { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--line); }
+.tabs { display: flex; gap: 4px; padding: 12px 20px 0; border-bottom: 1px solid var(--line); overflow-x: auto; flex: none; }
+.tabs button { background: none; color: var(--soft); border-radius: 0; padding: 8px 12px 12px; box-shadow: none; white-space: nowrap; }
+.tabs button:hover { color: var(--ink); }
+.tabs [aria-selected=true] { color: var(--ink); background: linear-gradient(var(--thread) 0 0) bottom / calc(100% - 24px) 3px no-repeat; }
+.view { flex: 1; overflow: auto; padding: 24px 28px 60px; min-height: 0; }
+.view.pdf { padding: 0; display: flex; flex-direction: column; background: var(--mist); overflow: hidden; }
+.pdf iframe { flex: 1; border: 0; width: 100%; } .pdf p { padding: 10px 20px; background: #fff; }
+.view section + section { margin-top: 38px; }
+.view section > * + * { margin-top: 10px; }
+
+.meter { display: grid; grid-template-columns: 118px 1fr auto; gap: 14px; align-items: center; cursor: pointer; padding: 6px 0; }
+.meter i { height: 10px; background: var(--mist); border-radius: 3px; overflow: hidden; display: block; }
+.meter i::before { content: ""; display: block; height: 100%; width: var(--w); background: var(--indigo); }
+.parts { padding: 2px 0 10px 132px; } .parts li { display: flex; justify-content: space-between; gap: 12px; }
+.list li { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 2px 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.list li > :not(:first-child) { grid-column: 2; }
+.mark { width: 16px; height: 16px; border-radius: 50%; margin-top: 3px; background: var(--good) center / 10px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.2 4 7.6 8.5 2.6' fill='none' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E"); }
+.mark.no { background: #fff; border: 2.5px solid var(--thread); }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 13.5px; font-weight: 600; color: var(--soft); padding: 6px 10px 6px 0; }
+td { border-top: 1px solid var(--line); padding: 7px 10px 7px 0; vertical-align: top; }
+td:first-child { font-weight: 600; overflow-wrap: anywhere; }
+.st-added { color: var(--good); font-weight: 600; } .st-gap { color: var(--thread); font-weight: 600; } .st-unused { font-weight: 600; }
+.claim { padding: 11px 0; border-top: 1px solid var(--line); }
+.claim q { color: var(--soft); font-size: 13.5px; }
+.claim a { font-size: 13.5px; }
+.angles { background: var(--mist); border-radius: 14px; padding: 16px 20px; }
+.angles ul { list-style: disc; padding-left: 18px; } .angles li + li { margin-top: 6px; }
+pre { white-space: pre-wrap; font: 13px/1.5 ui-monospace, Menlo, monospace; background: var(--mist); border-radius: 10px; padding: 14px; max-height: 420px; overflow: auto; overflow-wrap: anywhere; }
+details > summary { cursor: pointer; }
+summary::marker { color: var(--soft); }
+.bullet { border-top: 1px solid var(--line); padding: 9px 0; }
+.bullet summary > span { font-family: var(--resume); } .bullet summary > b { font-size: 13.5px; margin-left: 8px; }
+.bullet ul { columns: 2; padding: 8px 0 4px 16px; }
+
+/* applications */
+.wide > * { max-width: 1120px; }
+.figures { display: flex; flex-wrap: wrap; gap: 18px 40px; margin-top: 28px; align-items: flex-end; }
+.figures div { display: flex; flex-direction: column-reverse; } .figures dt { color: var(--soft); font-size: 13.5px; }
+.figures dd { font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; } .figures div:first-child dd { font-size: 60px; font-weight: 800; letter-spacing: -.05em; line-height: .95; }
+.weeks { display: flex; gap: 2px; height: 210px; margin-top: 16px; }
+.weeks li { flex: 1; max-width: 64px; display: grid; grid-template: 1fr 24px / minmax(0, 1fr); text-align: center; font-size: 12px; min-width: 0; }
+.weeks .bar { display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--line); }
+.weeks i { height: calc(var(--n) * (100% - 20px)); background: var(--indigo); border-radius: 4px 4px 0 0; margin: 0 12%; }
+.weeks li:hover i { background: var(--link); }
+.weeks span { color: var(--soft); white-space: nowrap; padding-top: 4px; }
+.spread { display: grid; grid-template-columns: 170px 1fr 92px; gap: 6px 14px; align-items: center; margin-top: 14px; }
+.spread i { height: 14px; width: max(3px, calc(var(--n) * 100%)); background: var(--indigo); border-radius: 0 4px 4px 0; }
+.spread span:last-child, .spread .n { font-size: 13.5px; color: var(--soft); }
+.scroll { overflow-x: auto; margin-top: 12px; }
+.filters { margin-top: 12px; } .filters input { flex: 1 1 220px; width: auto; } .filters select { flex: 0 1 190px; min-width: 0; }
+.apps { min-width: 720px; } .apps td:first-child { font-weight: 400; white-space: nowrap; } .apps th:nth-child(3) { width: 42%; }
+.apps td:nth-child(3) { overflow-wrap: anywhere; }
+
+/* versions */
+.version { border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px 16px; margin-top: 14px; }
+.version h3 { font-size: 17px; }
+.version ul { margin-top: 8px; } .version li { font: 14px/1.5 var(--resume); border-top: 1px solid var(--line); padding: 8px 0; }
+.version.final, .finalbar { box-shadow: inset 7px 0 var(--good); } .version.final { padding-left: 25px; border-color: var(--good); }
+.badge { background: var(--good); color: #fff; font-weight: 600; font-size: 13.5px; border-radius: 6px; padding: 1px 9px; }
+.finalbar { background: var(--mint) !important; padding-left: 25px !important; }
+.jobs .badge { grid-column: 1; justify-self: start; color: #fff; font-size: 12px; margin-top: 4px; }
+.side [aria-current] .badge { color: #fff; }
+
+.fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; border-top: 1px solid var(--line); padding: 14px 0; }
+.fact .more { grid-column: 2; }
+.chats { max-height: 340px; overflow: auto; background: var(--mist); border-radius: 14px; padding: 8px 16px; }
+.chats label { display: flex; gap: 12px; padding: 7px 0; align-items: center; }
+
+.busy { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 13px 22px; border-radius: 14px; z-index: 5; display: flex; gap: 16px; align-items: center; box-shadow: 0 16px 40px -12px #000a; max-width: calc(100vw - 32px); }
+.busy::before { content: ""; width: 54px; flex: none; height: 0; border-top: 3px dashed var(--tape); animation: stitch 1s linear infinite; }
+@keyframes stitch { from { transform: translateX(-9px); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+@media (min-width: 861px) and (max-width: 1380px) {  /* a half-size tape keeps the header on one row */
+  .head { gap: 14px 24px; } .head h1 { font-size: 22px; }
+  .score { grid-template-columns: auto 150px; gap: 0 12px; } .score .big { font-size: 38px; } .track { width: 150px; }
+  .blade { background: repeating-linear-gradient(90deg, transparent 0 14px, var(--ink) 14px 15px) 0 0 / 100% 11px no-repeat, var(--tape); }
+}
+@media (max-width: 1080px) {
+  .desk { height: auto; display: block; } .left { border-radius: 0; overflow: visible; }
+  .right { border: 0; } .view.pdf { height: 80vh; }
+}
+@media (max-width: 860px) {
+  body { display: block; }
+  .side { height: auto; position: static; flex-direction: row; align-items: center; padding: 12px 14px; gap: 10px; flex-wrap: wrap; }
+  .fold { display: none; } .bg:has(+ .bg) { margin-bottom: 0; }
+  .side .gold { padding: 7px 14px; } .bg { padding: 7px 10px; }
+  .jobs { order: 5; flex: 0 0 100%; display: flex; gap: 6px; } .jobs a { flex: 0 0 190px; background: #ffffff14; }
+  .panel { margin: 0; border-radius: 22px 22px 0 0; } .home { padding: 40px 18px 60px; } .slab { padding: 22px 20px 20px 36px; } .slab::before { left: 16px; }
+  .head, .view { padding-left: 18px; padding-right: 18px; } .score { grid-template-columns: auto; } .score p { grid-column: 1; }
+  .tools, .buildbar { margin-left: 0; margin-right: 0; padding-left: 14px; padding-right: 14px; }
+  .paper, .tip, .blocked, .left > .errors, .left > .notice { margin-left: 10px; margin-right: 10px; } .paper { padding: 22px 16px; }
+  .spread { grid-template-columns: 118px 1fr 78px; } .weeks span { font-size: 11px; }
+  .between { flex-wrap: wrap; } .meter { grid-template-columns: 104px 1fr auto; } .parts { padding-left: 0; } .bullet ul { columns: 1; }
+}
+</style>
+</head>
+<body>
+<nav class="side" aria-label="Jobs">
+  <div class="top"><a class="name" href="#new">Selvedge</a>
+    <button class="fold" id="fold" aria-controls="jobs"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button></div>
+  <a class="button gold" href="#new">New job</a>
+  <div class="jobs" id="jobs"></div>
+  <a class="bg" href="#applications">Applications <span id="applied"></span></a>
+  <a class="bg" href="#roles">New roles</a>
+  <a class="bg" href="#background">Background <span id="facts"></span></a>
+</nav>
+<main id="main"></main>
+<div class="busy" id="busy" role="status" hidden></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), main = $("main");
+let state = {}, job = null, picked = new Set(), draftText = "", draftUrl = "", working = false, under = null, tab = "PDF", pane = "edits", swap, nagUntil = 0, fetchNow = false, reopen, sheet = null, sheetAt = 0, sheetBusy = null, drawSheet = null;
+const choices = {};  // what's ticked per job, until its suggestions change
+
+// Text always goes in as text, never as HTML: job pages, websites and Claude's answers aren't trusted markup.
+function h(tag, props, ...kids) {
+  const [name, ...cls] = tag.split("."), el = document.createElement(name);
+  if (cls.length) el.className = cls.join(" ");
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k in el && k !== "list") el[k] = v; else if (v != null) el.setAttribute(k, v);
+  }
+  el.append(...kids.flat(4).filter(k => k != null && k !== false && k !== ""));
+  return el;
+}
+// Layout choices last between visits. Without storage they just reset.
+const kept = (key, value) => { try { if (value !== undefined) localStorage[key] = value; return localStorage[key]; } catch { return value; } };
+function fold(slim) {
+  document.body.classList.toggle("slim", slim);
+  const label = slim ? "Show sidebar" : "Hide sidebar";
+  $("fold").title = label; $("fold").setAttribute("aria-label", label); $("fold").setAttribute("aria-expanded", !slim);
+}
+fold(kept("sidebar") === "slim");
+$("fold").onclick = () => { const slim = !document.body.classList.contains("slim"); kept("sidebar", slim ? "slim" : "full"); fold(slim); };
+
+const link = (url, text) => /^https?:\/\//.test(url) ? h("a", {href: url, target: "_blank", rel: "noreferrer"}, text) : text;
+const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
+const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+async function api(path, body) {
+  const res = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Something broke in the app. The Terminal window running it shows the details.");
+  return data;
+}
+async function run(message, task) {
+  if (working) { nagUntil = Date.now() + 5000; return; }
+  working = true; nagUntil = 0;
+  const start = Date.now(), bar = $("busy");
+  const tick = () => {
+    const clock = $("clock"), time = `${Math.round((Date.now() - start) / 1000)}s`;
+    const nag = Date.now() < nagUntil;
+    if (clock) clock.textContent = time;
+    bar.hidden = !!clock && !nag;
+    bar.textContent = `${nag ? "Nothing new was started. Still busy: " : ""}${message} ${time}`;
+  };
+  tick();
+  const timer = setInterval(tick, 1000), controls = [...main.querySelectorAll("button:not([role=tab]), select, input")].filter(b => !b.disabled);
+  controls.forEach(b => b.disabled = true);
+  main.querySelectorAll(".notice.error").forEach(n => n.remove());
+  let failed = null;
+  try { await task(); } catch (e) { failed = e; }
+  clearInterval(timer); bar.hidden = true; working = false;
+  controls.forEach(b => b.disabled = false);
+  if (failed) {
+    const box = h("p.notice.error", {role: "alert"}, failed instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : failed.message);
+    (main.querySelector(".errors") || main).prepend(box);
+    box.scrollIntoView({block: "center"});
+  }
+}
+
+// ---------- new job ----------
+const isLink = t => /^https?:\/\/\S+$/.test(t.trim());
+function newJob(note) {
+  const go = h("button", {onclick: submit}), from = h("div");
+  const box = h("textarea" + (draftText.length > 400 ? ".long" : ""), {id: "jd", value: draftText, placeholder: "https://jobs.example.com/role, or the whole description",
+    oninput: () => { draftText = box.value; if (!draftText.trim()) draftUrl = ""; label(); },
+    onpaste: () => { if (box.value && box.selectionEnd - box.selectionStart >= box.value.length) draftUrl = ""; }});
+  function label() {
+    go.textContent = isLink(box.value) ? "Get the posting" : "Tailor my resume";
+    from.replaceChildren(draftUrl ? h("div.chip", null, h("span", null, `From ${host(draftUrl)}`), h("button", {onclick: () => { draftUrl = ""; label(); }, "aria-label": "Remove this link from the job"}, "Remove")) : "");
+  }
+  function submit() {
+    const text = box.value.trim();
+    if (isLink(text)) return run("Reading the job page.", async () => {
+      draftUrl = text;  // kept if the page can't be read, so a pasted description still has its link
+      let p;
+      try { p = await api("/api/posting", {url: text}); }
+      catch (e) { if (!/closed or moved/.test(e.message)) { draftText = box.value = ""; } else draftUrl = ""; label(); throw e; }
+      draftText = `${p.role}${p.company && " at " + p.company}\n\n${p.description}`;
+      if (!/^#(new)?$/.test(location.hash || "#")) return;
+      newJob("This is the text from that link. Fix anything that's off, then tailor.");
+    });
+    let made = false;
+    run("Reading the job description.", async () => {
+      job = await api("/api/jobs", {jd: text, url: draftUrl});
+      draftText = draftUrl = "";
+      await refresh();
+      location.hash = "job/" + job.id;
+      made = true;
+    }).then(() => made && pipeline());
+  }
+  main.className = "home";
+  main.replaceChildren(h("h1", null, "Which job is this for?"), h("div.errors", {style: "color:var(--ink);margin-bottom:14px"}),
+    h("div.slab", null, h("label.field", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, from, h("div.push", null, go))),
+    h("p.under", null, note || `Selvedge starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.`));
+  label(); box.focus(); box.setSelectionRange(0, 0); box.scrollTop = 0;  // start reading at the top
+  if (fetchNow) { fetchNow = false; submit(); }
+}
+
+// ---------- new roles ----------
+async function roles() {
+  const {roles, checked} = await api("/api/openings");
+  if (location.hash !== "#roles") return;
+  const tailorFor = url => { if (working) { nagUntil = Date.now() + 5000; return; } draftUrl = ""; draftText = url; fetchNow = true; location.hash = "new"; };
+  const days = [...new Set(roles.map(r => r.date))];
+  main.className = "panel plain";
+  main.replaceChildren(h("h1", null, "New roles"),
+    h("p.quiet", null, "From the ", link("https://directconsideration.com", "Direct Consideration"), " newsletter. ", checked ? `Last checked ${new Date(checked).toLocaleString()}.` : "Not checking yet. Run watch.py install, as described in README.md."),
+    ...days.map(d => h("section.part", null, h("h2", null, new Date(d + "T12:00").toLocaleDateString(undefined, {weekday: "long", month: "long", day: "numeric"})),
+      h("ul", {style: "margin-top:10px"}, roles.filter(r => r.date === d).map(r => { const done = state.jobs.find(j => j.url === r.url);
+        return h("li.claim.row", null, h("div", {style: "flex:1;min-width:240px"}, h("b", null, r.title), h("p.quiet.small", null, r.note), link(r.url, `Posting on ${host(r.url)}`)),
+          done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("button", {onclick: () => tailorFor(r.url)}, "Tailor for this")); })))));
+}
+
+// ---------- from job to first draft ----------
+function progress(now) {
+  const read = `${count(job.requirements.length, "requirement")} and ${count(job.keywords.filter(k => k.from === "job").length, "keyword")} found in the description.`;
+  const looked = job.market_error !== undefined;
+  const found = looked && [job.research ? `${count(job.research.claims.length, "company fact")} with sources.` : `Company research failed: ${job.company_error}`,
+    job.postings ? ` ${count(job.postings.length, "similar posting")} compared.` : ` Similar postings couldn't be read: ${job.market_error}`].join("");
+  const stage = (title, done, active, text) => h("li." + (active ? "now" : done ? "done" : "wait"), null,
+    h("b", null, title, active && h("span.quiet.small", {id: "clock", style: "margin-left:10px;font-weight:400"})), text && h("p.quiet", null, text));
+  main.className = "panel plain";
+  main.replaceChildren(h("h1", null, job.role), h("p.quiet", null, job.company), h("div.errors", {style: "margin-top:18px"}),
+    h("ol.stages", null, stage("Read the job description", true, false, read),
+      stage("Research the company and similar postings", looked, now === "research", now === "research" ? "Opening the company's pages, recent news and current postings. This can take a few minutes." : found),
+      stage("Tailor your resume", false, now === "hem", now === "hem" ? "Matching your resumes to the job and checking every edit against them. This can take a few minutes." : "")),
+    now ? "" : h("button", {onclick: pipeline}, looked ? "Tailor my resume" : "Continue"));
+}
+function pipeline() {
+  const mine = job, here = () => location.hash === "#job/" + mine.id;
+  if (working) return run();
+  const next = mine.market_error === undefined ? "research" : "hem";
+  const draw = (j, stage) => { under = stage && {job: j, stage}; if (here()) { job = j; progress(stage); } };
+  draw(mine, next);
+  return run(`Working on ${mine.company}.`, async () => {
+    let j = mine;
+    try {
+      if (next === "research") {
+        j = await api(`/api/jobs/${mine.id}/research`, {});
+        draw(j, "hem");
+      }
+      j = await api(`/api/jobs/${mine.id}/hem`, {});
+    } catch (e) { draw(j, null); throw e; }
+    under = null;
+    if (here()) { pane = "edits"; tab = "Match"; showJob(j); }
+  });
+}
+// Finished work only takes over the screen if its job is still the one on it.
+const post = (message, path, body, after = () => {}) => {
+  const id = job.id;
+  return run(message, async () => { const j = await api(`/api/jobs/${id}/${path}`, body); refresh(); if (location.hash === "#job/" + id) { after(); showJob(j, path === "build"); } });
+};
+const tailor = base => post("Tailoring your resume. This can take a few minutes.", "hem", base ? {base} : {}, () => { pane = "edits"; });
+const lookAgain = () => post("Researching the company and similar postings. This can take a few minutes.", "research", {});
+
+const again = () => h("div.row", null, h("button.ghost", {onclick: lookAgain}, "Research again"),
+  h("button.ghost", {onclick: () => tailor(job.base), title: "Replaces the edits you have now"}, "Redo small edits with this research"));
+
+// ---------- the resume, with its edits ----------
+function diff(a, b) {
+  const x = a.split(" "), y = b.split(" "), t = Array.from({length: x.length + 1}, () => new Array(y.length + 1).fill(0));
+  for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) t[i][j] = x[i] === y[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]);
+  const runs = [], push = (k, w) => runs.length && runs.at(-1)[0] === k ? runs.at(-1)[1].push(w) : runs.push([k, [w]]);
+  let i = 0, j = 0;
+  while (i < x.length || j < y.length) {
+    if (i < x.length && j < y.length && x[i] === y[j]) { push("same", x[i]); i++; j++; }
+    else if (i < x.length && (j >= y.length || t[i + 1][j] >= t[i][j + 1])) push("del", x[i++]);
+    else push("ins", y[j++]);
+  }
+  return runs.flatMap(([k, w]) => [k === "same" ? w.join(" ") : h(k, null, w.join(" ")), " "]);
+}
+const verb = {edit: "Use this edit", add: "Add this line", remove: "Remove this line"};
+function editLine(c, update) {
+  const blocked = c.problems.length > 0, id = "pick-" + c.id;
+  const item = h("li.edit", null,
+    h("div.line", null, c.kind === "edit" ? diff(c.old_text, c.new_text) : h(c.kind === "add" ? "ins" : "del", null, c.kind === "add" ? c.new_text : c.old_text)),
+    h("div.why", null,
+      h("p", null, blocked && `${c.group}. `, c.reason),
+      c.keywords.length > 0 && h("p", null, c.keywords.map(k => `${k.term} is backed by “${k.quote}”`).join("; ")),
+      c.source && h("p", null, `Based on “${c.source}”`),
+      !blocked && c.inferred.length > 0 && h("p.flag", null, `Your resume doesn't say ${c.inferred.join(" or ")} outright. Use this only if it's true.`),
+      !blocked && c.extra_lines > 0 && h("p.flag", null, `Adds ${count(c.extra_lines, "line")} to a full page.`),
+      blocked ? h("p.flag", null, `Blocked: ${c.problems.join("; ")}.`)
+        : h("label.use", {htmlFor: id}, h("input", {type: "checkbox", id, checked: picked.has(c.id), onchange: e => {
+          e.target.checked ? picked.add(c.id) : picked.delete(c.id); item.classList.toggle("off", !e.target.checked); update(); }}), verb[c.kind])));
+  item.classList.toggle("off", !blocked && !picked.has(c.id));
+  return item;
+}
+function paper(update) {
+  const byId = Object.fromEntries(job.draft.changes.map(c => [c.id, c])), [name, contact] = job.ats.text.split("\n");
+  let section = "Summary";
+  return h("div.paper", null, h("div.who", null, h("b", null, name), h("p", null, contact)), job.doc.map(b => {
+    const opens = b.section !== section && h("h2", null, b.section), titled = b.group !== b.section;
+    section = b.section;
+    const lines = b.lines.map(l => {
+      const c = byId[l.change];
+      if (c && !c.problems.length) return editLine(c, update);
+      return l.text && h("li" + (b.section === "Summary" ? ".bare" : ""), null, l.text);
+    });
+    return [opens, b.org && h("div.org.between", null, h("span", null, b.org), h("span", null, b.org_dates)),
+      titled && h("h3.between", null, h("span", null, b.group), h("span", null, b.dates || "")), b.tags && h("p.small.quiet", null, b.tags), h("ul", null, lines)];
+  }));
+}
+function edits() {
+  const all = job.draft.changes, ok = all.filter(c => !c.problems.length), blocked = all.filter(c => c.problems.length), why = job.recut_reasons;
+  const bar = h("div.buildbar"), isRecut = job.mode === "recut";
+  const jump = () => {
+    const pane = bar.closest(".left"), all = [...pane.querySelectorAll(".paper .edit")], top = a => a.getBoundingClientRect().top;
+    const line = Math.max(pane.getBoundingClientRect().top, 0) + 30;
+    (all.find(a => top(a) > line) || all[0]).scrollIntoView({block: "start"});
+  };
+  const update = () => {
+    const extra = ok.filter(c => picked.has(c.id)).reduce((n, c) => n + c.extra_lines, 0);
+    const built = job.build.tailored && picked.size === job.accepted.length && job.accepted.every(i => picked.has(i));
+    bar.replaceChildren(ok.length > 0 ? h("button.jump", {onclick: jump}, "Next edit") : "", h("b", null, built ? `${count(picked.size, "edit")} in your PDF` : `${picked.size} of ${count(ok.length, "edit")} on`),
+      h("span.warn", {role: "status"}, !built && extra > 0 ? `These add ${count(extra, "line")}, so it will probably run onto a second page.` : !built && job.build.tailored ? "The PDF doesn't have these choices yet." : ""),
+      built ? h("a.button.gold", {href: `/jobs/${job.id}/resume.pdf?download`}, "Download PDF")
+        : h("button.gold", {onclick: () => post("Building your PDF and scoring the changes.", "build", {accepted: [...picked]}, () => { tab = "PDF"; })}, "Build PDF"));
+  };
+  update();
+  const base = h("select", {id: "base", onchange: e => tailor(e.target.value)}, state.bases.map(b => h("option", {value: b, selected: b === job.base}, b)));
+  return [
+    h("div.tools.row", null, h("label", {htmlFor: "base"}, "Starting from"), base, h("span.quiet.small", {style: "flex:1;min-width:200px"}, job.base_reason)),
+    job.build.pages > job.build.max_pages && h("p.notice", null, `This version runs to ${job.build.pages} pages. Turn off a change that adds a line, then build again.`),
+    isRecut && h("div.tip.stack", null, h("p", null, `This is your Recut. Bullets may also be in a new order. Projects now run: ${job.doc.filter(b => b.section === "Projects").map(b => b.group).join(", then ")}.`),
+      h("button.text", {onclick: () => tailor(job.base)}, "Go back to small edits")),
+    why.length > 0 && h("div.tip", null, h("div.row", null, h("b", null, "Small edits may not be enough here"), h("button.text.push", {onclick: () => swap("recut")}, "Try Recut")),
+      h("ul.small", null, why.map(w => h("li", null, w)))),
+    h("p.quiet.small.tools", null, ok.length ? "Read each edit and turn off anything that isn't true. The PDF shows the real layout." : "No safe edits to suggest for this job."),
+    paper(update),
+    blocked.length > 0 && h("details.blocked", null, h("summary", null, `${count(blocked.length, "suggestion")} blocked by the rules`), h("ul", null, blocked.map(c => editLine(c, update)))),
+    bar];
+}
+function recut() {
+  const typed = job.typed ||= {}, asked = job.questions || [];  // unsent answers, kept while you look around
+  const known = q => typed[q.question] || (job.answers || []).find(a => a.question === q.question);
+  const keep = () => asked.forEach((q, i) => typed[q.question] = {text: answers[i].value, about: abouts[i].value});
+  const answers = asked.map((q, i) => h("textarea", {id: "q" + i, value: (known(q) || {}).text || "", oninput: keep}));
+  const abouts = asked.map((q, i) => { const now = known(q) ? known(q).about : q.about;
+    return h("select", {id: "about" + i, onchange: keep}, h("option", {value: ""}, "No single role or project"), state.groups.map(g => h("option", {value: g, selected: g === now}, g))); });
+  return h("div.tip.stack", {style: "padding:24px 28px 30px;margin-bottom:28px"}, h("h2", null, "A deeper version for this job"),
+    job.recut_reasons.length > 0 && h("ul", null, job.recut_reasons.map(w => h("li", null, w))),
+    h("p.quiet", null, asked.length ? "Answer what you can. Blank answers are skipped, and an answer that says no or never isn't used as evidence. The new version replaces your current edits."
+      : "Recut asks about experience your resume leaves out, then rewrites and reorders it around this job and company. You still approve every line."),
+    asked.map((q, i) => h("div", {style: "margin-top:22px"}, h("label.field", {htmlFor: "q" + i}, q.question), h("p.quiet.small", {style: "margin-bottom:6px"}, q.why), answers[i],
+      h("div.row.small", {style: "margin-top:6px"}, h("label", {htmlFor: "about" + i}, "This happened at"), abouts[i]))),
+    h("div.row", null,
+      job.questions && h("button", {onclick: () => post("Rebuilding your resume for this job. This can take a few minutes.", "recut", {answers: answers.map((a, i) => ({text: a.value, about: abouts[i].value}))}, () => { pane = "edits"; })}, "Build the new version"),
+      h("button" + (job.questions ? ".ghost" : ""), {onclick: () => post("Working out what to ask you. This can take a few minutes.", "questions", {})}, job.questions ? "Ask me different questions" : "Start Recut")));
+}
+
+// ---------- tabs ----------
+const views = {
+  PDF: () => [job.version && h(`p.row${job.version === job.final ? ".finalbar" : ""}`, null, h("b", null, `Version ${job.version}`), job.version === job.final && h("span.badge", null, "Final"), finalButton(job.version, "push")),
+    h("iframe", {title: "Resume PDF", src: `/jobs/${job.id}/resume.pdf?v=${Date.now()}#toolbar=0&navpanes=0&view=FitH`}),
+    h("p.small", null, job.build.tailored ? ["Also available as ", h("a", {href: `/jobs/${job.id}/resume.tex?download`}, "LaTeX"), "."] : `Your ${job.base} resume, unchanged. Build the PDF to see your edits.`)],
+
+  Versions: () => {
+    if (!job.versions.length) return h("section", null, h("h2", null, "No versions yet"), h("p", null, "Each PDF you build is saved here, so you can go back to any of them."));
+    return h("section", null, h("h2", null, "Saved versions"),
+      h("p.quiet.small", null, "Every PDF you build is kept. Mark the one you apply with as final."),
+      job.versions.map(v => h("div.version" + (v.n === job.final ? ".final" : ""), null,
+        h("div.row", null, h("h3", null, `Version ${v.n}`), v.n === job.final && h("span.badge", null, "Final"), v.n === job.version && h("span.quiet.small", null, "Open now"),
+          h("b.push", null, v.score == null ? "Not scored" : `${v.score} out of 100`)),
+        h("p.quiet.small", null, `${new Date(v.created).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}. ${v.mode === "recut" ? "Recut" : "Small edits"} from ${v.base}, ${count(v.changes.length, "edit")}, ${count(v.pages, "page")}.`),
+        h("div.row", {style: "margin-top:10px"}, finalButton(v.n), link(new URL(`/jobs/${job.id}/versions/${v.n}/resume.pdf`, location).href, "Open PDF"),
+          h("a", {href: `/jobs/${job.id}/versions/${v.n}/resume.pdf?download`}, "Download"), h("a", {href: `/jobs/${job.id}/versions/${v.n}/resume.tex?download`}, "LaTeX"),
+          v.n !== job.version && loadButton(v.n)),
+        v.changes.length > 0 && h("details", {style: "margin-top:10px"}, h("summary.small", null, `Compare with your ${v.base} resume`),
+          h("ul", null, v.changes.map(c => h("li", null, c.kind === "edit" ? diff(c.old_text, c.new_text) : h(c.kind === "add" ? "ins" : "del", null, c.kind === "add" ? c.new_text : c.old_text)))),
+          v.mode === "recut" && h("p.quiet.small", null, "Recut can also change the order of bullets and projects, which isn't shown here.")))));
+  },
+
+  Match: () => {
+    const now = job.score_after || job.score_before, names = {matched: "Already there", added: "Added", unused: "Yours, not used", gap: "Missing"};
+    const read = (job.postings || []).length, order = {gap: 0, unused: 1, added: 2, matched: 3};
+    const rows = [...job.report].sort((a, b) => (a.from === "market") - (b.from === "market") || (b.need === "must") - (a.need === "must") || order[a.status] - order[b.status]);
+    return [
+      h("section", null, h("h2", null, "Score"), job.score_error && h("p.notice", null, job.score_error),
+        Object.entries(now.groups).map(([g, n]) => h("details", null, h("summary.meter", null, h("b", null, g), h("i", {style: `--w:${100 * n / now.max[g]}%`}), h("span", null, `${n} of ${now.max[g]}`)),
+          h("ul.parts.small", null, Object.entries(now.parts[g]).map(([k, v]) => h("li", null, h("span", null, k), h("span", null, String(v)))))))),
+      h("section", null, h("h2", null, "What they ask for"), job.summary && h("p", null, job.summary),
+        h("ul.list", null, job.requirements.map(q => h("li", null, h("span", {className: "mark" + (q.shown_by ? "" : " no")}), h("span", null, h("b", null, q.text), q.need === "must" && h("span.quiet.small", null, " required")),
+          h("span.small" + (q.shown_by ? ".quiet" : ".flag"), null, q.shown_by ? `Closest thing you've said: “${q.shown_by}”` : "Nothing you've said shows this")))),
+        job.dropped > 0 && h("p.quiet.small", null, `${count(job.dropped, "item")} left out because the description doesn't say it.`),
+        job.duties.length > 0 && h("details", null, h("summary", null, "What you'd be doing"), h("ul", {style: "list-style:disc;padding:6px 0 0 18px"}, job.duties.map(d => h("li", null, d.text))))),
+      h("section", null, h("h2", null, "Check before you apply"), h("p.quiet.small", null, job.filters.length ? "Conditions in the posting that can rule someone out. Selvedge doesn't know whether you meet them." : "No conditions such as work authorization or graduation dates were found. Check the posting yourself."),
+        h("ul", null, job.filters.map(f => h("li.claim", null, h("b", null, f.text), h("br"), f.found ? h("q", null, f.quote) : h("span.flag.small", null, "Couldn't find this wording in the posting. Check it yourself."))))),
+      h("section", null, h("h2", null, "Keywords"),
+        h("p.quiet.small", null, read ? `Counts come from the text of ${count(read, "similar posting")} opened for this job.` : `No similar postings to compare. ${job.market_error || ""}`),
+        h("table", null, h("thead", null, h("tr", null, ["Keyword", "This job", "Similar postings", "Your resume"].map(t => h("th", {scope: "col"}, t)))),
+          h("tbody", null, rows.map(k => h("tr", null, h("td", null, k.term), h("td", null, k.from === "market" ? "Not mentioned" : k.need === "must" ? "Required" : "Nice to have"),
+            h("td", null, read ? `${k.seen.length} of ${read}` : ""), h(`td.st-${k.status}`, {title: k.quote ? `Backed by: ${k.quote}` : ""}, names[k.status]))))),
+        read > 0 && h("details", null, h("summary", null, "Postings compared"), h("ul", null, job.postings.map(p => h("li", null, link(p.url, `${p.role}, ${p.company}`))))),
+        again()),
+      h("section", null, h("h2", null, "Bullet by bullet"), h("p.quiet.small", null, "Open a bullet to see its checks. Recut works on these."), bullets(now.bullets))];
+  },
+
+  Company: () => {
+    const r = job.research, kinds = {builds: "What they build", stack: "How they build it", values: "Who they look for", news: "Recent news"};
+    if (!r || !r.claims.length) return h("section", null, h("h2", null, job.company),
+      h("p", null, job.company_error ? `The research didn't finish. ${job.company_error}` : r.opened ? `Opened ${count(r.opened, "page")}, but nothing on them could be confirmed as being about this company.` : "Couldn't open any pages about this company."),
+      again());
+    return [
+      h("section", null, h("h2", null, job.company), job.company_error && h("p.notice", null, `The latest try failed, so this is from before. ${job.company_error}`),
+        h("p.quiet.small", null, `Every quote below was found word for word on the page it links to.${r.dropped ? ` ${count(r.dropped, "claim")} left out because the quote couldn't be found.` : ""}`),
+        r.angles.length > 0 && h("div.angles", null, h("h3", null, "Suggested emphasis for this role"), h("ul", null, r.angles.map(a => h("li", null, a))))),
+      Object.entries(kinds).map(([kind, title]) => { const own = r.claims.filter(c => c.kind === kind);
+        return own.length > 0 && h("section", null, h("h2", null, title), h("ul", null, own.map(c => h("li.claim", null, c.text, h("br"), h("q", null, c.quote), " ", link(c.url, host(c.url)))))); }),
+      h("section", null, again())];
+  },
+
+  "ATS check": () => {
+    const failed = job.ats.checks.filter(c => !c.ok).length, skills = job.report.filter(k => k.status !== "gap").map(k => k.term).join(", ");
+    const copy = h("button.ghost", {onclick: async () => { try { await navigator.clipboard.writeText(skills); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy. Select the text instead."; } }}, "Copy skills");
+    return [
+      h("section", null, h("h2", null, failed ? `${count(failed, "problem")} for a parser` : "The text reads back cleanly"),
+        h("p.quiet.small", null, `Checked on the text extracted from ${job.build.tailored ? "your built PDF" : "the unchanged base PDF"}. This tests whether software can read the file. It doesn't predict how an employer ranks you.`),
+        h("ul.list", null, job.ats.checks.map(c => h("li", null, h("span", {className: "mark" + (c.ok ? "" : " no")}), h("b", null, c.name), h("span.small" + (c.ok ? ".quiet" : ".flag"), null, c.note))))),
+      h("section", null, h("h2", null, job.system ? `This job uses ${job.system}` : "Hiring system not identified"),
+        job.system ? job.advice.length ? h("ul", null, job.advice.map(a => h("li.claim", null, a.text, " ", link(a.url, host(a.url))))) : h("p.quiet", null, `No advice to give: ${job.system}'s own guidance on reading resumes hasn't been checked.`)
+          : h("p.quiet", null, "The link names it when there is one. Start from the job link instead of pasted text to see it here.")),
+      skills && h("section", null, h("h2", null, "Skills for the application form"), h("p.quiet.small", null, "Keywords for this job that your resumes back up. Remove any you wouldn't claim."), h("p", null, skills), copy),
+      h("section", null, h("details", null, h("summary", null, "See exactly what a parser reads"), h("pre", null, job.ats.text)))];
+  },
+};
+// Not through run(): marking a version has to work while something else is being tailored.
+function finalButton(n, extra) {
+  const on = job.final === n, id = job.id;
+  return h("button" + (on ? ".text" : ".ghost") + (extra ? "." + extra : ""), {onclick: async e => {
+    e.target.disabled = true;
+    try {
+      const got = await api(`/api/jobs/${id}/versions/${n}/final`, {final: !on});
+      sheetAt = 0;  // the final version is what Applications shows as the resume used
+      refresh();
+      if (job.id === id && location.hash === "#job/" + id) { Object.assign(job, got); reopen(); }
+    } catch (x) { e.target.disabled = false; (main.querySelector(".errors") || main).prepend(h("p.notice.error", {role: "alert"}, x.message)); }
+  }}, on ? "Remove final mark" : "Mark as final");
+}
+function loadButton(n) {
+  // Suggestions that were never built aren't in any version, so ask before replacing them.
+  let ask = !job.build.tailored;
+  return h("button.text", {onclick: e => {
+    if (ask) { ask = false; e.target.textContent = "Your current edits aren't saved. Replace them?"; return; }
+    const id = job.id;
+    post(`Opening version ${n}.`, `versions/${n}/load`, {}, () => { delete choices[id]; pane = "edits"; });
+  }}, "Continue from this version");
+}
+function bullets(results) {
+  const names = {action: "Starts with an action", active: "Active voice", specifics: "Specifics", overused: "No overused opener", filler: "No filler words", length: "Good length", so_what: "Answers “so what?”", grammar: "Grammar and spelling"};
+  const changed = new Set(job.draft.changes.filter(c => job.accepted.includes(c.id)).map(c => c.line || c.id));
+  return job.lines.filter(l => results[l.id]).map(l => {
+    const r = results[l.id], bad = Object.keys(names).filter(k => !r[k]);
+    return h("details.bullet", null, h("summary", null, h("span", null, l.text), h("b" + (bad.length ? ".flag" : ".quiet"), null, bad.length ? `${bad.length} to fix` : "Good")),
+      h("ul.small", null, Object.keys(names).map(k => h("li" + (r[k] ? "" : ".flag"), null, `${names[k]}: ${r[k] ? "good" : "needs work"}`))),
+      job.notes[l.id] && !changed.has(l.id) && h("p.small", null, job.notes[l.id]));
+  });
+}
+
+function showJob(j, fresh) {
+  if (job && job.id === j.id) j.typed ||= job.typed;
+  job = j;
+  if (!job.draft) return progress(null);
+  const draft = JSON.stringify(job.draft.changes.map(c => [c.id, c.new])), last = choices[job.id];
+  picked = last && last.draft === draft ? last.picked : new Set(job.build.tailored ? job.accepted : job.draft.changes.filter(c => !c.problems.length && !c.inferred.length && (job.mode === "recut" || c.extra_lines <= 0)).map(c => c.id));
+  choices[job.id] = {draft, picked};
+  const before = job.score_before.total, after = job.score_after && job.score_after.total, now = after ?? before;
+  const blade = h("div.blade", {style: `width:${fresh ? before : now}%`});
+  if (fresh) setTimeout(() => blade.style.width = now + "%", 60);
+  const view = h("div.view", {role: "tabpanel", id: "view", tabIndex: 0});
+  const tabs = h("div.tabs", {role: "tablist", "aria-label": "Details", onkeydown: e => {
+    const all = [...tabs.children], step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+    if (step) { const t = all[(all.indexOf(document.activeElement) + step + all.length) % all.length]; t.focus(); t.click(); }
+  }}, Object.keys(views).map(name => h("button", {role: "tab", id: "tab-" + name[0], "aria-controls": "view", onclick: () => open(name)}, name)));
+  const open = name => {
+    tab = name;
+    for (const t of tabs.children) { const on = t.textContent === name; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; if (on) view.setAttribute("aria-labelledby", t.id); }
+    view.className = name === "PDF" ? "view pdf" : "view";
+    view.replaceChildren(...[views[name]()].flat(4).filter(Boolean));
+    view.scrollTop = 0;
+  };
+  const side = (name, text) => h("button", {"aria-pressed": pane === name, onclick: () => swap(name)}, text);
+  const left = h("div.left");
+  const showEdits = () => left.replaceChildren(...[h("div.tools", null, h("div.switch", {role: "group", "aria-label": "How much to change"}, side("edits", job.mode === "recut" ? "Recut edits" : "Small edits"), side("recut", "Recut"))),
+    h("div.errors"), pane === "edits" ? edits() : recut()].flat(3).filter(Boolean));
+  swap = name => { pane = name; showEdits(); left.scrollTop = 0; };
+  const layouts = {edits: "Edits", both: "Both", pdf: "PDF"};
+  const layout = h("div.switch", {role: "group", "aria-label": "What to show"}, Object.keys(layouts).map(name => h("button", {onclick: () => { kept("layout", name); show(name); }}, layouts[name])));
+  const show = name => {
+    main.className = `panel desk show-${name}`;
+    [...layout.children].forEach((b, i) => b.setAttribute("aria-pressed", Object.keys(layouts)[i] === name));
+  };
+  show(kept("layout") in layouts ? kept("layout") : "both");
+  main.replaceChildren(
+    h("header.head", null, h("div", null, h("h1", null, job.role), h("p.quiet", null, job.company, job.level && `, ${job.level}`, job.url && [", ", link(job.url, "original posting")],
+      job.versions.length > 0 && [", ", h("button.text", {onclick: () => { if (main.classList.contains("show-edits")) show("both"); open("Versions"); view.scrollIntoView({block: "nearest"}); }}, count(job.versions.length, "saved version"))])), layout,
+      h("div.score", {role: "img", "aria-label": after == null ? `Score ${before} out of 100` : `Score ${after} out of 100, was ${before}`}, h("span.big", null, String(now)), h("div.track", null, blade, after != null && h("div.was", {style: `left:${before}%`})),
+        h("p.quiet.small", null, after == null ? "out of 100, before any edits" : `out of 100, was ${before}`))),
+    left, h("div.right", null, tabs, view));
+  showEdits(); open(tab);
+  reopen = () => open(tab);
+}
+
+// ---------- applications ----------
+// Not through run(): the sheet is read in the background, whatever else is going on.
+function loadSheet() {
+  sheetBusy ||= api("/api/applications").then(d => { sheet = d; sheetAt = Date.now(); $("applied").textContent = d.summary.total; },
+    e => { sheet = {...sheet, error: e instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : e.message}; })
+    .finally(() => { sheetBusy = null; if (location.hash === "#applications" && drawSheet) drawSheet(); });
+}
+const onDay = (iso, how = {month: "short", day: "numeric"}) => new Date(iso + "T12:00").toLocaleDateString(undefined, how);
+function applications() {
+  const top = h("div"), body = h("tbody"), shown = h("p.quiet.small", {role: "status", style: "margin-top:12px"});
+  const find = h("input", {type: "text", placeholder: "Search company or role", "aria-label": "Search applications", oninput: () => list()});
+  const pick = {stage: "Any stage", company: "Any company", resume: "Any resume"};
+  const selects = Object.fromEntries(Object.keys(pick).map(k => [k, h("select", {"aria-label": pick[k], onchange: () => list()})]));
+  const clear = h("button.text", {onclick: () => { find.value = ""; Object.values(selects).forEach(s => s.value = ""); list(); }}, "Clear");
+  const all = h("section.part", null, h("h2", null, "Every application"), h("div.row.filters", null, find, Object.values(selects), clear), shown,
+    h("div.scroll", {tabIndex: 0, role: "region", "aria-label": "Applications table"}, h("table.apps", null, h("thead", null, h("tr", null, ["Applied", "Company", "Role", "Stage", "Resume used"].map(t => h("th", {scope: "col"}, t)))), body)));
+  const value = {stage: r => r.stage || "No stage", company: r => r.company, resume: r => r.resume || "Not recorded"}, same = x => x.toLowerCase();
+  let drawn = "";
+
+  function list() {
+    const words = same(find.value).split(/\s+/).filter(Boolean);
+    const rows = sheet.rows.filter(r => words.every(w => same(`${r.company} ${r.role}`).includes(w)) && Object.entries(selects).every(([k, s]) => !s.value || same(value[k](r)) === s.value));
+    clear.hidden = !words.length && Object.values(selects).every(s => !s.value);
+    shown.textContent = rows.length ? `${count(rows.length, "application")}, newest first` : "No applications match.";
+    body.replaceChildren(...rows.sort((a, b) => b.date.localeCompare(a.date)).map(r => h("tr", null, h("td", null, r.date ? onDay(r.date) : "No date"), h("td", null, r.company),
+      h("td", null, link(r.url || r.apply_url, r.role || "Posting"), r.job && [" ", h("a.small", {href: "#job/" + r.job, style: "white-space:nowrap"}, "Open in Selvedge")]),
+      h("td" + (/^rejected$/i.test(r.stage) ? ".quiet" : /interview|offer|^oa /i.test(r.stage) ? ".st-added" : ""), null, value.stage(r)), h("td" + (r.resume ? "" : ".quiet"), null, value.resume(r)))));
+  }
+  function details() {
+    const s = sheet.summary, most = Math.max(...s.weeks.map(w => w.n), 1), today = new Date().toLocaleDateString("sv");  // sv prints YYYY-MM-DD
+    const figures = {"Applications": s.total, "This week": s.week, "Waiting to hear": s.waiting, "Got an assessment": s.assessments, "Got an interview": s.interviews, "Offers": s.offers, "Rejected": s.rejected};
+    return [
+      h("dl.figures", null, Object.entries(figures).map(([k, n]) => h("div", null, h("dt", null, k), h("dd", null, String(n))))),
+      h("p.quiet.small", {style: "margin-top:14px"}, `At ${count(s.companies, "company", "companies")}. Assessments and interviews still count after a rejection.`),
+      s.todo.length > 0 && h("section.part", null, h("h2", null, "Assessments to finish"), h("ul", {style: "margin-top:8px"}, s.todo.map(t => h("li.claim.row", null,
+        h("div", {style: "flex:1;min-width:220px"}, h("b", null, t.company), " ", link(t.url, t.role)),
+        t.done ? h("span.small", null, `Finished ${onDay(t.done)}, but the stage still says received`)
+          : t.due ? h("span.small" + (t.due < today ? ".flag" : ""), null, `${t.due < today ? "Was due" : "Due"} ${onDay(t.due)}`) : h("span.small.quiet", null, "No due date in the sheet"))))),
+      h("section.part", null, h("h2", null, "Applications per week"), h("ul.weeks", null, s.weeks.map((w, i) => { const month = i === 0 || w.start.slice(0, 7) !== s.weeks[i - 1].start.slice(0, 7);
+        return h("li", {title: `Week of ${onDay(w.start)}: ${w.n}`, "aria-label": `Week of ${onDay(w.start)}: ${w.n}`}, h("div.bar", null, w.n > 0 && String(w.n), h("i", {style: `--n:${w.n / most}`})), h("span", null, month ? onDay(w.start) : "")); })),
+        s.undated > 0 && h("p.quiet.small", null, `${s.undated} more ${s.undated === 1 ? "has" : "have"} no usable date in the sheet.`)),
+      h("section.part", null, h("h2", null, "Where they stand"), h("div.spread", null, s.stages.map(x => [h("span", null, x.name), h("i", {style: `--n:${x.n / Math.max(...s.stages.map(y => y.n))}`}), h("span.n", null, `${x.n} (${(100 * x.n / s.total).toFixed(x.n / s.total < .1 ? 1 : 0)}%)`)]))),
+      h("section.part", null, h("h2", null, "Resume used"), h("p.quiet.small", null, "From Resume Version in your sheet, or the version you marked final in Selvedge. A handful of applications is too few to compare resumes."),
+        h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, ["Resume", "Applications", "Got an assessment, interview or offer", "Rejected"].map(t => h("th", {scope: "col"}, t)))),
+          h("tbody", null, s.resumes.map(x => h("tr", null, h("td", null, x.name), h("td", null, String(x.n)), h("td", null, `${x.forward} of ${x.n}`), h("td", null, `${x.rejected} of ${x.n}`)))))))].flat(3).filter(Boolean);
+  }
+  drawSheet = () => {
+    const ready = sheet && sheet.summary, when = ready && new Date(sheet.updated), fresh = when && Date.now() - when < 60000;
+    top.replaceChildren(h("div.row", null, h("p.quiet", {role: "status"}, !ready ? sheet && sheet.error ? "" : "Reading your Google Sheet." : `${sheet.error ? "Saved copy from" : "Updated"} ${fresh && !sheet.error ? "just now" : when.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}, from your Google Sheet.`),
+      h("button.text", {disabled: !!sheetBusy, onclick: () => { loadSheet(); drawSheet(); }}, sheetBusy ? "Refreshing" : "Refresh")),
+      sheet && sheet.error ? h("p.notice", {role: "alert", style: "margin-top:14px"}, sheet.error) : "",
+      ready && sheet.missing.length ? h("p.notice", {style: "margin-top:14px"}, `Your sheet has no column called ${sheet.missing.join(" or ")}, so that part is left out.`) : "");
+    const data = ready ? JSON.stringify([sheet.summary, sheet.rows]) : "";
+    if (!ready || data === drawn) return;  // nothing new, so leave the page as it is
+    drawn = data;
+    for (const [k, s] of Object.entries(selects)) {
+      const was = s.value, names = new Map(sheet.rows.map(r => [same(value[k](r)), value[k](r)]));
+      s.replaceChildren(h("option", {value: ""}, pick[k]), ...[...names].sort((a, b) => a[1].localeCompare(b[1])).map(([v, t]) => h("option", {value: v}, t)));
+      s.value = names.has(was) ? was : "";
+    }
+    info.replaceChildren(...details()); list(); all.hidden = false;
+  };
+  const info = h("div");
+  all.hidden = true;
+  main.className = "panel plain wide";
+  main.replaceChildren(h("h1", null, "Applications"), top, info, all);
+  if (Date.now() - sheetAt > 30000) loadSheet();
+  drawSheet();
+}
+
+// ---------- background ----------
+async function background() {
+  let data = await api("/api/profile");
+  const ticked = new Set(), gone = [];
+  let line = Promise.resolve();
+  const here = () => location.hash === "#background";
+  function facts(list, empty) {
+    return list.length ? list.map(f => h("div.fact", null,
+      h("input", {type: "checkbox", checked: f.approved, "aria-label": "Approve this fact", onchange: e => { f.approved = e.target.checked; save(); }}),
+      h("input", {type: "text", value: f.text, "aria-label": "Fact", onchange: e => { f.text = e.target.value; save(false); }}),
+      h("div.more.row.small", null,
+        h("select", {"aria-label": "What this fact is about", onchange: e => { f.about = e.target.value; save(false); }}, h("option", {value: ""}, "General"), state.groups.map(g => h("option", {value: g, selected: g === f.about}, g))),
+        f.chat_id && h("span", null, "From ", link("https://claude.ai/chat/" + encodeURIComponent(f.chat_id), f.chat)),
+        h("button.text", {onclick: () => { gone.push(f.id); data.facts = data.facts.filter(x => x !== f); save(); }}, "Delete")),
+      f.quote && h("p.more.quiet.small", null, `You wrote: “${f.quote}”`))) : h("p.quiet", null, empty);
+  }
+  // Not through run(): saving a fact has to work while a job is being researched. One save at a time, in order.
+  const save = (redraw = true) => line = line.then(async () => {
+    main.querySelectorAll(".notice.error").forEach(n => n.remove());
+    try {
+      const saved = await api("/api/profile", {facts: data.facts, deleted: gone});
+      if (redraw) { data = saved; draw(); }
+      refresh();
+    } catch (e) { if (here()) (main.querySelector(".errors") || main).prepend(h("p.notice.error", {role: "alert"}, `That change wasn't saved. ${e.message}`)); }
+  });
+  function draw() {
+    if (!here()) return;
+    const add = h("input", {type: "text", id: "add", placeholder: "I ran the on-call rota for four banks"});
+    const go = h("button", {onclick: () => run("Reading your chats, one at a time.", async () => {
+      try { for (const id of [...ticked]) { data = await api("/api/chats/" + encodeURIComponent(id), {}); ticked.delete(id); } } finally { draw(); }
+    })});
+    const label = () => { go.textContent = ticked.size ? `Read ${count(ticked.size, "chat")}` : "Read chats"; go.disabled = !ticked.size; };
+    label();
+    const list = h("div.chats", null, data.chats.map(c => h("label", {"data-t": c.title.toLowerCase()}, h("input", {type: "checkbox", checked: ticked.has(c.id), onchange: e => { e.target.checked ? ticked.add(c.id) : ticked.delete(c.id); label(); }}),
+      h("span", null, c.title), h("span.quiet.small.push", null, c.read ? "read" : c.date))));
+    const waiting = data.facts.filter(f => !f.approved), approved = data.facts.filter(f => f.approved);
+    main.className = "panel plain";
+    main.replaceChildren(h("div.stack", null, h("h1", null, "What your resumes leave out"),
+      h("p.quiet", null, "Facts you approve here can back up keywords in small edits and become new bullets in Recut."), h("div.errors")),
+      h("section.part.stack", null, h("h2", null, "From your Claude chats"),
+        data.chats.length ? [h("p.quiet", null, "Tick the career-related ones. Only your own messages in those chats are sent to Claude."),
+          h("input", {type: "text", placeholder: "Filter by title", "aria-label": "Filter chats by title", oninput: e => list.querySelectorAll("label").forEach(l => l.hidden = !l.dataset.t.includes(e.target.value.toLowerCase()))}), list, go]
+          : h("p", null, "No export found yet. In Claude, open Settings, then Privacy, then Export data. Unzip what you're emailed into a folder named “Claude Export” inside the project, then reload this page.")),
+      h("section.part", null, h("h2", null, "Waiting for your approval"), facts(waiting, "Nothing waiting.")),
+      h("section.part", null, h("h2", null, "Approved"), facts(approved, "No approved facts yet.")),
+      h("section.part.stack", null, h("label.field", {htmlFor: "add"}, "Add a fact yourself"), add,
+        h("button.ghost", {onclick: () => { if (add.value.trim()) { data.facts.push({text: add.value, about: "", approved: true}); save(); } }}, "Add fact")));
+  }
+  draw();
+}
+
+// ---------- start ----------
+async function refresh() {
+  state = await api("/api/state");
+  $("jobs").replaceChildren(...state.jobs.map(j => h("a", {href: "#job/" + j.id}, h("b", null, j.company), h("span", null, j.role), j.final && h("em.badge", {style: "font-style:normal"}, "Final"), j.score != null && h("b.num", {title: "Tailored score"}, String(j.score)))));
+  $("facts").textContent = state.facts || "";
+  here();
+}
+function here() {
+  document.querySelectorAll(".side a:not(.name, .gold)").forEach(a => a.hash === location.hash ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+}
+async function route() {
+  const [where, id] = location.hash.slice(1).split("/");
+  here();
+  try {
+    if (where === "job") {
+      if (under && under.job.id === id) { job = under.job; return progress(under.stage); }
+      const j = await api("/api/jobs/" + id);
+      if (location.hash === "#job/" + id && !(under && under.job.id === id)) { if (!job || job.id !== id) { pane = "edits"; tab = "PDF"; } showJob(j); }
+    }
+    else if (where === "applications") applications();
+    else if (where === "roles") { await refresh(); await roles(); }
+    else if (where === "background") await background();
+    else newJob();
+  } catch (e) { main.className = "panel plain"; main.replaceChildren(h("p.notice", {role: "alert"}, e.message)); }
+}
+addEventListener("hashchange", route);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - sheetAt > 30000) loadSheet(); });
+loadSheet();
+refresh().then(route, e => { main.className = "panel plain"; main.replaceChildren(h("p.notice", {role: "alert"}, e.message)); });
+</script>
+</body>
+</html>

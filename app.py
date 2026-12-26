@@ -1,0 +1,637 @@
+"""Selvedge: tailor a resume to one job. Runs on this Mac only: python app.py"""
+import json
+import re
+import secrets
+import shutil
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime
+from functools import lru_cache
+from pathlib import Path
+
+from flask import Flask, abort, jsonify, request, send_file
+
+import ai
+import engine
+import postings
+import tracker
+from engine import ROOT, Evidence, Line, ResumeError, plain
+
+PORT = 5050
+DATA = ROOT / "data"
+EXPORT = ROOT / "Claude Export"
+RECUT_BELOW = 70  # offer Recut when the tailored score is under this
+NEGATIVE = re.compile(r"\b(no|not|never|none|nope|cannot|n/a|\w+n't)\b", re.I)
+CHAT_CHUNK = 400_000  # characters of one chat sent per request
+# What a saved version needs so its edits can be picked up again. Research stays with the job.
+SNAPSHOT = ("mode", "base", "base_tex", "base_reason", "fit", "draft", "accepted", "answers", "verdicts", "competencies",
+            "rechecks", "score_before", "score_after", "score_error", "build", "ats")
+LOCK = threading.Lock()
+
+app = Flask(__name__)
+app.json.sort_keys = False  # the page shows score groups in this order
+
+
+# ---------- safety ----------
+
+@app.before_request
+def only_this_page():
+    """Other websites can reach localhost, so refuse anything that didn't come from this app's own page."""
+    here = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
+    if request.host not in here:
+        abort(403)
+    if request.method != "GET":
+        origin = request.headers.get("Origin")
+        if not request.is_json or (origin and origin.removeprefix("http://") not in here):
+            abort(403)
+
+
+@app.errorhandler(ai.AIError)
+@app.errorhandler(ResumeError)
+def show_problem(e):
+    return jsonify(error=str(e)), 422
+
+
+# ---------- storage ----------
+
+def read(path, default=None):
+    return json.loads(path.read_text()) if path.exists() else default
+
+
+def write(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
+    tmp.replace(path)
+
+
+def folder(job_id):
+    path = DATA / "jobs" / job_id
+    if not re.fullmatch(r"[0-9a-f]{12}", job_id) or not path.is_dir():
+        abort(404)
+    return path
+
+
+def load(job_id):
+    return read(folder(job_id) / "job.json")
+
+
+def save(job):
+    write(DATA / "jobs" / job["id"] / "job.json", job)
+
+
+def profile():
+    return read(DATA / "profile.json", [])
+
+
+def facts():
+    return [{"text": f["text"], "about": f["about"]} for f in profile() if f["approved"]]
+
+
+# ---------- saved versions ----------
+# Each lives in its own folder, and so does the "final" mark. job.json is rewritten after calls that take minutes,
+# which would undo a mark made meanwhile.
+
+def version_path(job_id, n):
+    path = folder(job_id) / "versions" / str(n)
+    if not (path / "version.json").exists():
+        abort(404)
+    return path
+
+
+def versions(job_id):
+    """Newest first."""
+    found = [read(p) for p in (DATA / "jobs" / job_id / "versions").glob("*/version.json")]
+    return sorted(found, key=lambda v: v["n"], reverse=True)
+
+
+def final(job_id):
+    """The number of the version marked final, or None."""
+    return (read(DATA / "jobs" / job_id / "final.json") or {}).get("n")
+
+
+def build_version(job, tex):
+    """Build `tex` in its own folder and return (its number, what was built). The same resume keeps the same number."""
+    top = folder(job["id"]) / "versions"
+    with LOCK:
+        top.mkdir(exist_ok=True)
+        taken = {int(p.name): p for p in top.iterdir() if p.name.isdigit()}
+        same = [n for n, p in taken.items() if (p / "resume.tex").exists() and (p / "resume.tex").read_text() == tex]
+        n = same[0] if same else max(taken, default=0) + 1
+        (top / str(n)).mkdir(exist_ok=True)
+    try:
+        built = engine.build(tex, top / str(n))
+    except Exception:
+        if not same:
+            (top / str(n)).rmdir()  # nothing is copied in unless the build worked
+        raise
+    use_files(job["id"], n)
+    return n, built
+
+
+def use_files(job_id, n):
+    for name in ("resume.tex", "resume.pdf"):
+        shutil.copy(folder(job_id) / "versions" / str(n) / name, folder(job_id) / name)
+
+
+def save_version(job, n, when=None):
+    path = folder(job["id"]) / "versions" / str(n) / "version.json"
+    write(path, {"n": n, "created": (read(path) or {}).get("created") or when or datetime.now().isoformat(timespec="seconds"),
+                 "quotes": {k["term"]: k.get("quote", "") for k in job["keywords"]},
+                 "shown": {q["id"]: q["shown_by"] for q in job["requirements"]},
+                 "state": {k: job[k] for k in SNAPSHOT if k in job}})
+
+
+def version_list(job_id):
+    """What the page shows about each version."""
+    out = []
+    for v in versions(job_id):
+        s = v["state"]
+        out.append({"n": v["n"], "created": v["created"], "base": s["base"], "mode": s["mode"], "pages": s["build"]["pages"],
+                    "score": (s["score_after"] or {}).get("total"),
+                    "changes": [{k: c[k] for k in ("kind", "group", "old_text", "new_text")} for c in s["draft"]["changes"]
+                                if c["id"] in s["accepted"]]})
+    return {"versions": out, "final": final(job_id)}
+
+
+# ---------- shared pieces ----------
+
+@lru_cache(maxsize=16)
+def measured(tex):
+    lines = engine.parse(tex)
+    return list(zip(lines, engine.measure(tex, [(l.section, l.raw) for l in lines])))
+
+
+def current_bases(job=None):
+    """The bases on disk, except that a job in progress keeps the copy its draft was written against."""
+    return {**engine.bases(), **({job["base"]: job["base_tex"]} if job and job.get("base_tex") else {})}
+
+
+def resumes_for_claude(job=None):
+    out = {}
+    for name, tex in current_bases(job).items():
+        out[name] = [{"id": l.id, "section": l.section, "about": l.scope, "latex": l.raw, "printed_lines": m["lines"],
+                      "room": m["room"]} for l, m in measured(tex)]
+        out[name].append({"locked_project_technologies": engine.project_tags(tex)})
+    return out
+
+
+def groups():
+    """Role and project names. They are the same in every base."""
+    return list(dict.fromkeys(l.group for tex in engine.bases().values() for l in engine.parse(tex)
+                              if l.section in engine.BULLET_SECTIONS))
+
+
+def brief(job):
+    """What Claude is told about the job."""
+    read = job.get("postings", [])
+    return {**{k: job[k] for k in ("company", "role", "level", "jd")},
+            "requirements": [{k: q[k] for k in ("id", "text", "need")} for q in job["requirements"]],
+            "keywords": [{"term": k["term"], "need": k["need"], "from": k["from"],
+                          "similar_postings_naming_it": f"{len(k['seen'])} of {len(read)}"} for k in job["keywords"]],
+            "company_research": [f"{c['kind']}: {c['text']}" for c in (job.get("research") or {}).get("claims", [])]}
+
+
+def report(job, final_text):
+    return engine.keyword_report(job["keywords"], engine.build_base(job["base_tex"])["text"], final_text, evidence_for(job))
+
+
+def evidence_for(job):
+    """Answers like "I've never used Rust" go to Claude but must not count as evidence of Rust."""
+    answers = [a for a in job.get("answers", []) if not NEGATIVE.search(engine.norm(a["text"]))]
+    return Evidence(current_bases(job), facts() + answers)
+
+
+def make_change(cid, kind, line, new, item, job, evidence, light):
+    c = {"id": cid, "kind": kind, "line": "" if kind == "add" else line.id, "section": line.section,
+         "group": line.group, "new": "", "old_text": plain(line.raw), "new_text": "", "problems": [],
+         "keywords": item.get("keywords", []), "reason": item.get("reason", ""), "source": item.get("source", ""),
+         "inferred": []}
+    if kind != "remove":
+        c["new"], c["problems"] = engine.check(line, new, c["keywords"], [k["term"] for k in job["keywords"]],
+                                               evidence, light, c["source"])
+        c["new_text"], scope = plain(c["new"]), evidence.scope(line.section, line.scope)
+        c["inferred"] = [k["term"] for k in c["keywords"] if engine.has(k["term"], c["new_text"])
+                         and engine.backing(k["term"], k["quote"], scope) == "inferred"]
+    return c
+
+
+def add_line_counts(tex, changes):
+    """How many printed lines each change adds or removes."""
+    before = {l.id: m["lines"] for l, m in measured(tex)}
+    ok = [c for c in changes if c["new"] and not c["problems"]]
+    try:
+        after = [m["lines"] for m in engine.measure(tex, [(c["section"], c["new"]) for c in ok])]
+    except ResumeError:  # one bad line fails them all, so find it
+        after = []
+        for c in ok:
+            try:
+                after.append(engine.measure(tex, [(c["section"], c["new"])])[0]["lines"])
+            except ResumeError:
+                c["problems"].append("doesn't build in LaTeX")
+                after.append(0)
+    for c in changes:
+        c["extra_lines"] = -before.get(c["line"], 0) if c["kind"] == "remove" else 0
+    for c, n in zip(ok, after):
+        c["extra_lines"] = n - before.get(c["line"], 0)
+
+
+def start_draft(job, mode, draft):
+    """Store a new set of suggestions and reset the job's files to the untouched base."""
+    tex = job["base_tex"]
+    built = engine.build(tex, DATA / "jobs" / job["id"])
+    job.update(mode=mode, draft=draft, version=None, accepted=[], score_after=None, score_error="",
+               build={"pages": built["pages"], "max_pages": built["pages"], "tailored": False})
+    lines = engine.final_lines(tex, {"changes": []}, [])
+    job["score_before"] = engine.score([(i, s, t) for i, s, _, t in lines], job["verdicts"], job["competencies"],
+                                       built["pages"], built["pages"])
+    job["report"] = report(job, built["text"])
+    job["ats"] = {"checks": engine.ats_checks(tex, built), "text": built["text"]}
+    save(job)
+
+
+def view(job):
+    """The job plus the reasons, if any, to go further than small edits."""
+    why = []
+    if job.get("mode") == "hem":
+        gaps = [k["term"] for k in job["report"] if k["status"] == "gap" and k["need"] == "must"]
+        if gaps:
+            why.append("The job requires things your resumes don't show: " + ", ".join(gaps) + ".")
+        if not job["fit"]["level_matches"]:
+            why.append("The level looks different from yours.")
+        if not job["fit"]["function_matches"]:
+            why.append("The job is a different function from this resume.")
+        if not job["fit"]["light_edits_enough"]:
+            why.append(job["fit"]["note"] or "This job needs bigger changes than small edits.")
+        if any("changes too much of the line" in c["problems"] for c in job["draft"]["changes"]):
+            why.append("Some useful edits were too big for Hem.")
+        if job["score_after"] and job["score_after"]["total"] < RECUT_BELOW:
+            why.append(f"The tailored score is {job['score_after']['total']}, under {RECUT_BELOW}.")
+    hidden = {"rechecks", "verdicts", "base_tex"}
+    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "recut_reasons": why,
+                    "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
+                    "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
+                    "notes": {i: v["note"] for i, v in job.get("verdicts", {}).items()},
+                    "lines": [{"id": i, "section": s, "group": g, "text": t} for i, s, g, t in
+                              engine.final_lines(job["base_tex"], job["draft"], job["accepted"])] if job.get("draft") else []})
+
+
+# ---------- pages ----------
+
+@app.get("/")
+def page():
+    return send_file(ROOT / "index.html")
+
+
+@app.get("/api/state")
+def state():
+    jobs = [read(p) for p in (DATA / "jobs").glob("*/job.json")]
+    jobs.sort(key=lambda j: j["created"], reverse=True)
+    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()),
+                   jobs=[{"id": j["id"], "company": j["company"], "role": j["role"], "url": j["url"],
+                          "final": final(j["id"]) is not None, "score": (j.get("score_after") or {}).get("total")} for j in jobs])
+
+
+@app.get("/api/openings")
+def openings():
+    """Roles found by watch.py."""
+    return jsonify(read(DATA / "openings.json", {"roles": [], "checked": ""}))
+
+
+@app.get("/api/applications")
+def applications():
+    """The tracker sheet, read again each time. If that fails, the last good copy with the reason."""
+    link, store = (read(DATA / "sheet.json") or {}).get("url"), DATA / "applications.json"
+    if not link:
+        raise ResumeError("No tracker sheet is set up yet. README.md shows how to add yours.")
+    try:
+        rows, missing = tracker.parse(tracker.fetch(link))
+        kept, error = {"updated": datetime.now().isoformat(timespec="seconds"), "missing": missing, "rows": rows}, ""
+        with LOCK:
+            write(store, kept)
+    except ResumeError as e:
+        kept, error = read(store), str(e)
+        if not kept:
+            raise
+    jobs = []
+    for p in (DATA / "jobs").glob("*/job.json"):
+        j = read(p)
+        n = final(j["id"])
+        jobs.append({**{k: j[k] for k in ("id", "url", "company", "role")},
+                     "resume": read(version_path(j["id"], n) / "version.json")["state"]["base"] if n else ""})
+    rows = tracker.match(kept["rows"], jobs)
+    return jsonify(updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, date.today()),
+                   rows=[{k: r[k] for k in ("date", "company", "role", "stage", "resume", "url", "apply_url", "job")} for r in rows])
+
+
+@app.get("/jobs/<job_id>/resume.<kind>")
+@app.get("/jobs/<job_id>/versions/<int:n>/resume.<kind>")
+def resume_file(job_id, kind, n=None):
+    if kind not in ("pdf", "tex"):
+        abort(404)
+    job, path = load(job_id), (version_path(job_id, n) if n else folder(job_id)) / f"resume.{kind}"
+    if not path.exists():
+        abort(404)
+    person = next(engine.BASE_DIR.glob("*.tex")).stem.rsplit("_", 1)[0]
+    company = re.sub(r"[^A-Za-z0-9]+", "_", job["company"]).strip("_") or "Tailored"
+    res = send_file(path, download_name=f"{person}_{company}.{kind}", as_attachment="download" in request.args)
+    res.headers["Cache-Control"] = "no-store"
+    return res
+
+
+# ---------- job and Hem ----------
+
+@app.post("/api/posting")
+def posting():
+    url = str(request.json.get("url", "")).strip()
+    if not re.match(r"https?://\S+$", url):
+        raise ResumeError("Enter a full link that starts with https://")
+    return jsonify(ai.fetch_posting(url))
+
+
+@app.post("/api/jobs")
+def new_job():
+    jd = str(request.json.get("jd", "")).strip()
+    if len(jd) < 200:
+        raise ResumeError("Paste the full job description. This is too short to work from.")
+    found = ai.read_job(jd)
+    job = {"id": secrets.token_hex(6), "created": datetime.now().isoformat(timespec="seconds"),
+           "url": str(request.json.get("url", "")), "company": found["company"] or "Unnamed company",
+           "role": found["role"] or "Unnamed role", "level": found["level"], "jd": jd,
+           "summary": found["summary"], "duties": found["duties"], "filters": found["filters"],
+           "dropped": found["dropped"],
+           "requirements": [{**q, "id": f"r{n}"} for n, q in enumerate(found["requirements"], 1)],
+           "keywords": [{**k, "from": "job", "seen": []} for k in found["keywords"]]}
+    save(job)
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/research")
+def research(job_id):
+    """The company and the market, side by side. Either can fail without losing the other. No resume text is sent."""
+    job = load(job_id)
+    own = [k["term"] for k in job["keywords"] if k["from"] == "job"]
+
+    def attempt(call, *args):
+        try:
+            return call(*args), ""
+        except ai.AIError as e:
+            return None, str(e)
+
+    with ThreadPoolExecutor() as pool:
+        about = pool.submit(attempt, ai.company, job["company"], job["role"], job["jd"])
+        trends = pool.submit(attempt, ai.market, job["company"], job["role"], job["level"], own)
+    (company, company_error), (market, market_error) = about.result(), trends.result()
+
+    job = load(job_id)  # these calls take minutes, so start from what's saved now
+    job.update(company_error=company_error, market_error=market_error)
+    if company:
+        job["research"] = company
+    if market:
+        job["postings"] = market["postings"]
+        job["keywords"] = [{**k, "seen": market["seen"].get(k["term"], [])} for k in job["keywords"] if k["from"] == "job"]
+        job["keywords"] += [{**k, "need": "nice", "from": "market"} for k in market["terms"]]
+    if job.get("draft"):
+        job["report"] = report(job, job["ats"]["text"])
+    save(job)
+    return view(job)
+
+
+@app.get("/api/jobs/<job_id>")
+def get_job(job_id):
+    return view(load(job_id))
+
+
+@app.post("/api/jobs/<job_id>/hem")
+def hem(job_id):
+    job, base, resumes = load(job_id), request.json.get("base"), resumes_for_claude()
+    if base and base not in resumes:
+        raise ResumeError("Pick one of your base resumes.")
+    out = ai.hem(brief(job), resumes, facts(), base)
+    job["base"] = base or out["base"]
+    if job["base"] not in resumes:
+        raise ai.AIError("Claude picked a resume that doesn't exist. Try again, or choose the base yourself.")
+    tex = job["base_tex"] = engine.bases()[job["base"]]
+    evidence = evidence_for(job)
+    lines = {l.id: l for l in engine.parse(tex)}
+    quotes = {k["term"].lower(): k["quote"] for k in out["backed_keywords"]}
+    for k in job["keywords"]:
+        k["quote"] = quotes.get(k["term"].lower(), "")
+    said = "\n".join([evidence.all, *groups()])  # a job title can meet a requirement too
+    shown = {q["id"]: engine.plain(q["quote"]) for q in out["requirements"] if engine.quoted_in(engine.plain(q["quote"]), said)}
+    for q in job["requirements"]:
+        q["shown_by"] = shown.get(q["id"], "")
+
+    changes = []
+    for e in out["edits"]:
+        line = lines.pop(e["line"], None)  # one edit per line
+        if line and " ".join(e["new"].split()) != line.raw:
+            changes.append(make_change(f"c{len(changes) + 1}", "edit", line, e["new"], e, job, evidence, light=True))
+    add_line_counts(tex, changes)
+    job.update(base_reason="You chose this one." if base else out["base_reason"], fit=out["fit"], rechecks={},
+               competencies=out["competencies"], verdicts={v["line"]: v for v in out["verdicts"]})
+    start_draft(job, "hem", {"changes": changes})
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/build")
+def build(job_id):
+    job = load(job_id)
+    if not job.get("draft"):
+        raise ResumeError("Tailor this job first.")
+    tex, draft, asked = job["base_tex"], job["draft"], set(request.json.get("accepted", []))
+    accepted = [c["id"] for c in draft["changes"] if c["id"] in asked and not c["problems"]]
+    done_tex = engine.render(tex, draft, accepted)
+    n, built = build_version(job, done_tex)
+    base = engine.build_base(tex)
+    job.update(accepted=accepted, version=n, build={"pages": built["pages"], "max_pages": base["pages"], "tailored": True},
+               report=report(job, built["text"]), ats={"checks": engine.ats_checks(done_tex, built), "text": built["text"]})
+    if not (folder(job_id) / "versions" / str(n) / "version.json").exists():
+        save_version({**job, "score_after": None, "score_error": "This version wasn't scored."}, n)  # it exists even if scoring fails
+
+    # Only changed lines are judged again, so the before and after scores differ because of the edits.
+    lines = engine.final_lines(tex, draft, accepted)
+    changed = {c["line"] or c["id"] for c in draft["changes"] if c["id"] in accepted}
+    fresh, done = [l for l in lines if l[0] in changed], job["rechecks"]
+    try:
+        todo = {f"n{n}": t for n, (_, _, _, t) in enumerate(fresh) if t not in done}
+        if todo:
+            got = ai.recheck(job, todo, [c["name"] for c in job["competencies"]])
+            verdicts = {v["line"]: v for v in got["verdicts"]}
+            for key, text in todo.items():
+                if key in verdicts:
+                    done[text] = {"verdict": verdicts[key],
+                                  "shows": [c["name"] for c in got["competencies"] if key in c["lines"]]}
+        verdicts = {**job["verdicts"], **{l[0]: done.get(l[3], {}).get("verdict", {}) for l in fresh}}
+        competencies = [{"name": c["name"], "lines": [i for i in c["lines"] if i not in changed]
+                         + [l[0] for l in fresh if c["name"] in done.get(l[3], {}).get("shows", [])]}
+                        for c in job["competencies"]]
+        job["score_after"] = engine.score([(i, s, t) for i, s, _, t in lines], verdicts, competencies,
+                                          built["pages"], base["pages"])
+        job["score_error"] = ""
+        save_version(job, n)
+    except ai.AIError as e:
+        job.update(score_after=None, score_error=f"The PDF is ready, but it couldn't be scored. {e}")
+    save(job)
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/versions/<int:n>/load")
+def load_version(job_id, n):
+    """Go back to a version's edits. The research stays as it is now."""
+    job, saved = load(job_id), read(version_path(job_id, n) / "version.json")
+    for k in SNAPSHOT:
+        job.pop(k, None)
+    job.update(saved["state"], version=n)
+    for k in job["keywords"]:
+        k["quote"] = saved["quotes"].get(k["term"], "")
+    for q in job["requirements"]:
+        q["shown_by"] = saved["shown"].get(q["id"], "")
+    use_files(job_id, n)
+    job["report"] = report(job, job["ats"]["text"])
+    save(job)
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/versions/<int:n>/final")
+def mark_final(job_id, n):
+    version_path(job_id, n)
+    if request.json.get("final"):
+        write(folder(job_id) / "final.json", {"n": n})
+    elif final(job_id) == n:
+        (folder(job_id) / "final.json").unlink()
+    return jsonify(version_list(job_id))
+
+
+# ---------- Recut ----------
+
+@app.post("/api/jobs/<job_id>/questions")
+def questions(job_id):
+    job = load(job_id)
+    if not job.get("draft"):
+        raise ResumeError("Tailor this job first.")
+    gaps = [k["term"] for k in job["report"] if k["status"] == "gap"]
+    gaps += [q["text"] for q in job["requirements"] if not q["shown_by"]]
+    known = groups()
+    job["questions"] = [{**q, "about": q["about"] if q["about"] in known else ""} for q in
+                        ai.questions(brief(job), gaps, resumes_for_claude(job), facts(), known)]
+    save(job)
+    return view(job)
+
+
+@app.post("/api/jobs/<job_id>/recut")
+def recut(job_id):
+    job, given = load(job_id), request.json.get("answers", [])
+    asked = job.get("questions")
+    if asked is None:
+        raise ResumeError("Start Recut first.")
+    known = groups()
+    job["answers"] = [{"text": str(a["text"]).strip(), "about": a["about"] if a["about"] in known else "",
+                       "question": q["question"]} for q, a in zip(asked, given) if str(a["text"]).strip()]
+    tex = job["base_tex"]
+    lines, evidence = {l.id: l for l in engine.parse(tex)}, evidence_for(job)
+    budget = sum(m["lines"] for l, m in measured(tex) if l.section != "Education")
+    out = ai.recut(brief(job), job["base"], resumes_for_claude(job), facts(), job["answers"],
+                   budget)
+
+    changes, order = [], {}
+
+    def change(kind, line, item):
+        cid = f"c{len(changes) + 1}"
+        changes.append(make_change(cid, kind, line, item.get("new", ""), item, job, evidence, light=False))
+        return cid
+
+    top = next(l for l in lines.values() if l.section == "Summary")
+    if out["summary"]["new"].strip() not in ("", top.raw):
+        change("edit", top, out["summary"])
+    for g in out["groups"]:
+        own = {l.id: l for l in lines.values() if l.group == g["group"] and l.section not in ("Summary", "Education")}
+        if not own or g["group"] in order:
+            continue
+        section, refs = next(iter(own.values())).section, []
+        for b in g["bullets"]:
+            if b["line"] in own and b["line"] not in refs:
+                refs.append(b["line"])
+                if b["new"].strip() not in ("", own[b["line"]].raw):
+                    change("edit", own[b["line"]], b)
+            elif not b["line"] and b["new"].strip() and section in engine.BULLET_SECTIONS:
+                refs.append(change("add", Line("", section, g["group"], g["group"], ""), b))
+        for lid, line in own.items():
+            if lid not in refs:
+                change("remove", line, {"reason": "Left out to make room for what this job cares about."})
+        order[g["group"]] = refs
+    add_line_counts(tex, changes)
+    start_draft(job, "recut", {"changes": changes, "order": order, "projects": out["projects"]})
+    return view(job)
+
+
+# ---------- chats and profile ----------
+
+@lru_cache(maxsize=2)
+def _chats(path, modified):
+    """{id: {"title", "date", "messages"}} with only the messages the user wrote."""
+    try:
+        out = {}
+        for c in json.loads(Path(path).read_text()):
+            texts = [m.get("text") or "\n".join(p.get("text", "") for p in m.get("content", []) if p.get("type") == "text")
+                     for m in c["chat_messages"] if m["sender"] == "human"]
+            texts = [t for t in texts if t.strip()]
+            if texts:
+                out[c["uuid"]] = {"title": c.get("name") or "Untitled chat", "date": c.get("created_at", "")[:10],
+                                  "messages": texts}
+        return out
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise ResumeError(f"{Path(path).name} isn't in the format this app expects ({type(e).__name__}: {e}).")
+
+
+def chats():
+    out = {}
+    for p in sorted(EXPORT.rglob("*conversations*.json")):
+        out.update(_chats(str(p), p.stat().st_mtime))
+    return out
+
+
+@app.get("/api/profile")
+def get_profile():
+    done = set(read(DATA / "chats_read.json", []))
+    listed = [{"id": i, "title": c["title"], "date": c["date"], "read": i in done} for i, c in chats().items()]
+    return jsonify(facts=profile(), chats=sorted(listed, key=lambda c: c["date"], reverse=True))
+
+
+@app.post("/api/chats/<chat_id>")
+def read_chat(chat_id):
+    chat = chats().get(chat_id) or abort(404)
+    parts = [[]]
+    for m in chat["messages"]:
+        if parts[-1] and sum(map(len, parts[-1])) + len(m) > CHAT_CHUNK:
+            parts.append([])
+        parts[-1].append(m)
+    known, everything = groups(), "\n".join(chat["messages"])
+    found = [f for part in parts for f in ai.chat_facts(part, known) if engine.quoted_in(f["quote"], everything)]
+    kept = profile()
+    have = {f["text"].lower() for f in kept}
+    kept += [{"id": secrets.token_hex(6), "text": f["text"], "about": f["about"] if f["about"] in known else "",
+              "quote": f["quote"], "chat": chat["title"], "chat_id": chat_id, "approved": False}
+             for f in found if f["text"].lower() not in have]
+    write(DATA / "profile.json", kept)
+    write(DATA / "chats_read.json", sorted({*read(DATA / "chats_read.json", []), chat_id}))
+    return get_profile()
+
+
+@app.post("/api/profile")
+def save_profile():
+    """Save edits, approvals, deletions and facts the user typed in. Facts the page didn't mention are kept."""
+    known, before, out = groups(), {f["id"]: f for f in profile()}, []
+    sent = {f.get("id") for f in request.json["facts"]} | set(request.json.get("deleted", []))
+    for f in request.json["facts"]:
+        text = str(f.get("text", "")).strip()
+        if text:
+            old = before.get(f.get("id"), {"id": secrets.token_hex(6), "quote": "", "chat": "", "chat_id": ""})
+            out.append({**old, "text": text, "about": f["about"] if f.get("about") in known else "",
+                        "approved": bool(f.get("approved"))})
+    write(DATA / "profile.json", out + [f for i, f in before.items() if i not in sent])
+    return get_profile()
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=PORT, threaded=True)
