@@ -35,7 +35,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 
 ## What you get
 
-| | |
+| Feature | What it does |
 |---|---|
 | **Hem** | Small edits that bring out what the job asks for, starting from the closest of your resumes. |
 | **Recut** | A deeper rebuild. It asks what your resume leaves out, then reorders and rewrites around your answers. |
@@ -66,7 +66,7 @@ Connect a Google Sheet and Selvedge charts it each time you open the app. Each p
 
 ![250 applications as coloured patches, grouped by month, with totals above](docs/applications.png)
 
-| When answers come | What gets further |
+| Week by week | Side by side |
 |---|---|
 | ![Applications per week, coloured by outcome](docs/timing.png) | ![Outcomes compared by kind of role](docs/compare.png) |
 
@@ -80,12 +80,22 @@ It also points out patterns, such as how quickly rejections usually arrive, and 
 
 - [Python 3.13](https://www.python.org/downloads/)
 - [Claude Code](https://code.claude.com/docs), signed in with your own paid Claude plan: run `claude`, then type `/login`
-- LaTeX, to build the PDFs:
+- LaTeX, to build the PDFs
 
-  | System | Install |
-  |---|---|
-  | macOS | `brew install --cask basictex`, open a new Terminal window, then `sudo tlmgr update --self` and `sudo tlmgr install titlesec enumitem charter` |
-  | Debian, Ubuntu | `sudo apt install texlive-latex-extra texlive-fonts-recommended` |
+**Install LaTeX on a Mac**
+
+```sh
+brew install --cask basictex
+```
+
+Open a new Terminal window, then:
+
+```sh
+sudo tlmgr update --self
+sudo tlmgr install titlesec enumitem charter
+```
+
+On Debian or Ubuntu, use `sudo apt install texlive-latex-extra texlive-fonts-recommended` instead.
 
 **Run it**
 
