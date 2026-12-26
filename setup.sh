@@ -45,7 +45,7 @@ tlpdbopt_install_srcfiles 0
 END
     perl "$tmp/install-tl" -profile "$tmp/profile" -no-interaction >"$tmp/log" 2>&1 || { tail -20 "$tmp/log"; say "LaTeX couldn't be installed. Run setup.sh again to retry."; exit 1; }
   fi
-  tlmgr=$(ls .texlive/bin/*/tlmgr | head -1)
+  tlmgr=$(ls "$PWD"/.texlive/bin/*/tlmgr | head -1)
   "$tlmgr" install titlesec enumitem charter microtype >"$tmp/log" 2>&1 || { tail -20 "$tmp/log"; exit 1; }
   builds || { say "LaTeX is installed, but the sample resume didn't build:"; .venv/bin/python -c 'import engine; engine.build(next((engine.ROOT / "Sample Resumes").glob("*.tex")).read_text())' 2>&1 | tail -5; exit 1; }
 fi
