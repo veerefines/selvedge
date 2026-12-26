@@ -77,6 +77,8 @@ def load(job_id):
 
 
 def save(job):
+    if (DATA / "deleted" / job["id"]).exists():  # deleted during a call that takes minutes: don't bring half of it back
+        raise ResumeError("This job was deleted, so nothing more was saved.")
     write(DATA / "jobs" / job["id"] / "job.json", job)
 
 
@@ -108,6 +110,11 @@ def versions(job_id):
 def final(job_id):
     """The number of the version marked final, or None."""
     return (read(DATA / "jobs" / job_id / "final.json") or {}).get("n")
+
+
+def applied(job_id):
+    """The day the user marked the job as applied, or None. In its own file for the same reason as the final mark."""
+    return (read(DATA / "jobs" / job_id / "applied.json") or {}).get("on")
 
 
 def build_version(job, tex):
@@ -269,7 +276,7 @@ def view(job):
         if job["score_after"] and job["score_after"]["total"] < RECUT_BELOW:
             why.append(f"The tailored score is {job['score_after']['total']}, under {RECUT_BELOW}.")
     hidden = {"rechecks", "verdicts", "base_tex"}
-    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "recut_reasons": why,
+    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "applied": applied(job["id"]), "recut_reasons": why,
                     "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
                     "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
                     "notes": {i: v["note"] for i, v in job.get("verdicts", {}).items()},
@@ -296,7 +303,7 @@ def state():
     jobs.sort(key=lambda j: j["created"], reverse=True)
     return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()),
                    jobs=[{"id": j["id"], "company": j["company"], "role": j["role"], "url": j["url"],
-                          "final": final(j["id"]) is not None, "score": (j.get("score_after") or {}).get("total")} for j in jobs])
+                          "final": final(j["id"]) is not None, "applied": applied(j["id"]), "score": (j.get("score_after") or {}).get("total")} for j in jobs])
 
 
 @app.get("/api/openings")
@@ -510,6 +517,33 @@ def mark_final(job_id, n):
     elif final(job_id) == n:
         (folder(job_id) / "final.json").unlink()
     return jsonify(version_list(job_id))
+
+
+@app.post("/api/jobs/<job_id>/applied")
+def mark_applied(job_id):
+    path = folder(job_id) / "applied.json"
+    if request.json.get("applied"):
+        write(path, {"on": date.today().isoformat()})
+    else:
+        path.unlink(missing_ok=True)
+    return jsonify(applied=applied(job_id))
+
+
+@app.post("/api/jobs/<job_id>/delete")
+def delete_job(job_id):
+    """Moved, not erased, so it can be undone."""
+    (DATA / "deleted").mkdir(exist_ok=True)
+    folder(job_id).rename(DATA / "deleted" / job_id)
+    return jsonify(id=job_id)
+
+
+@app.post("/api/jobs/<job_id>/restore")
+def restore_job(job_id):
+    path = DATA / "deleted" / job_id
+    if not re.fullmatch(r"[0-9a-f]{12}", job_id) or not path.is_dir():
+        raise ResumeError("That job isn't in the deleted folder any more.")
+    path.rename(DATA / "jobs" / job_id)
+    return jsonify(id=job_id)
 
 
 # ---------- Recut ----------

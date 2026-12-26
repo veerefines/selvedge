@@ -255,7 +255,11 @@ summary::marker { color: var(--soft); }
 .version.final, .finalbar { box-shadow: inset 7px 0 var(--good); } .version.final { padding-left: 25px; border-color: var(--good); }
 .badge { background: var(--good); color: #fff; font-weight: 600; font-size: 13.5px; border-radius: 6px; padding: 1px 9px; }
 .finalbar { background: var(--mint) !important; padding-left: 25px !important; }
-.jobs .badge { grid-column: 1; justify-self: start; color: #fff; font-size: 12px; margin-top: 4px; }
+.jobs .marks { grid-column: 1; display: flex; gap: 6px; margin-top: 4px; } .jobs .badge { font-size: 12px; font-style: normal; color: #fff; }
+.badge.sent, .jobs .badge.sent, .side [aria-current] .badge.sent { background: var(--mint); color: var(--good); }
+.ask { border: 0; border-radius: 18px; padding: 28px 30px 26px; width: min(440px, calc(100vw - 32px)); color: var(--ink); box-shadow: 0 30px 80px -20px #0a1040; } .ask::backdrop { background: #131c56b3; }
+.ask p { margin: 10px 0 24px; } .ask .row { justify-content: flex-end; } .danger { background: var(--thread); } .danger:hover { background: #a30e2f; }
+.actions { margin-top: 10px; gap: 8px 16px; } .actions .ghost { padding: 6px 14px; } .under .text { color: #fff; }
 .side [aria-current] .badge { color: #fff; }
 
 .fact { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; border-top: 1px solid var(--line); padding: 14px 0; }
@@ -307,7 +311,7 @@ summary::marker { color: var(--soft); }
 <script>
 "use strict";
 const $ = id => document.getElementById(id), main = $("main");
-let state = {}, job = null, picked = new Set(), draftText = "", draftUrl = "", working = false, under = null, tab = "PDF", pane = "edits", swap, nagUntil = 0, fetchNow = false, reopen, sheet = null, woven = false, sheetAt = 0, sheetBusy = null, drawSheet = null;
+let state = {}, job = null, picked = new Set(), draftText = "", draftUrl = "", working = false, under = null, tab = "PDF", pane = "edits", swap, nagUntil = 0, fetchNow = false, reopen, sheet = null, woven = false, gone = null, sheetAt = 0, sheetBusy = null, drawSheet = null;
 const choices = {};  // what's ticked per job, until its suggestions change
 
 // Text always goes in as text, never as HTML: job pages, websites and Claude's answers aren't trusted markup.
@@ -370,6 +374,7 @@ async function run(message, task) {
 // ---------- new job ----------
 const isLink = t => /^https?:\/\/\S+$/.test(t.trim());
 function newJob(note) {
+  const was = gone; gone = null;  // the undo is offered once, right after deleting
   const go = h("button", {onclick: submit}), from = h("div");
   const box = h("textarea" + (draftText.length > 400 ? ".long" : ""), {id: "jd", value: draftText, placeholder: "https://jobs.example.com/role, or the whole description",
     oninput: () => { draftText = box.value; if (!draftText.trim()) draftUrl = ""; label(); },
@@ -401,6 +406,8 @@ function newJob(note) {
   main.className = "home";
   main.replaceChildren(h("h1", null, "Which job is this for?"), h("div.errors", {style: "color:var(--ink);margin-bottom:14px"}),
     h("div.slab", null, h("label.field", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, from, h("div.push", null, go))),
+    was && h("p.under.row", {role: "status"}, `Deleted ${was.role} at ${was.company}.`, h("button.text", {onclick: () => run("Bringing the job back.", async () => {
+      await api(`/api/jobs/${was.id}/restore`, {}); sheetAt = 0; await refresh(); location.hash = "job/" + was.id; })}, "Undo")) || "",
     h("p.under", null, note || `Selvedge starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.`));
   label(); box.focus(); box.setSelectionRange(0, 0); box.scrollTop = 0;  // start reading at the top
   if (fetchNow) { fetchNow = false; submit(); }
@@ -422,6 +429,31 @@ async function roles() {
 }
 
 // ---------- from job to first draft ----------
+// Resolves to true only if the person presses the named button. Escape and Cancel both mean no.
+function sure(title, text, yes) {
+  return new Promise(done => {
+    const box = h("dialog.ask", {"aria-labelledby": "ask", onclose: () => { box.remove(); done(box.returnValue === "yes"); }}, h("form", {method: "dialog"},
+      h("h2", {id: "ask"}, title), h("p", null, text), h("div.row", null, h("button.ghost", {value: "no", autofocus: true}, "Cancel"), h("button.danger", {value: "yes"}, yes))));
+    document.body.append(box);
+    box.showModal();
+  });
+}
+function actions() {
+  const {id, role, company} = job, row = h("div.row.actions.small");
+  const draw = () => row.replaceChildren(...[job.applied && h("span.badge.sent", null, `Applied ${onDay(job.applied)}`),
+    h("button" + (job.applied ? ".text" : ".ghost"), {onclick: async e => {  // not through run(): this has to work while a job is being tailored
+      e.target.disabled = true;
+      try {
+        const got = await api(`/api/jobs/${id}/applied`, {applied: !job.applied});
+        refresh();
+        if (job.id === id) { Object.assign(job, got); draw(); }
+      } catch (x) { e.target.disabled = false; (main.querySelector(".errors") || main).prepend(h("p.notice.error", {role: "alert"}, x.message)); }
+    }}, job.applied ? "Remove applied mark" : "Mark as applied"),
+    h("button.text", {onclick: async () => await sure(`Delete ${role} at ${company}?`, `This removes the job${job.versions.length ? ` and its ${count(job.versions.length, "saved version")}` : ""} from Selvedge. Your Google Sheet isn't changed.`, "Delete job") && run("Deleting the job.", async () => {
+      await api(`/api/jobs/${id}/delete`, {}); gone = {id, role, company}; sheetAt = 0; await refresh(); location.hash = "new"; })}, "Delete job")].filter(Boolean));
+  draw();
+  return row;
+}
 function progress(now) {
   const read = `${count(job.requirements.length, "requirement")} and ${count(job.keywords.filter(k => k.from === "job").length, "keyword")} found in the description.`;
   const looked = job.market_error !== undefined;
@@ -430,7 +462,7 @@ function progress(now) {
   const stage = (title, done, active, text) => h("li." + (active ? "now" : done ? "done" : "wait"), null,
     h("b", null, title, active && h("span.quiet.small", {id: "clock", style: "margin-left:10px;font-weight:400"})), text && h("p.quiet", null, text));
   main.className = "panel plain";
-  main.replaceChildren(h("h1", null, job.role), h("p.quiet", null, job.company), h("div.errors", {style: "margin-top:18px"}),
+  main.replaceChildren(h("h1", null, job.role), h("p.quiet", null, job.company), actions(), h("div.errors", {style: "margin-top:18px"}),
     h("ol.stages", null, stage("Read the job description", true, false, read),
       stage("Research the company and similar postings", looked, now === "research", now === "research" ? "Opening the company's pages, recent news and current postings. This can take a few minutes." : found),
       stage("Tailor your resume", false, now === "hem", now === "hem" ? "Matching your resumes to the job and checking every edit against them. This can take a few minutes." : "")),
@@ -703,7 +735,7 @@ function showJob(j, fresh) {
   show(kept("layout") in layouts ? kept("layout") : "both");
   main.replaceChildren(
     h("header.head", null, h("div", null, h("h1", null, job.role), h("p.quiet", null, job.company, job.level && `, ${job.level}`, job.url && [", ", link(job.url, "original posting")],
-      job.versions.length > 0 && [", ", h("button.text", {onclick: () => { if (main.classList.contains("show-edits")) show("both"); open("Versions"); view.scrollIntoView({block: "nearest"}); }}, count(job.versions.length, "saved version"))])), layout,
+      job.versions.length > 0 && [", ", h("button.text", {onclick: () => { if (main.classList.contains("show-edits")) show("both"); open("Versions"); view.scrollIntoView({block: "nearest"}); }}, count(job.versions.length, "saved version"))]), actions()), layout,
       h("div.score", {role: "img", "aria-label": after == null ? `Score ${before} out of 100` : `Score ${after} out of 100, was ${before}`}, h("span.big", null, String(now)), h("div.track", null, blade, after != null && h("div.was", {style: `left:${before}%`})),
         h("p.quiet.small", null, after == null ? "out of 100, before any edits" : `out of 100, was ${before}`))),
     left, h("div.right", null, tabs, view));
@@ -927,7 +959,7 @@ async function background() {
 // ---------- start ----------
 async function refresh() {
   state = await api("/api/state");
-  $("jobs").replaceChildren(...state.jobs.map(j => h("a", {href: "#job/" + j.id}, h("b", null, j.company), h("span", null, j.role), j.final && h("em.badge", {style: "font-style:normal"}, "Final"), j.score != null && h("b.num", {title: "Tailored score"}, String(j.score)))));
+  $("jobs").replaceChildren(...state.jobs.map(j => h("a", {href: "#job/" + j.id}, h("b", null, j.company), h("span", null, j.role), (j.final || j.applied) && h("div.marks", null, j.final && h("em.badge", null, "Final"), j.applied && h("em.badge.sent", null, "Applied")), j.score != null && h("b.num", {title: "Tailored score"}, String(j.score)))));
   $("facts").textContent = state.facts || "";
   here();
 }

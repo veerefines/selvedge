@@ -313,6 +313,27 @@ class Web(unittest.TestCase):
         self.assertEqual(len(app.versions(job_id)), 2)
         self.assertFalse((app.folder(job_id) / "versions/3").exists())
 
+    def test_applied_and_delete(self):
+        job = {"id": "ba9876543210", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "",
+               "requirements": [], "keywords": []}
+        app.save(job)
+        at, headers = f"/api/jobs/{job['id']}", {"Host": "127.0.0.1:5050"}
+        listed = lambda: {j["id"]: j["applied"] for j in self.web.get("/api/state", headers=headers).json["jobs"]}
+        self.assertEqual(self.post(f"{at}/applied", {"applied": True}).json["applied"], date.today().isoformat())
+        app.save(job)  # work that started before the mark doesn't undo it
+        self.assertEqual(listed()[job["id"]], date.today().isoformat())
+        self.assertEqual(self.post(f"{at}/delete", {}).status_code, 200)
+        self.assertNotIn(job["id"], listed())
+        with self.assertRaisesRegex(e.ResumeError, "deleted"):
+            app.save(job)  # nor does it bring a deleted job back
+        self.assertNotIn(job["id"], listed())
+        self.assertEqual(self.post(f"{at}/delete", {}).status_code, 404)
+        self.post(f"{at}/restore", {})
+        self.assertEqual(listed()[job["id"]], date.today().isoformat())
+        self.assertIsNone(self.post(f"{at}/applied", {"applied": False}).json["applied"])
+        self.assertEqual(self.post("/api/jobs/..%2Fjobs/restore", {}).status_code, 404)
+        self.post(f"{at}/delete", {})
+
     def test_sheet_is_live_with_a_copy_to_fall_back_on(self):
         get = lambda: self.web.get("/api/applications", headers={"Host": "127.0.0.1:5050"})
         self.assertIn("No tracker", get().json["error"])

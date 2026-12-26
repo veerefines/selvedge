@@ -20,6 +20,8 @@ Paste a job link or description. Selvedge picks the closest of your LaTeX resume
 
 Every PDF you build is kept under the job's **Versions** tab. Mark the one you apply with as final: it gets a green bar and counts as the resume used for that job.
 
+**Mark as applied** labels a job with the date, here only: your Google Sheet isn't changed. **Delete job** asks first, then moves it to `data/deleted`, with an Undo right after. To erase it for good, empty that folder.
+
 **Applications** charts your tracker, a Google Sheet, read again each time you open Selvedge: every application by outcome, when answers come, comparisons, and what needs your attention. Click any part of a chart to see the applications behind it.
 
 ![Every application as a coloured patch, grouped by month, with totals above](docs/applications.jpg)
