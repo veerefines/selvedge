@@ -844,6 +844,39 @@ class Jobs(unittest.TestCase):
                 "title": "Acme SWE Intern", "note": "Cohort: Summer 2027", "url": "https://acme.example/1?a=1&b=2",
                 "issue": f"{watch.SITE}/p/7", "date": "2026-12-08"})
 
+    def test_deadline_alerts(self):
+        head = "Date Applied,Company,Job Title,Current Stage,OA Due Date,OA Completed Date,Interview Date\n"
+        sheet = head + "\n".join(["12/1/2026,Acme,SWE,OA Received,12/12/2026,,", "12/1/2026,Acme,Data,OA Received,12/12/2026,,", "12/1/2026,Done,SWE,OA Received,12/12/2026,12/9/2026,",
+                                  "12/1/2026,Past,SWE,OA Received,12/9/2026,,", "12/1/2026,Talk,SWE,Interview Scheduled,,,12/11/2026", "12/1/2026,No,SWE,Rejected,12/12/2026,,"])
+        at = lambda day, hour, minute=0: watch.datetime(2026, 12, day, hour, minute)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(watch, "DATA", Path(tmp)), mock.patch.object(watch, "ALERTS", Path(tmp) / "a.json"), \
+                mock.patch.object(tracker, "fetch", return_value=sheet) as fetch, mock.patch.object(watch, "notify") as ping:
+            def said(*when):
+                ping.reset_mock()
+                watch.deadlines(at(*when))
+                return [c.args for c in ping.call_args_list]
+            self.assertEqual(said(10, 9), [])  # no sheet set up
+            fetch.assert_not_called()
+            app.write(Path(tmp) / "sheet.json", {"url": "x"})
+            self.assertEqual(said(10, 7), [])  # too early to be woken
+            self.assertEqual(said(10, 9), [("Talk interview tomorrow", "SWE"), ("Acme assessment due in 2 days", "SWE; Data")])
+            self.assertEqual((said(10, 9, 10), fetch.call_count), ([], 1))  # the sheet is read about once an hour
+            self.assertEqual(said(11, 9), [("Talk interview today", "SWE")])
+            self.assertEqual(said(12, 8), [("Acme assessment due today", "SWE; Data")])
+            self.assertEqual(said(12, 10), [])
+            # A Mac that was off still gets the first alert, late.
+            (Path(tmp) / "a.json").unlink()
+            self.assertEqual(said(11, 9)[1], ("Acme assessment due tomorrow", "SWE; Data"))
+            # A sheet that can't be read: the saved copy still counts, and one warning after a day.
+            app.write(Path(tmp) / "applications.json", {"rows": tracker.parse(sheet)[0]})
+            fetch.side_effect = e.ResumeError("Private.")
+            self.assertEqual(said(12, 8), [("Acme assessment due today", "SWE; Data")])
+            self.assertEqual(said(12, 10)[0][0], "Selvedge can't read your sheet")
+            self.assertEqual(said(12, 12), [])
+        with mock.patch.object(watch, "deadlines", side_effect=OSError), mock.patch.object(watch, "check") as check, mock.patch.object(watch.traceback, "print_exc"):
+            watch.run()
+            check.assert_called_once()
+
     def test_ats_checks_catch_a_damaged_pdf(self):
         good = e.build_base(TEX)
         self.assertEqual([c["name"] for c in e.ats_checks(TEX, good) if not c["ok"]], [])

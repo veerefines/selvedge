@@ -1,4 +1,4 @@
-"""Checks the Direct Consideration newsletter for new roles and sends a Mac notification.
+"""Sends Mac notifications: new roles in the Direct Consideration newsletter, and assessments and interviews coming up in your sheet.
 
 python watch.py            check once (launchd runs this every 10 minutes)
 python watch.py install    start checking in the background, also after a restart
@@ -9,15 +9,21 @@ import plistlib
 import re
 import subprocess
 import sys
+import traceback
 import urllib.request
-from datetime import datetime
+from collections import defaultdict
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import tracker
 from app import DATA, read, write
+from engine import ResumeError
 from postings import _without, text
 
 SITE = "https://directconsideration.com"
 STORE = DATA / "openings.json"
+ALERTS = DATA / "alerts.json"  # {"sent": {alert: its date}, "tried", "read": when the sheet last was, "warned"}
+AHEAD = {"assessment": 2, "interview": 1}  # days before the date for the first alert. The second is on the day.
 LABEL = "local.selvedge.watch"
 AGENT = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 SOFTWARE = re.compile(r"\b(software|swe|sde|engineer\w*|developer|ml|mle|ai|aiml|infrastructure|systems|data|security|research)\b", re.I)
@@ -72,6 +78,48 @@ def check():
     write(STORE, {**known, "checked": datetime.now().isoformat(timespec="seconds")})
 
 
+def deadlines(now=None):
+    """Each assessment and interview pings twice: ahead of time and on the day. The sheet holds dates, not times."""
+    now, link = now or datetime.now(), (read(DATA / "sheet.json") or {}).get("url")
+    known = {"sent": {}, "tried": "", "read": "", "warned": False, **read(ALERTS, {})}
+    if not link or not 8 <= now.hour < 22 or known["tried"] and timedelta(0) <= now - datetime.fromisoformat(known["tried"]) < timedelta(minutes=55):
+        return
+    pings, today = [], now.date()
+    known["tried"] = now.isoformat(timespec="seconds")
+    try:
+        rows = tracker.parse(tracker.fetch(link))[0]
+        known.update(read=known["tried"], warned=False)
+    except ResumeError as e:
+        rows = (read(DATA / "applications.json") or {}).get("rows", [])
+        known["read"] = known["read"] or known["tried"]
+        if not known["warned"] and now - datetime.fromisoformat(known["read"]) > timedelta(days=1):
+            known["warned"] = True
+            pings.append(("Selvedge can't read your sheet", f"Deadline alerts may be out of date. {e}"))
+    coming = defaultdict(list)
+    for t in tracker.summary(tracker.enrich(rows, today), today)["todo"]:
+        if t["due"] and not t["done"] and 0 <= (date.fromisoformat(t["due"]) - today).days <= AHEAD[t["what"]]:
+            coming[t["what"], t["company"], t["due"]].append(t["role"])
+    known["sent"] = {k: d for k, d in known["sent"].items() if d >= today.isoformat()}
+    for (what, company, due), roles in coming.items():
+        left = (date.fromisoformat(due) - today).days
+        key = f"{what}:{company.casefold()}:{due}:{'day' if left == 0 else 'ahead'}"
+        if key not in known["sent"]:
+            known["sent"][key] = due
+            when = ("today", "tomorrow")[left] if left < 2 else f"in {left} days"
+            pings.append((f"{company} {what} {'due ' if what == 'assessment' else ''}{when}", "; ".join(filter(None, dict.fromkeys(roles))) or "See your sheet"))
+    write(ALERTS, known)  # before the pings, so a failed ping can't repeat forever
+    for title, body in pings:
+        notify(title, body)
+
+
+def run():
+    for job in (deadlines, check):  # one failing doesn't stop the other
+        try:
+            job()
+        except Exception:
+            traceback.print_exc()
+
+
 def install():
     AGENT.parent.mkdir(exist_ok=True)
     log = str(DATA / "watch.log")
@@ -89,4 +137,4 @@ def uninstall():
 
 
 if __name__ == "__main__":
-    {"": check, "install": install, "uninstall": uninstall}["".join(sys.argv[1:])]()
+    {"": run, "install": install, "uninstall": uninstall}["".join(sys.argv[1:])]()

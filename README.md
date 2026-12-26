@@ -49,7 +49,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **New role alerts** | A Mac notification when a new role opens on directconsideration.com. |
+| **Alerts** | Mac notifications when a new role opens on directconsideration.com, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
 
@@ -170,7 +170,7 @@ In Claude, go to Settings, Privacy, Export data. Unzip the export into a folder 
 </details>
 
 <details>
-<summary><b>Turn on new role alerts (Mac)</b></summary>
+<summary><b>Turn on alerts (Mac)</b></summary>
 
 <br>
 
@@ -178,6 +178,8 @@ In Claude, go to Settings, Privacy, Export data. Unzip the export into a folder 
 .venv/bin/python watch.py install      # check every 10 minutes, also after a restart
 .venv/bin/python watch.py uninstall    # stop
 ```
+
+You hear about new roles, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
 Anything missed while your Mac is asleep is picked up when it wakes.
 
@@ -299,7 +301,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `postings.py` | Reads job postings from hiring systems and web pages. |
 | `tracker.py` | Reads the tracker sheet and works out the insights and follow-ups. No AI. |
 | `backup.py` | Makes and restores backups. No AI. |
-| `watch.py` | Finds new roles and sends the alerts. No AI. |
+| `watch.py` | Finds new roles and upcoming dates, and sends the alerts. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `extension/` | The Chrome side panel. |
 | `test_selvedge.py` | The tests. They need LaTeX, but not Claude. |
