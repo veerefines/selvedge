@@ -146,6 +146,51 @@ def enrich(rows, today):
     return out
 
 
+def slow(rows):
+    """(days within which three quarters of rejections came, how many had a date), or None if too few did."""
+    no = [r["days"] for r in rows if r["outcome"] == "no" and r["days"] is not None]
+    return (round(quantiles(no, n=4, method="inclusive")[2]), len(no)) if len(no) >= 20 else None
+
+
+def follow_ups(rows, today, name=""):
+    """Companies worth a message, one entry each, warmest first: [{"key", "company", "what", "days", "roles", "more", "subject", "text"}].
+    An interview or assessment counts after a week. A plain application has to be quieter than usual, but not dead."""
+    usual = max(14, (slow(rows) or (21,))[0])
+    found, out, spoken = defaultdict(list), [], lambda iso: f"{date.fromisoformat(iso):%B} {date.fromisoformat(iso).day}"
+    for r in rows:
+        stage = r["stage"].casefold()
+        if stage == "interview completed":
+            what, since, wait = "interview", r["interview"], 7
+        elif r["outcome"] == "test" and (r["oa_done"] or stage == "oa completed"):
+            what, since, wait = "assessment", r["oa_done"], 7
+        elif r["outcome"] == "waiting" and r["on"]:
+            what, since, wait = "application", r["on"], usual + 1
+        else:
+            continue
+        days = (today - date.fromisoformat(since)).days if since else None
+        if r["company"] and (days is None or wait <= days and (what != "application" or days <= 60)):
+            found[r["company"].casefold(), what].append((days, since, r))
+    order = ("interview", "assessment", "application")
+    for (company, what), group in sorted(found.items(), key=lambda x: (order.index(x[0][1]), min(d if d is not None else 999 for d, _, _ in x[1]))):
+        if any((company, warmer) in found for warmer in order[:order.index(what)]):
+            continue  # one message to a company is enough
+        group.sort(key=lambda x: x[0] if x[0] is not None else 999)
+        days, since, first = group[0]
+        titles = list(dict.fromkeys(" ".join(r["role"].split()) for _, _, r in group if r["role"].strip()))
+        named = " and ".join(titles[:2])
+        role = (f"several roles at {first['company']}, including {named}," if len(titles) > 2 else
+                f"the {named} role{'s' if len(titles) > 1 else ''} at {first['company']}" if titles else f"a role at {first['company']}")
+        on = f" on {spoken(since)}" if since and len({s for _, s, _ in group}) == 1 else ""
+        opening = {"interview": f"Thank you again for speaking with me{on} about {role.rstrip(",")}. I'm still interested and wanted to ask whether there's an update on next steps.",
+                   "assessment": f"I completed the assessment for {(role + on).rstrip(",")}. I'm still interested and wanted to ask whether there's an update on next steps.",
+                   "application": f"I applied for {role}{on} and I'm still interested. Could you tell me whether {'they are' if len(titles) > 1 else 'it is'} still open?"}[what]
+        out.append({"key": f"{what}:{company}", "company": first["company"], "what": what, "days": days,
+                    "roles": [{"role": r["role"], "url": r["url"] or r["apply_url"]} for _, _, r in group[:3]], "more": max(0, len(group) - 3),
+                    "subject": f"Following up on my {what}: {titles[0] if titles else first['company']}",
+                    "text": f"Hello,\n\n{opening} I'm happy to send anything else that would help.\n\nThank you,\n{name}".strip()})
+    return out
+
+
 def insights(rows, today):
     """What the numbers support, as [{"title", "text", "show"}]. Each needs enough applications behind it, or it's left out.
     Nothing here ranks sources, weekdays or kinds of role: too few applications move forward for that to mean anything."""
@@ -159,12 +204,12 @@ def insights(rows, today):
         add("Good news comes fast", f"{len(quick)} of the {len(yes)} invitations with usable dates came within a day of applying, "
             f"from {len({r['company'].casefold() for r in quick})} companies. Check your email the day after you apply.", within=1)
 
-    no = [r["days"] for r in rows if r["outcome"] == "no" and r["days"] is not None]
-    if len(no) >= 20:
-        _, half, most = (round(q) for q in quantiles(no, n=4, method="inclusive"))
+    if late := slow(rows):
+        most, dated = late
+        half = round(median(r["days"] for r in rows if r["outcome"] == "no" and r["days"] is not None))
         waiting = [r for r in rows if r["outcome"] == "waiting"]
         old = [r for r in waiting if r["days"] is not None and r["days"] > most]
-        add(f"Half of rejections take {half} {'day' if half == 1 else 'days'} or less", f"Three quarters come within {most} days, going by the {len(no)} with a date. "
+        add(f"Half of rejections take {half} {'day' if half == 1 else 'days'} or less", f"Three quarters come within {most} days, going by the {dated} with a date. "
             f"{len(old)} of your {len(waiting)} waiting applications are older than that. They can still answer, but don't hold back for them.", outcome="waiting", over=most)
 
     if len(forward) >= 5:

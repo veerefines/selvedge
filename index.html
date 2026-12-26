@@ -1052,13 +1052,36 @@ function applications() {
     return [h("section.denim", null, h("div.row", null, h("h2", null, "Compare your applications"), h("div.push", null, toggle("Compare by", ways, "compareBy", lay))), h("div", {style: "margin-top:18px"}, legend()), box),
       h("p.quiet.small", {style: "margin-top:16px"}, "“Got further” means an assessment, interview or offer, even if a rejection followed. A gap of two or three applications is usually chance, so read these as hints.")];
   }
-  const views = {overview: "Overview", timing: "Timing", compare: "Compare", list: "All applications"};
+  let shownCold = 10;
+  const drafts = new Map();  // what you changed, kept while the page is open
+  function follow() {
+    const again = () => turn("follow"), left = sheet.follow.filter(f => !f.done), done = sheet.follow.filter(f => f.done), cold = left.filter(f => f.what === "application"), warm = left.filter(f => f.what !== "application");
+    const mark = (f, how) => async e => {  // not through run(): this has to work while a job is being tailored
+      e.target.disabled = true;
+      try { f.done = (await api("/api/followups", {key: f.key, how})).done; again(); }
+      catch (x) { e.target.disabled = false; e.target.closest("li").append(h("p.notice.error", {role: "alert"}, x.message)); }
+    };
+    const since = f => f.days == null ? "No date in the sheet" : `${{interview: "Interviewed", assessment: "Assessment finished", application: "Applied"}[f.what]} ${count(f.days, "day")} ago`;
+    const item = f => {
+      const now = drafts.get(f.key) || {subject: f.subject, text: f.text}, keep = () => drafts.set(f.key, {subject: subject.value, text: text.value});
+      const subject = h("input", {type: "text", value: now.subject, "aria-label": `Subject for ${f.company}`, oninput: keep}), text = h("textarea", {value: now.text, rows: 9, "aria-label": `Message to ${f.company}`, oninput: keep});
+      const copy = h("button", {onclick: async () => { try { await navigator.clipboard.writeText(text.value); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy. Select the text instead."; } }}, "Copy message");
+      return h("li.claim", null, h("div.row", null, h("div", {style: "flex:1;min-width:220px"}, h("b", null, f.company), h("p.small", null, f.roles.map((r, i) => [i > 0 && ", ", link(r.url, r.role || "Posting")]), f.more > 0 && ` and ${f.more} more`)), h("span.small.quiet", null, since(f))),
+        h("details", null, h("summary", null, "Message"), h("div.stack", {style: "margin-top:10px"}, subject, text, h("div.row", null, copy, h("button.ghost", {onclick: mark(f, "sent")}, "I sent it"), h("button.text", {onclick: mark(f, "skipped")}, "Not this one")))));
+    };
+    return [h("p.quiet.part", null, "Selvedge never sends anything. Copy a message, send it yourself, then mark it here. It writes one message per company, even if you applied more than once."),
+      h("section.part", null, h("h2", null, "Start here"), h("p.quiet", null, warm.length ? "You finished an interview or assessment and haven't heard back for a week or more. Reply in the email thread you already have with them." : "No finished interview or assessment has been quiet for a week."), h("ul", {style: "margin-top:8px"}, warm.map(item))),
+      h("section.part", null, h("h2", null, "Quiet applications"), h("p.quiet", null, cold.length ? `${count(cold.length, "company", "companies")} quiet for longer than your usual reply time, but no more than 60 days. Most recent first. Only write where you can find a recruiter or know someone. A message to a general inbox rarely helps.` : "Nothing has been quiet for longer than usual."),
+        h("ul", {style: "margin-top:8px"}, cold.slice(0, shownCold).map(item)), cold.length > shownCold && h("button.ghost", {style: "margin-top:12px", onclick: () => { shownCold += 10; again(); }}, "Show 10 more")),
+      done.length > 0 && h("section.part", null, h("details", null, h("summary", null, `Done (${done.length})`), h("ul", null, done.map(f => h("li.claim.row", null, h("span", {style: "flex:1"}, h("b", null, f.company), h("span.quiet.small", null, f.done.how === "sent" ? ` You wrote on ${onDay(f.done.on)}` : " Skipped")), h("button.text", {onclick: mark(f, null)}, "Undo"))))))];
+  }
+  const views = {overview: "Overview", follow: "Follow up", timing: "Timing", compare: "Compare", list: "All applications"};
   const tabs = h("div.switch.views", {role: "group", "aria-label": "View"}, Object.keys(views).map(k => h("button", {onclick: () => { only = null; turn(k); }}, views[k])));
   function turn(k) {
     view = views[k] ? k : "overview"; kept("sheetView", view); hint.hidden = true;
     [...tabs.children].forEach((b, i) => b.setAttribute("aria-pressed", String(Object.keys(views)[i] === view)));
     all.hidden = view !== "list"; info.hidden = !all.hidden;
-    if (view === "list") list(); else info.replaceChildren(...{overview, timing, compare}[view]().flat(3).filter(Boolean));
+    if (view === "list") list(); else info.replaceChildren(...{overview, follow, timing, compare}[view]().flat(3).filter(Boolean));
   }
   // Every value in a hint is also on the page, in a label or in the list.
   const hint = h("div.hint", {hidden: true, "aria-hidden": "true"});
@@ -1072,7 +1095,7 @@ function applications() {
       h("button.text", {disabled: !!sheetBusy, onclick: () => { loadSheet(); drawSheet(); }}, sheetBusy ? "Refreshing" : "Refresh")),
       sheet && sheet.error ? h("p.notice", {role: "alert", style: "margin-top:14px"}, sheet.error) : "",
       ready && sheet.missing.length ? h("p.notice", {style: "margin-top:14px"}, `Your sheet has no column called ${sheet.missing.join(" or ")}, so that part is left out.`) : "");
-    const data = ready ? JSON.stringify([sheet.summary, sheet.rows]) : "";
+    const data = ready ? JSON.stringify([sheet.summary, sheet.rows, sheet.follow.map(f => f.key)]) : "";
     if (!ready || data === drawn) return;  // nothing new, so leave the page as it is
     drawn = data;
     for (const [k, s] of Object.entries(selects)) {

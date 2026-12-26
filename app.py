@@ -484,9 +484,26 @@ def applications():
                      "resume": read(version_path(j["id"], n) / "version.json")["state"]["base"] if n else ""})
     today = date.today()
     rows = tracker.enrich(tracker.match(kept["rows"], jobs), today)
-    return jsonify(updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, today),
+    name = next((engine.person(tex) for tex in engine.bases().values()), "")
+    done = read(DATA / "followups.json", {})
+    return jsonify(follow=[{**f, "done": done.get(f["key"])} for f in tracker.follow_ups(rows, today, name)], updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, today),
                    rows=[{k: r[k] for k in ("date", "on", "company", "role", "stage", "resume", "url", "apply_url", "job", "source",
                                          "kind", "outcome", "forward", "days", "yes_days")} for r in rows])
+
+
+@app.post("/api/followups")
+def mark_follow_up():
+    """Remember that the user sent a message or doesn't want to. Nothing is ever sent from here."""
+    key, how = str(request.json.get("key", ""))[:300], request.json.get("how")
+    if not key or how not in ("sent", "skipped", None):
+        abort(400)
+    with LOCK:
+        done = read(DATA / "followups.json", {})
+        done.pop(key, None)
+        if how:
+            done[key] = {"how": how, "on": date.today().isoformat()}
+        write(DATA / "followups.json", done)
+    return jsonify(done=done.get(key))
 
 
 @app.get("/jobs/<job_id>/letter.<kind>")

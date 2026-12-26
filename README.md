@@ -47,6 +47,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
 | **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
+| **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
 | **New role alerts** | A Mac notification when a new role opens on directconsideration.com. |
 
@@ -296,7 +297,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `engine.py` | Reads the LaTeX, checks edits and cover letters, builds PDFs, scores. No AI. |
 | `ai.py` | Every Claude call. |
 | `postings.py` | Reads job postings from hiring systems and web pages. |
-| `tracker.py` | Reads the tracker sheet and works out the insights. No AI. |
+| `tracker.py` | Reads the tracker sheet and works out the insights and follow-ups. No AI. |
 | `backup.py` | Makes and restores backups. No AI. |
 | `watch.py` | Finds new roles and sends the alerts. No AI. |
 | `app.py`, `index.html` | The local server and its page. |

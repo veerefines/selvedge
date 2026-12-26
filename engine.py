@@ -402,13 +402,18 @@ def escape(text):
     return "".join(marks.get(c, c) for c in text)
 
 
+def person(tex):
+    """The name on a resume."""
+    author = re.search(r"pdfauthor=\{([^{}]+)\}", tex)
+    return author[1] if author else plain(tex.split("\\begin{center}", 1)[1].split("\\textbf", 1)[-1].split("\\\\")[0]).title()
+
+
 def letter_tex(tex, greeting, text, day):
     """A cover letter with the resume's own fonts and contact details."""
     preamble, body = tex.split("\\begin{document}", 1)
     head = body.split("\\begin{center}", 1)[1].split("\\end{center}")[0].strip().split("\n")[:-1]  # the last row is the summary
     contact = re.sub(r"\\\\\[[\d.]+pt\]$", "", "\n".join(head).strip())
-    author = re.search(r"pdfauthor=\{([^{}]+)\}", preamble)
-    name = author[1] if author else plain(head[0].split("\\textbf", 1)[-1].split("\\\\")[0]).title()
+    name = person(tex)
     parts = [escape(" ".join(p.split())) for p in re.split(r"\n\s*\n", text.strip())]
     return "\n".join([preamble + rf"\hypersetup{{pdftitle={{{name} - Cover Letter}}}}",
                       r"\begin{document}", r"\newgeometry{top=0.8in,bottom=0.8in,left=1in,right=1in}",

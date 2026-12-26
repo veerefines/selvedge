@@ -569,6 +569,12 @@ class Web(unittest.TestCase):
             self.assertEqual([(p.name, p.read_text()) for p in bases.glob("*.tex")], [(name, TEX + "% mine\n")])
             self.assertEqual(app.profile()[0]["text"], "I ran on-call.")
 
+    def test_follow_up_marks(self):
+        send = lambda **body: self.post("/api/followups", body)
+        self.assertEqual(send(key="application:acme", how="sent").json["done"]["how"], "sent")
+        self.assertIsNone(send(key="application:acme", how=None).json["done"])
+        self.assertEqual((send(key="", how="sent").status_code, send(key="a", how="email it").status_code), (400, 400))
+
     def test_fit_check(self):
         job = {"id": "fedcbafedcba", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "x", "keywords": [],
                "requirements": [{"id": f"r{n}", "text": f"R{n}", "need": "must", "quote": "q"} for n in (1, 2, 3)],
@@ -735,6 +741,27 @@ class Tracker(unittest.TestCase):
         self.assertFalse([t for t in few if "rejections" in t or "Good news" in t])
         # A copy saved before these columns were read still works.
         tracker.enrich([{k: v for k, v in r.items() if k not in ("source", "rejected")} for r in parsed], today)
+
+    def test_follow_ups(self):
+        today = date(2026, 12, 25)
+        head = "Date Applied,Company,Job Title,Current Stage,OA Completed Date,Interview Date\n"
+        rows = ["11/20/2026,Cold,SWE Intern,Application Sent,,", "11/20/2026,cold,Data Intern,Application Sent,,", "11/20/2026,Cold,ML Intern,Application Sent,,",
+                "12/20/2026,Fresh,SWE,Application Sent,,", "9/1/2026,Dead,SWE,Application Sent,,", "11/20/2026,Gone,SWE,Rejected,,",
+                "11/20/2026,Warm,SWE,Application Sent,,", "11/1/2026,Warm,SWE II,OA Completed,12/1/2026,", "11/1/2026,Soon,SWE,OA Completed,12/20/2026,",
+                "11/1/2026,Met,SWE,Interview Completed,,12/10/2026", "11/1/2026,Booked,SWE,Interview Scheduled,,12/10/2026", "11/1/2026,Undated,SWE,Interview Completed,,"]
+        got = tracker.follow_ups(tracker.enrich(tracker.parse(head + "\n".join(rows))[0], today), today, "Jordan Sample")
+        self.assertEqual([(f["company"], f["what"], f["days"]) for f in got],
+                         [("Met", "interview", 15), ("Undated", "interview", None), ("Warm", "assessment", 24), ("Cold", "application", 35)])
+        self.assertIn("several roles at Cold, including SWE Intern and Data Intern, on November 20 and I'm", got[3]["text"])
+        self.assertIn("speaking with me on December 10 about the SWE role at Met", got[0]["text"])
+        self.assertIn("speaking with me about", got[1]["text"])
+        self.assertTrue(got[0]["text"].endswith("Thank you,\nJordan Sample"))
+        # "Usual" follows the user's own rejections, once there are enough of them.
+        slow = [f"6/1/2026,No{n},SWE,Rejected,," for n in range(20)]
+        rows = tracker.enrich(tracker.parse(head + "\n".join(rows + slow))[0], today)
+        for r in rows[-20:]:
+            r["days"] = 40
+        self.assertNotIn("Cold", [f["company"] for f in tracker.follow_ups(rows, today)])
 
     def test_only_clear_matches_are_linked(self):
         job = {"id": "a", "url": "https://acme.example/1", "company": "Other", "role": "Other", "resume": "AI"}
