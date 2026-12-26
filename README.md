@@ -44,6 +44,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **ATS check** | Reads your finished PDF back as a parser would, and flags anything lost. |
 | **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
 | **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
+| **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
 | **New role alerts** | A Mac notification when a new role opens on directconsideration.com. |
 
@@ -134,7 +135,7 @@ Your resumes need the same LaTeX layout as the samples, because Selvedge finds i
 
 On a job posting, click the Selvedge icon, then **Tailor for this page**. To use only part of a page, select it first. Selvedge has to be running, and your jobs and versions are the same as in its own tab.
 
-The extension reads a page only when you ask, never fills in an application, and can't see your resumes: it just passes the page's address and text to Selvedge.
+The extension reads a page only when you ask, never fills in an application, and can't see your resumes: it just passes the page's address, title and text to Selvedge. With a job's **Prep** tab open, the button adds the page you're reading, such as a Reddit thread, to your interview prep.
 
 </details>
 
@@ -185,9 +186,9 @@ Selvedge has no accounts, analytics or server of its own.
 | Data | Where it goes |
 |---|---|
 | Your resumes, PDFs and saved jobs | Kept in this folder. Not backed up anywhere else. |
-| Resume text, job descriptions, application questions, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
+| Resume text, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
-| Web research | Uses the company, role and job description. Never your resume, facts or chats. |
+| Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your tracker | Read from Google, with a copy kept in this folder. Never sent to Claude. |
 
 > [!IMPORTANT]
@@ -219,6 +220,17 @@ No score can promise that. This one is Selvedge's own: Impact 40, Presentation 3
 <br>
 
 Read it before you send it. Code looks up every quote, name and number in what Claude drafts, and you have to fix or confirm each flagged line before making the PDF. It can't catch every exaggeration. Visa, pay and personal questions are left for you to answer.
+
+</details>
+
+<details>
+<summary><b>Where do the interview reports come from?</b></summary>
+
+<br>
+
+Public pages where candidates describe interviewing at that company. Every quote is looked up on its page, and you see how many pages mention a pattern, with their dates. Nobody has checked that the stories are true.
+
+Reddit, LeetCode and Glassdoor don't allow automated reading, and Selvedge doesn't try to get around that. It lists the threads it found, so you can open one and paste it in, or add it with the browser extension. It leaves out leaked or live test questions.
 
 </details>
 

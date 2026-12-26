@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import tempfile
 import unicodedata
+from calendar import month_name
 from collections import Counter
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -368,9 +369,11 @@ def trace(text, sources, own, job, claims):
     named = f"{job['company']} {job['role']} I "
     theirs = "\n".join([job["jd"], *(f"{c['text']} {c['quote']}" for c in claims)])
     allowed = "\n".join([mine, named] + ([] if about_me else [theirs]))
+    allowed += " " + " ".join(m for m in month_name[1:] if re.search(rf"\b{m[:3]}\b", allowed))  # Sep backs up September
     amounts = [COUNTS[w.lower()] for w in COUNTED.findall(said)]
     wish = theirs if WISH.search(said) and not HISTORY.search(said) else ""  # "I'd enjoy 12 weeks" claims nothing
-    known = set(numbers(allowed + "\n" + wish)) | {COUNTS[w] for w in COUNTS if has(w, allowed)}
+    bare = lambda n: re.sub(r"(?<=\d)[A-Za-z]+$", "", n)  # 1.8s backs up "1.8 seconds", and 80M "80 million"
+    known = {x for n in numbers(allowed + "\n" + wish) for x in (n, bare(n))} | {COUNTS[w] for w in COUNTS if has(w, allowed)}
     loose = unsupported("", text, [], job["terms"], allowed)
     loose += [n for n in [*numbers(said), *amounts] if n not in known and n not in loose]
     loose = [n for n in dict.fromkeys(loose) if norm(n) not in ("I", "I'm", "I've", "I'd", "I'll")]

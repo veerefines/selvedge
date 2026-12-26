@@ -187,19 +187,36 @@ def sent_version(job_id, job):
     return final(job_id) or job.get("version")
 
 
+def tracer(job):
+    """engine.trace() for this job: (sentence, its quotes) -> (origins, problems)."""
+    own = engine.material(evidence_for(job), current_bases(job))
+    if n := sent_version(job["id"], job):  # its wording was checked and approved, so it counts too
+        own["items"] = own["items"] + [(l.scope, plain(l.raw)) for l in engine.parse((version_path(job["id"], n) / "resume.tex").read_text())]
+    about = {**{f: job[f] for f in ("company", "role", "jd")}, "terms": [t["term"] for t in job["keywords"]]}
+    claims = (job.get("research") or {}).get("claims", [])
+    return lambda text, sources: engine.trace(text, sources, own, about, claims)
+
+
+def candidate(job_id, job, n):
+    """What Claude is told about the user: the resume that's going out, and everything else they may draw on."""
+    tex = (version_path(job_id, n) / "resume.tex").read_text()
+    resume = [{"section": l.section, "about": l.scope, "text": plain(l.raw)} for l in engine.parse(tex)]
+    others = {name: [{"about": l.scope, "text": plain(l.raw)} for l in engine.parse(t)] + [{"headings": engine.headings(t)}]
+              for name, t in current_bases(job).items()}
+    return resume, others, facts() + job.get("answers", [])
+
+
 def kit_view(job):
     """The kit, with where each sentence comes from and what nothing backs up."""
     k = kit(job["id"])
     if not k:
         return None
-    own = engine.material(evidence_for(job), current_bases(job))
-    about = {**{f: job[f] for f in ("company", "role", "jd")}, "terms": [t["term"] for t in job["keywords"]]}
-    claims = (job.get("research") or {}).get("claims", [])
+    trace = tracer(job)
 
     def checked(text):
         out = []
         for s in engine.sentences(text):
-            origins, problems = engine.trace(s, k["sources"].get(s), own, about, claims)
+            origins, problems = trace(s, k["sources"].get(s))
             out.append({"text": s, "yours": s not in k["sources"], "origins": origins, "problems": problems,
                         "confirmed": s in k["confirmed"]})
         return out
@@ -208,6 +225,50 @@ def kit_view(job):
             "why": {"text": k["why"], "lines": checked(k["why"])},
             "answers": [{**a, "lines": checked(a["text"])} for a in k["answers"]],
             "ready": bool(k["built"]) and k["built"] == [k["greeting"], k["letter"]]}
+
+
+# ---------- interview prep ----------
+# prep.json: {"pages": {url: {"title", "text", "added", "firsthand", "posted"}}, "unread": [{"url", "title"}], "findings": [...],
+#  "error": why the search failed, "plan": {...} or None, "stale": True if the findings are newer than the plan}
+
+def prep(job_id):
+    return read(DATA / "jobs" / job_id / "prep.json")
+
+
+def is_old(posted):
+    """Interviews change, so reports from before last year are marked."""
+    years = [int(y) for y in re.findall(r"\b20\d\d\b", posted)]
+    ago = re.search(r"\b(\d+)\s*(?:y|yr|yrs|years?)\b", posted)
+    return bool(years and max(years) < date.today().year - 1 or ago and int(ago[1]) >= 2)
+
+
+def prep_view(job):
+    p = prep(job["id"])
+    if not p:
+        return None
+    pages, trace = p["pages"], tracer(job)
+
+    def why(quote):
+        """Where a question or topic comes from, looked up rather than taken from Claude."""
+        if engine.quoted_in(quote, job["jd"]):
+            return {"from": "job", "quote": quote}
+        found = next((f for f in p["findings"] if engine.quoted_in(quote, f["text"])), None)
+        return {"from": "reports", "quote": found["text"]} if found else None
+
+    def point(said):
+        origins, problems = trace(said["text"], said["sources"])
+        return {"text": said["text"], "origins": origins, "problems": problems}
+
+    plan = p["plan"] and {
+        "questions": [{**q, "because": why(q["because"]), "points": [point(s) for s in q["points"]]} for q in p["plan"]["questions"]],
+        "study": [{**s, "because": why(s["because"])} for s in p["plan"]["study"]],
+        "ask": [{"question": a["question"], "origin": o[0]} for a in p["plan"]["ask"]
+                if (o := [x for x in trace("", [a["source"]])[0] if x["from"] != "you"])]}
+    reports = [{**f, "reports": [{**r, **{k: pages[r["url"]].get(k) for k in ("title", "posted", "firsthand", "added")},
+                                  "old": is_old(pages[r["url"]].get("posted", ""))} for r in f["reports"] if r["url"] in pages]} for f in p["findings"]]
+    reports = [f for f in reports if f["reports"]]
+    return {"findings": reports, "read": len(pages), "unread": [u for u in p["unread"] if u["url"] not in pages], "error": p["error"],
+            "plan": plan, "stale": p["stale"]}
 
 
 # ---------- shared pieces ----------
@@ -325,7 +386,7 @@ def view(job):
         if job["score_after"] and job["score_after"]["total"] < RECUT_BELOW:
             why.append(f"The tailored score is {job['score_after']['total']}, under {RECUT_BELOW}.")
     hidden = {"rechecks", "verdicts", "base_tex"}
-    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "applied": applied(job["id"]), "kit": kit_view(job), "recut_reasons": why,
+    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, **version_list(job["id"]), "applied": applied(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why,
                     "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
                     "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
                     "notes": {i: v["note"] for i, v in job.get("verdicts", {}).items()},
@@ -624,11 +685,7 @@ def draft_kit(job_id):
     if not letter and not kit(job_id):
         raise ResumeError("Draft the kit first.")
     asked = [{"id": f"q{i}", "question": q} for i, q in enumerate(asked, 1)]
-    tex = (version_path(job_id, n) / "resume.tex").read_text()
-    resume = [{"section": l.section, "about": l.scope, "text": plain(l.raw)} for l in engine.parse(tex)]
-    others = {name: [{"about": l.scope, "text": plain(l.raw)} for l in engine.parse(t)] + [{"headings": engine.headings(t)}]
-              for name, t in current_bases(job).items()}
-    out = ai.kit(brief(job), resume, others, facts() + job.get("answers", []), asked, letter)
+    out = ai.kit(brief(job), *candidate(job_id, job, n), asked, letter)
 
     def text(paragraphs):
         """The paragraphs as text, noting the sources of each sentence as it will be split later."""
@@ -685,6 +742,67 @@ def make_letter(job_id):
         now["built"] = [k["greeting"], k["letter"]]
         save_kit(job_id, now)
     return jsonify(kit=kit_view(job))
+
+
+# ---------- interview prep ----------
+
+@app.post("/api/jobs/<job_id>/prep")
+def prepare(job_id):
+    """{"search": true} looks for candidate reports first. Without it, only the questions are written again."""
+    job = load(job_id)
+    n = sent_version(job_id, job)
+    if not n:
+        raise ResumeError("Build your PDF first, so the prep matches the resume you're sending.")
+    if request.json.get("search"):
+        try:
+            pages, unread = ai.threads(job["company"], job["role"])
+            error = ""
+        except ai.AIError as e:  # the questions can still be written without it
+            pages, unread, error = {}, [], str(e)
+        now = prep(job_id) or {"pages": {}, "unread": [], "findings": [], "plan": None}
+        if not error:
+            now["pages"] = {**pages, **{u: p for u, p in now["pages"].items() if p.get("added")}}
+            now["unread"] = unread
+        sum_up(job, {**now, "error": error, "stale": True})
+    now = prep(job_id) or {"pages": {}, "unread": [], "findings": [], "error": "", "plan": None, "stale": False}
+    used = now["findings"]
+    plan = ai.prep(brief(job), *candidate(job_id, job, n), [{"kind": f["kind"], "report": f["text"], "pages": len(f["reports"])} for f in used], groups())
+    for q in plan["questions"]:
+        q["use"] = q["use"] if q["use"] in groups() else ""
+    with LOCK:
+        now = prep(job_id) or now
+        write(folder(job_id) / "prep.json", {**now, "plan": plan, "stale": now["findings"] != used})
+    return jsonify(prep=prep_view(job))
+
+
+def sum_up(job, p):
+    """Read every page again, so a pattern counts all the pages that mention it. Saved even if that fails."""
+    path = folder(job["id"]) / "prep.json"
+    write(path, p)
+    if p["pages"]:
+        try:
+            out = ai.reports(job["company"], job["role"], p["pages"])
+        except ai.AIError as e:
+            write(folder(job["id"]) / "prep.json", {**p, "error": str(e)})
+            return
+        for url, about in out["threads"].items():
+            p["pages"][url].update(about)
+        p["findings"] = out["findings"]
+    write(folder(job["id"]) / "prep.json", p)
+
+
+@app.post("/api/jobs/<job_id>/prep/page")
+def add_page(job_id):
+    """A thread the user pasted, or sent from the browser extension."""
+    job, url, text = load(job_id), str(request.json.get("url", "")).strip().split("#")[0].rstrip("/"), str(request.json.get("text", "")).strip()
+    if len(text) < 200:
+        raise ResumeError("Paste the whole thread. This is too short to learn from.")
+    p = prep(job_id) or {"pages": {}, "unread": [], "findings": [], "error": "", "plan": None, "stale": False}
+    if not re.match(r"https?://\S+$", url):
+        url = f"Pasted thread {sum(not u.startswith('http') for u in p['pages']) + 1}"
+    p["pages"][url] = {"title": str(request.json.get("title", ""))[:200] or url, "text": text[:30_000], "added": True}
+    sum_up(job, {**p, "error": "", "stale": True})
+    return jsonify(prep=prep_view(job))
 
 
 # ---------- Recut ----------

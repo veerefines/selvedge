@@ -206,6 +206,63 @@ class Kit(BaseModel):
     answers: list[Answer]
 
 
+class Thread(BaseModel):
+    url: str
+    title: str
+
+
+class Threads(BaseModel):
+    pages: list[Thread]
+
+
+class Report(BaseModel):
+    url: str
+    quote: str
+
+
+class Finding(BaseModel):
+    kind: Literal["process", "assessment", "questions", "topics", "advice"]
+    text: str
+    reports: list[Report]
+
+
+class ThreadRead(BaseModel):
+    url: str
+    about_this_company: bool
+    firsthand: bool
+    posted: str
+
+
+class Reports(BaseModel):
+    threads: list[ThreadRead]
+    findings: list[Finding]
+
+
+class PrepQuestion(BaseModel):
+    kind: Literal["technical", "behavioral", "motivation"]
+    question: str
+    because: str
+    use: str
+    points: list[Said]
+
+
+class Study(BaseModel):
+    topic: str
+    because: str
+    do: str
+
+
+class AskThem(BaseModel):
+    question: str
+    source: str
+
+
+class Prep(BaseModel):
+    questions: list[PrepQuestion]
+    study: list[Study]
+    ask: list[AskThem]
+
+
 # ---------- plumbing ----------
 
 def _claude(*args, **options):
@@ -597,7 +654,88 @@ apply", "passionate", "thrilled", "excited" or "perfect fit".
     return out.model_dump()
 
 
-# ---------- 5. chats ----------
+# ---------- 5. interview prep ----------
+
+def threads(company, role):
+    """Pages where candidates describe interviewing here: ({url: {"title", "text"}}, [the ones this Mac couldn't read])."""
+    found = _run(
+        "You find web pages where candidates describe job interviews. " + UNTRUSTED,
+        f"Today is {date.today().isoformat()}.\n" + _data(company=company, role=role) + """
+
+Find up to 12 pages where people describe interviewing at this company for this role or one close to it: Reddit threads, \
+LeetCode discussions, Blind, Glassdoor, GeeksforGeeks interview experiences, personal blogs, and detailed interview guides. \
+Prefer first-hand accounts from the last two years, and the same level. Search at most 6 times, with different wording and \
+sites. Skip pages that offer leaked or live assessment questions, answer keys or paid help with taking a test. Copy each URL \
+and title exactly from the search results.""", Threads, search=True)
+    pages = _open(found.pages, 15000)
+    named = {_key(p.url): p.title for p in found.pages if re.match(r"https?://", p.url)}
+    return ({u: {**p, "title": p["title"] or named.get(u, u)} for u, p in pages.items() if has(company, p["text"])},
+            [{"url": u, "title": t} for u, t in named.items() if u not in pages])
+
+
+def reports(company, role, pages):
+    """Patterns in what candidates wrote. Each is kept only with quotes found in the pages; code does the counting."""
+    out = _run(
+        "You sum up what candidates report about job interviews. " + UNTRUSTED,
+        _data(company=company, role=role, pages=_texts(pages)) + """
+
+threads: every page, with its exact URL. about_this_company is false if it's about another company. firsthand is true if \
+it's a candidate's own account, false for guides and articles. posted: the date or age shown for the post, copied exactly, \
+or empty.
+
+findings: up to 12 patterns, none repeating another, that help someone prepare for this role, the most widely reported first. kind is one of:
+- process: rounds, their order, length, format, difficulty and how long replies take
+- assessment: the online assessment's format, length and the kinds of problems in it
+- questions: types of question asked in interviews, including behavioral ones
+- topics: subjects and skills that come up
+- advice: how people prepared, and what they wish they'd done
+text: one plain sentence that says no more than the reports do. Don't write how many people said it, or when. reports: every page \
+that says it, each with its exact URL and a quote of 4 to 30 words copied word for word.
+
+Describe kinds of problems, not a current test's exact questions or answers. Leave out anything a post says is leaked, \
+confidential or under an NDA, and people's names.""", Reports)
+    about = {_key(t.url): t for t in out.threads if _key(t.url) in pages}
+    findings = []
+    for f in out.findings:
+        kept, real = {}, {_key(r.url): r.quote for r in f.reports if _key(r.url) in pages and about.get(_key(r.url)) and about[_key(r.url)].about_this_company
+                and quoted_in(_words(r.quote), pages[_key(r.url)]["text"])}
+        for url, quote in real.items():  # sites repeat each other's posts, and the same words twice are one report
+            if not any(quoted_in(_words(quote), pages[u]["text"]) for u in kept):
+                kept[url] = quote
+        if kept:
+            findings.append({"kind": f.kind, "text": f.text, "reports": [{"url": u, "quote": q} for u, q in kept.items()]})
+    seen = {u: {"firsthand": t.firsthand, "posted": t.posted if t.posted and has(t.posted, pages[u]["text"]) else ""} for u, t in about.items()}
+    return {"threads": seen, "findings": findings}
+
+
+def prep(job, resume, resumes, facts, reported, groups):
+    out = _run(
+        "You prepare a candidate for job interviews, honestly and specifically. " + UNTRUSTED,
+        _data(job=job, resume_sent=resume, other_resumes=resumes, approved_facts=facts, candidates_report=reported, groups=groups) + f"""
+
+questions: the 10 questions this candidate is most likely to be asked, most likely first. Mix technical, behavioral and \
+motivation questions the way candidates_report suggests, or as is usual for the role. Include one or two hard follow-ups an \
+interviewer would ask about the resume they sent.
+- because: at least three words copied word for word from the job description or from one of candidates_report, showing why \
+it's likely. Empty if neither says so.
+- use: the role or project from groups that answers it best, copied exactly, or empty.
+- points: 2 to 4 short first-person sentences the candidate could build an answer on, each with sources: quotes of three or \
+more words copied word for word from the resumes or approved facts, all about that same role or project. If they have \
+nothing for it, leave points empty.
+
+study: up to 6 things to study first, most important first: what the job or candidates_report asks for and the resumes don't \
+show, or show thinly. because: as above. do: one concrete thing to practise or build in an evening or two.
+
+ask: 4 good questions for the interviewer, about this team and company. source: three or more words copied word for word from \
+company_research or the job description that prompt it.
+
+{RESEARCH} candidates_report isn't evidence about the candidate either. Claim nothing the material doesn't say. Plain words, no \
+em dashes, no LaTeX or Markdown.""",
+        Prep, effort="high")
+    return out.model_dump()
+
+
+# ---------- 6. chats ----------
 
 def chat_facts(messages, groups):
     """Career facts from one chat. `messages` holds only what the user wrote."""

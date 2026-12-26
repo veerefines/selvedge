@@ -136,6 +136,8 @@ class Letters(unittest.TestCase):
                 ("At Fernhill Freight Systems I cut deploy time 35% with GitHub Actions, and I'm ready for Tidewell.", deploy),
                 ("I traced it to two separate problems and fixed both.", "traced repeated failures to a memory leak"),
                 ("Tidewell serves 40 ports.", "trusted by 40 ports in Europe"),
+                ("I searched over 80 million parcels.", "Accelerated order search over 80M+ parcels"),
+                ("I have tutored since September 2023.", "Volunteer Tutor, Rivertown Code Club (Sep 2023"),
                 ("I'd enjoy 12 weeks on your software.", "This is a 12 week internship"),
                 ("I'd welcome a conversation.",)):
             self.assertEqual(self.flags(text, *sources), "", text)
@@ -428,6 +430,41 @@ class Web(unittest.TestCase):
         self.assertFalse((app.DATA / "jobs" / job["id"]).exists())
         self.assertEqual(self.post(f"{at}/restore", {}).status_code, 200)
         self.assertEqual(app.kit(job["id"])["letter"], "My own words.")
+
+    def test_prep(self):
+        job = {"id": "fedcbafedcba", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "Acme wants people who break down ambiguous problems.",
+               "requirements": [], "keywords": [], "base": "Master", "base_tex": TEX, "mode": "recut", "build": {"pages": 1}, "score_after": None,
+               "draft": {"changes": []}, "accepted": []}
+        app.save(job)
+        at = f"/api/jobs/{job['id']}"
+        self.assertIn("Build your PDF first", self.post(f"{at}/prep", {"search": True}).json["error"])
+        job["version"], _ = app.build_version(job, TEX.replace("Automated warehouse releases", "Automated warehouse deployments"))
+        app.save(job)
+        app.save_version(job, job["version"])
+        seen = {"https://a.example/1": {"title": "One", "text": "x"}}
+        found = {"threads": {"https://a.example/1": {"firsthand": True, "posted": "March 2019"}},
+                 "findings": [{"kind": "process", "text": "There are two coding rounds.", "reports": [{"url": "https://a.example/1", "quote": "q"}]}]}
+        ask = lambda because, *points: {"kind": "behavioral", "question": "Q?", "because": because, "use": "Nowhere", "points": [{"text": t, "sources": [s]} for t, s in points]}
+        plan = {"questions": [ask("break down ambiguous problems", ("I automated deployments.", "Automated warehouse deployments with GitHub Actions"), ("I led 40 people.", "Automated warehouse deployments with GitHub Actions")),
+                              ask("There are two coding rounds"), ask("something Claude made up")], "study": [],
+                "ask": [{"question": "Real?", "source": "break down ambiguous problems"}, {"question": "Made up?", "source": "we love our shiny rockets"}]}
+        with mock.patch.multiple(ai, threads=mock.Mock(return_value=(seen, [{"url": "https://b.example", "title": "Two"}])),
+                                 reports=mock.Mock(return_value=found), prep=mock.Mock(return_value=plan)):
+            got = self.post(f"{at}/prep", {"search": True}).json["prep"]
+            self.assertNotIn("Fernhill", str(ai.threads.call_args) + str(ai.reports.call_args))  # nothing about the user goes near a search
+            self.assertEqual([q["because"] and q["because"]["from"] for q in got["plan"]["questions"]], ["job", "reports", None])
+            self.assertEqual([bool(p["problems"]) for p in got["plan"]["questions"][0]["points"]], [False, True])  # the tailored wording counts
+            self.assertEqual((got["plan"]["questions"][0]["use"], [a["question"] for a in got["plan"]["ask"]]), ("", ["Real?"]))
+            self.assertTrue(got["findings"][0]["reports"][0]["old"])
+            self.assertEqual((got["stale"], len(got["unread"])), (False, 1))
+            # A thread the user adds stays through another search, and a failed search loses nothing.
+            self.assertIn("too short", self.post(f"{at}/prep/page", {"text": "hi"}).json["error"])
+            self.assertTrue(self.post(f"{at}/prep/page", {"url": "https://b.example/", "text": "word " * 60}).json["prep"]["stale"])
+            got = self.post(f"{at}/prep", {"search": True}).json["prep"]
+            self.assertEqual((got["read"], got["unread"]), (2, []))
+            ai.threads.side_effect = ai.AIError("offline")
+            got = self.post(f"{at}/prep", {"search": True}).json["prep"]
+            self.assertEqual((got["read"], got["error"], len(got["findings"]), got["plan"] is None), (2, "offline", 1, False))
 
     def test_applied_and_delete(self):
         job = {"id": "ba9876543210", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "",
@@ -815,6 +852,19 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
             got = self.ask(lambda: ai.company("Acme", "SWE", "jd"), {"angles": [], "claims": [
                 {"kind": "stack", "text": "t", "url": "https://a.example", "quote": quote}]}, [("https://a.example", page)])
             self.assertEqual(got["dropped"], 0, quote)
+
+    def test_interview_reports_need_real_quotes_and_count_once(self):
+        story, copy = "Acme asked me two graph questions in one hour.", "https://b.example"
+        pages = {u: {"title": "", "text": t} for u, t in (("https://a.example", story), (copy, "Others said: " + story + " Mine at Acme was one short call."), ("https://c.example", "Other Co asked nothing at all."))}
+        say = lambda *r: {"kind": "process", "text": "T", "reports": [{"url": u, "quote": q} for u, q in r]}
+        answer = {"threads": [{"url": u, "about_this_company": "c." not in u, "firsthand": True, "posted": "May 2020"} for u in pages],
+                  "findings": [say(("https://a.example", "two graph questions in one hour"), (copy, "two graph questions in one hour")),
+                               say(("https://a.example", "words that aren't there")), say(("https://c.example", "asked nothing at all")),
+                               say(("https://a.example", "two graph questions"), (copy, "was one short call"))]}
+        out = self.ask(lambda: ai.reports("Acme", "SWE", pages), answer)
+        self.assertEqual([len(f["reports"]) for f in out["findings"]], [1, 2])
+        self.assertEqual(out["threads"]["https://a.example"]["posted"], "")  # a date the page doesn't show
+        self.assertEqual([argv[argv.index("--tools") + 1] for argv, _, _ in self.sent], [""])
 
     def test_market_counts_come_from_the_postings_themselves(self):
         a, b, c = ("https://a.example/1", "https://b.example/2", "https://never.opened/3")

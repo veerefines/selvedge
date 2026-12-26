@@ -207,6 +207,11 @@ summary::marker { color: var(--soft); }
 .kit li { border-top: 1px solid var(--line); padding: 10px 0; } .kit li > * + * { margin-top: 4px; } .kit .risky li { border: 0; background: var(--blush); border-radius: 10px; padding: 12px 16px; margin-top: 8px; }
 .kit .use { font-size: 13.5px; } .kit iframe { width: 100%; height: 620px; border: 1px solid var(--line); border-radius: 10px; }
 
+/* prep */
+.prep .kind { font-weight: 700; margin-top: 18px; } .prep li.claim > * + * { margin-top: 4px; } .prep .claim ul { list-style: disc; padding-left: 18px; }
+.prep .claim li { padding: 3px 0; } .prep ol { counter-reset: q; } .prep ol > li { counter-increment: q; padding-left: 34px; position: relative; } .prep ol > li::before { content: counter(q); position: absolute; left: 0; font-weight: 700; color: var(--link); }
+.prep details { font-size: 14.5px; }
+
 /* applications */
 .wide > * { max-width: 1120px; }
 .views { margin-top: 24px; background: var(--mist); flex-wrap: wrap; }
@@ -300,7 +305,7 @@ summary::marker { color: var(--soft); }
   .between { flex-wrap: wrap; } .meter { grid-template-columns: 104px 1fr auto; } .parts { padding-left: 0; } .bullet ul { columns: 1; }
 }
 /* the browser extension's side panel */
-.inpanel .top { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 7px; }
+.inpanel .top { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
 .inpanel .home { padding: 18px 12px 30px; } .inpanel .home h1 { font-size: 26px; margin-bottom: 16px; } .inpanel .slab textarea.long { min-height: 38vh; }
 </style>
 </head>
@@ -673,6 +678,48 @@ const views = {
       h("button", {onclick: () => draftKit({letter: true, questions: questions()})}, "Write my kit")));
   },
 
+  Prep: () => {
+    if (!job.final && !job.version) return h("section", null, h("h2", null, "Build your PDF first"), h("p", null, "Then Selvedge can prepare you with the resume you're sending."));
+    const p = job.prep, id = job.id;
+    const go = (message, path, body, after) => run(message, async () => {
+      const got = await api(`/api/jobs/${id}/${path}`, body);
+      if (after) after();
+      if (job.id === id) { job.prep = got.prep; if (location.hash === "#job/" + id) reopen(); }
+    });
+    const prepare = (search, text, cls = "") => h("button" + cls, {onclick: () => go(search ? "Looking up interview reports, then writing your prep. This can take a few minutes." : "Writing your questions. This can take a few minutes.", "prep", {search})}, text);
+    if (!p) return h("div", null, h("div.errors"), h("section", null, h("h2", null, "Interview prep"),
+      h("p", null, `What candidates say about interviewing at ${job.company}, the questions you're likely to get, and which of your own work answers each one.`),
+      h("p.quiet.small", null, "The search uses only the company and role, never your resume."), prepare(true, "Prepare me")));
+    const because = w => w && h("p.quiet.small", null, w.from === "job" ? "From the job description: " : "Candidates report: ", h("q", null, w.quote));
+    const thread = job.thread ||= {url: "", text: ""};
+    const url = h("input", {type: "text", value: thread.url, placeholder: "Link (optional)", "aria-label": "Link to the thread", oninput: () => thread.url = url.value});
+    const text = h("textarea", {value: thread.text, placeholder: "Paste the thread's text", "aria-label": "Text of the thread", oninput: () => thread.text = text.value});
+    const kinds = {process: "The process", assessment: "Online assessment", questions: "Questions", topics: "Topics", advice: "What helped"};
+    const pages = f => { const own = f.reports.filter(r => r.firsthand).length, other = f.reports.length - own;
+      return [own && count(own, "candidate page"), other && count(other, "other page")].filter(Boolean).join(", ") + (f.reports.every(r => r.old) ? ". Old, so it may have changed" : f.reports.length === 1 ? ". Only one, so don't count on it" : ""); };
+    const plan = p.plan;
+    return h("div.prep", null, h("div.errors"),
+      plan && h("section", null, h("h2", null, "Questions to expect"), h("p.quiet.small", null, "Try each one out loud before you open the notes. They're educated guesses, not a list of what you'll be asked."),
+        h("ol", {style: "margin-top:12px"}, plan.questions.map(q => h("li.claim", null, h("p", null, h("b", null, q.question)), because(q.because),
+          h("details", null, h("summary", null, q.points.length ? "How you could answer" : q.kind === "technical" ? "Practise this one" : "No story for this yet"),
+            q.use && h("p.quiet.small", {style: "margin-top:6px"}, `Use ${q.use}.`),
+            q.points.length ? h("ul", null, q.points.map(x => h("li", null, x.text, x.problems.map(t => h("p.flag.small", null, `Check this. ${t}`))))) : h("p.small", null, q.kind === "technical" ? "Nothing in your resume answers this directly, so practise it." : "Nothing you've said covers this. Think of a true example before the interview.")))))),
+      plan && plan.study.length > 0 && h("section", null, h("h2", null, "Study first"), h("ul", null, plan.study.map(x => h("li.claim", null, h("b", null, x.topic), h("p", null, x.do), because(x.because))))),
+      plan && plan.ask.length > 0 && h("section", null, h("h2", null, "Ask them"), h("ul", null, plan.ask.map(a => h("li.claim", null, h("p", null, a.question), h("p.quiet.small", null, a.origin.from === "job" ? "From the job description: " : [link(a.origin.url, host(a.origin.url)), ": "], h("q", null, a.origin.quote)))))),
+      h("section", null, h("h2", null, "What candidates report"),
+        p.error && h("p.notice", null, `The latest search didn't finish. ${p.error}`),
+        h("p.quiet.small", null, p.read ? `From ${count(p.read, "page")}. Each quote was found on its page. One page can hold several people's stories, and nobody has checked that they're true.` : "No pages could be read. Add a thread below to use it."),
+        Object.entries(kinds).map(([kind, title]) => { const own = p.findings.filter(f => f.kind === kind);
+          return own.length > 0 && [h("p.kind", null, title), h("ul", null, own.map(f => h("li.claim", null, h("p", null, f.text), h("details", null, h("summary.quiet", null, pages(f)),
+            h("ul", null, f.reports.map(r => h("li", null, h("q", null, r.quote), " ", link(r.url, /^http/.test(r.url) ? host(r.url) : r.title), r.posted && `, ${r.posted}`, r.old && h("span.flag", null, " (old)"))))))))]; })),
+      h("section", null, h("h2", null, "Add a thread"),
+        h("p.quiet.small", null, "Some sites, such as Reddit, LeetCode and Glassdoor, don't let Selvedge read them. Open the thread yourself, then paste it here, or press “Add this page to my prep” in the browser extension."),
+        p.unread.length > 0 && h("ul", null, p.unread.map(u => h("li.claim.small", null, link(u.url, u.title), h("span.quiet", null, ` ${host(u.url)}`)))),
+        url, text, h("div.row", null, h("button", {onclick: () => go("Reading the thread.", "prep/page", {url: url.value, text: text.value}, () => { if (job.id === id) job.thread = null; })}, "Add this thread"))),
+      h("section", null, p.stale && h("p.notice", null, plan ? "Your questions don't use the newest reports yet." : "The reports are in, but your questions haven't been written yet."),
+        h("div.row", null, prepare(false, plan ? "Write new questions" : "Write my questions", p.stale ? "" : ".ghost"), prepare(true, "Search again", ".ghost"))));
+  },
+
   "ATS check": () => {
     const failed = job.ats.checks.filter(c => !c.ok).length, skills = job.report.filter(k => k.status !== "gap").map(k => k.term).join(", ");
     const copy = h("button.ghost", {onclick: async () => { try { await navigator.clipboard.writeText(skills); copy.textContent = "Copied"; } catch { copy.textContent = "Couldn't copy. Select the text instead."; } }}, "Copy skills");
@@ -791,7 +838,7 @@ function bullets(results) {
 }
 
 function showJob(j, fresh) {
-  if (job && job.id === j.id) { j.typed ||= job.typed; j.asking ||= job.asking; }
+  if (job && job.id === j.id) { j.typed ||= job.typed; j.asking ||= job.asking; j.thread ||= job.thread; }
   job = j;
   if (!job.draft) return progress(null);
   const draft = JSON.stringify(job.draft.changes.map(c => [c.id, c.new])), last = choices[job.id];
@@ -804,13 +851,14 @@ function showJob(j, fresh) {
   const tabs = h("div.tabs", {role: "tablist", "aria-label": "Details", onkeydown: e => {
     const all = [...tabs.children], step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
     if (step) { const t = all[(all.indexOf(document.activeElement) + step + all.length) % all.length]; t.focus(); t.click(); }
-  }}, Object.keys(views).map(name => h("button", {role: "tab", id: "tab-" + name[0], "aria-controls": "view", onclick: () => open(name)}, name)));
+  }}, Object.keys(views).map(name => h("button", {role: "tab", id: "tab-" + name.replace(" ", "-"), "aria-controls": "view", onclick: () => open(name)}, name)));
   const open = name => {
     tab = name;
     for (const t of tabs.children) { const on = t.textContent === name; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; if (on) view.setAttribute("aria-labelledby", t.id); }
     view.className = name === "PDF" ? "view pdf" : "view";
     view.replaceChildren(...[views[name]()].flat(4).filter(Boolean));
     view.scrollTop = 0;
+    tellPanel();
   };
   const side = (name, text) => h("button", {"aria-pressed": pane === name, onclick: () => swap(name)}, text);
   const left = h("div.left");
@@ -1072,13 +1120,22 @@ async function route() {
     else newJob();
   } catch (e) { main.className = "panel plain"; main.replaceChildren(h("p.notice", {role: "alert"}, e.message)); }
 }
-addEventListener("hashchange", route);
+addEventListener("hashchange", async () => { await route(); tellPanel(); });
+// The panel's button adds the page to your prep while that's what you're looking at.
+const prepping = () => tab === "Prep" && job && job.draft && (job.final || job.version) && location.hash === "#job/" + job.id;
+function tellPanel(ready) { if (parent !== window) parent.postMessage(ready || (prepping() ? "prep" : "job"), EXTENSION); }
 // In the browser extension's side panel. It only ever hands over a page's address and text.
 if (parent !== window) {
   document.body.classList.add("inpanel");
   addEventListener("message", e => {
     if (e.origin !== EXTENSION || e.source !== parent || !isLink(String(e.data.url))) return;
     const {url, text} = e.data, done = state.jobs.find(j => j.url === url);
+    if (prepping()) {
+      const id = job.id;
+      run("Reading the thread.", async () => { const got = await api(`/api/jobs/${id}/prep/page`, {url, title: String(e.data.title), text: String(text)});
+        if (job.id === id) { job.prep = got.prep; if (location.hash === "#job/" + id) reopen(); } });
+      return;
+    }
     if (done) { location.hash = "job/" + done.id; return; }
     if (working) { nagUntil = Date.now() + 5000; return; }
     copied = {url, text: String(text)}; draftUrl = ""; draftText = url; fetchNow = true;
@@ -1097,7 +1154,7 @@ async function catchUp() {
   if (job === mine && !working && mark(now) !== mark(mine)) showJob(now);
 }
 loadSheet();
-refresh().then(async () => { await route(); if (parent !== window) parent.postMessage("ready", EXTENSION); }, e => { main.className = "panel plain"; main.replaceChildren(h("p.notice", {role: "alert"}, e.message)); });
+refresh().then(async () => { await route(); tellPanel("ready"); tellPanel(); }, e => { main.className = "panel plain"; main.replaceChildren(h("p.notice", {role: "alert"}, e.message)); });
 </script>
 </body>
 </html>
