@@ -1,45 +1,60 @@
-# Selvedge
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/selvedge-logo-on-dark.svg">
+    <img src="brand/selvedge-logo-on-light.svg" alt="Selvedge" width="380">
+  </picture>
+</p>
 
-Give it a job link or description and it tailors one of the resumes in `BASE Resumes` to that job, as a PDF. It runs only on this Mac.
+<p align="center"><b>Tailors your resume to a job, honestly.</b><br>Runs on your own computer, with your own Claude plan.</p>
 
-For each job it:
+![A resume being tailored: suggested edits on the left, the finished PDF on the right](docs/tailor.jpg)
 
-1. Reads the description: requirements, conditions that can rule you out, and keywords. Anything the description doesn't literally say is dropped.
-2. Researches the company and similar recent postings. Company claims need a quote found on the page they link to. Keyword counts are made by code on the postings' own text.
-3. Suggests edits:
+Paste a job link or description. Selvedge picks the closest of your LaTeX resumes, suggests edits you approve one by one, and builds the PDF.
+
+1. **Reads the job:** requirements, conditions that can rule you out, and keywords. Anything the description doesn't literally say is dropped.
+2. **Researches the company** and similar recent postings. Company claims need a quote found on the page they link to. Keyword counts are made by code on the postings' own text.
+3. **Suggests edits:**
    - **Hem** makes small ones. Employers, titles, dates and numbers are locked, and every added keyword needs evidence from the same role or project.
    - **Recut** asks what your resume leaves out, then rebuilds it.
-4. Builds the PDF, scores it, and checks what a parser reads back out of it.
+4. **Builds the PDF**, scores it, and checks what a parser reads back out of it.
 
 Every PDF you build is kept under the job's **Versions** tab. Mark the one you apply with as final: it gets a green bar and counts as the resume used for that job.
 
-**Applications** sums up your tracker sheet, read again each time you open Selvedge.
+**Applications** sums up your tracker, a Google Sheet, read again each time you open Selvedge.
+
+![Totals, assessments to finish and applications per week](docs/applications.jpg)
 
 **Background** holds facts you've approved, typed in or found in your Claude chats.
 
+The people, companies and applications in these pictures are invented.
+
 ## Set up
 
+You need:
+
+- **Python 3.13**
+- **[Claude Code](https://code.claude.com/docs)**, signed in with your own paid Claude plan: run `claude`, then type `/login`
+- **LaTeX**, for the PDFs
+  - macOS: `brew install --cask basictex`, open a new Terminal window, then `sudo tlmgr install titlesec enumitem charter`
+  - Debian or Ubuntu: `sudo apt install texlive-latex-extra texlive-fonts-recommended`
+
+Selvedge is developed on a Mac. Linux is untested, Windows isn't expected to work yet, and the new role alerts are Mac only.
+
 ```sh
-uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -r requirements.txt
-claude           # then type /login and choose your Claude plan
+git clone https://github.com/veerefines/selvedge.git && cd selvedge
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp -R "Sample Resumes" "BASE Resumes"    # then swap in your own
+.venv/bin/python app.py                  # and open http://127.0.0.1:5050
 ```
 
-Selvedge runs [Claude Code](https://code.claude.com/docs) with your own Claude plan, so it shares your plan's limits. It ignores API keys and stops if a request would use paid credits. To rule those out completely, keep usage credits off under Settings, Usage on claude.ai. Don't let other people use it through your login.
+`BASE Resumes` stays out of git. Your resumes need the same layout as the samples, an invented person's, because Selvedge finds its way around by those macros. The part of each file name after the last `_` is what Selvedge calls that resume.
 
-Put your LaTeX resumes in a folder named `BASE Resumes`, which stays out of git. They need the same layout as the ones in `Sample Resumes`, an invented person's, because Selvedge finds its way around by those macros. To try it out, copy that folder. The part of each file name after the last `_` is what Selvedge calls that resume.
-
-PDFs need `pdflatex` with the `titlesec`, `enumitem` and `charter` packages. A private copy of BasicTeX is in `.texlive`. If you delete it, install BasicTeX, then run `sudo tlmgr install titlesec enumitem charter`.
+Selvedge shares your Claude plan's limits. It ignores API keys and stops if a request would use paid credits. To rule those out completely, keep usage credits off under Settings, Usage on claude.ai. Don't let other people use it through your login, and don't put it on a public address: it has no accounts or passwords.
 
 To use your Claude chats, export them (Settings, Privacy, Export data) and unzip into a folder named `Claude Export` here.
 
 To see your application tracker, share the Google Sheet as "Anyone with the link, Viewer", open its applications tab, and save that address in `data/sheet.json` as `{"url": "https://docs.google.com/spreadsheets/d/.../edit?gid=..."}`. The tab needs the columns Date Applied, Company, Job Title and Current Stage. Selvedge never writes to it, and doesn't keep recruiter details or notes. Anyone who gets the link can read every tab.
-
-## Run
-
-```sh
-.venv/bin/python app.py    # then open http://127.0.0.1:5050
-.venv/bin/python -m unittest
-```
 
 ## New role alerts
 
@@ -58,11 +73,16 @@ Alerts come as Mac notifications while this Mac is awake; anything missed is pic
 - `watch.py`: finds new roles and sends the alerts. No AI.
 - `ai.py`: the Claude calls. Those that search the web never get resume, profile or chat text.
 - `app.py`, `index.html`: the server and its page.
+- `Sample Resumes/`, `brand/`, `docs/`: the invented resumes, the logo, and the pictures above.
 - `data/`: your jobs, their saved versions, approved facts, and the link to your tracker with its last good copy. Not backed up anywhere.
 
 Resume text, job descriptions, approved facts and the chats you tick are sent to Claude under your Claude account's privacy settings.
 
 The 0-100 score is Selvedge's own: Impact 40, Presentation 30, Competencies 30. It is modelled on VMock's categories, won't match VMock's number, and doesn't predict how an employer's system ranks you. The ATS check only tests whether the PDF can be read.
+
+## Contributing
+
+Bug reports and ideas are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md), and [SECURITY.md](SECURITY.md) for anything that could put people's data at risk.
 
 ## Licence
 

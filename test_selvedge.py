@@ -2,6 +2,7 @@
 import hashlib
 import http.client
 import json
+import re
 import socket
 import sys
 import tempfile
@@ -199,13 +200,21 @@ class Web(unittest.TestCase):
         self.assertEqual(self.web.post("/api/jobs", data="{}", headers={"Host": "127.0.0.1:5050"}).status_code, 403)
         self.assertEqual(self.web.get("/api/jobs/..%2F..", headers={"Host": "127.0.0.1:5050"}).status_code, 404)
 
+    def test_logo_files_and_nothing_else(self):
+        get = lambda path: self.web.get(path, headers={"Host": "127.0.0.1:5050"})
+        for path in ("/favicon.ico", *re.findall(r'"(/brand/[^"]+)"', (e.ROOT / "index.html").read_text())):
+            with get(path) as res:
+                self.assertEqual(res.status_code, 200, path)
+        for path in ("/brand/..%2Fapp.py", "/brand/../app.py", "/brand/missing.svg"):
+            self.assertEqual(get(path).status_code, 404, path)
+
     def test_hem_flow(self):
         before = {p: hashlib.sha256(p.read_bytes()).digest() for p in e.BASE_DIR.glob("*.tex")}
         good, bad = line("Automated warehouse"), line("Reduced report")
         verdict = {**dict.fromkeys(e.CHECKS, True), "note": ""}
         reply = {"base": "Master", "base_reason": "Closest.", "backed_keywords": [],
                  "edits": [{"line": good.id, "new": good.raw.replace("releases", "deployments"), "reason": "r",
-                            "keywords": [{"term": "deployments", "quote": "Automated warehouse releases"}]},
+                            "keywords": [{"term": "deployments", "quote": "Automated warehouse releases with \\tech{GitHub Actions}"}]},
                            {"line": bad.id, "new": bad.raw.replace("20", "95"), "keywords": [], "reason": "r"},
                            {"line": "L1", "new": "x", "keywords": [], "reason": "r"}],
                  "verdicts": [{"line": l.id, **verdict} for l in LINES],
@@ -229,6 +238,7 @@ class Web(unittest.TestCase):
             self.assertNotIn("Fernhill", str(ai.company.call_args) + str(ai.market.call_args))
             job = self.post(f"/api/jobs/{job['id']}/hem", {}).json
             self.assertEqual([bool(c["problems"]) for c in job["draft"]["changes"]], [False, True])
+            self.assertEqual(job["draft"]["changes"][0]["keywords"][0]["quote"], "Automated warehouse releases with GitHub Actions")
             self.assertIn("Rust", job["recut_reasons"][0])
             self.assertEqual([q["shown_by"] for q in job["requirements"]], ["one-click rollbacks", ""])
             self.assertEqual([k["seen"] for k in job["report"]], [[], ["https://a.example"], ["https://a.example"]])

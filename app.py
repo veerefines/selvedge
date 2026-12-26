@@ -9,7 +9,7 @@ from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_file
+from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 import ai
 import engine
@@ -213,6 +213,7 @@ def make_change(cid, kind, line, new, item, job, evidence, light):
         c["new_text"], scope = plain(c["new"]), evidence.scope(line.section, line.scope)
         c["inferred"] = [k["term"] for k in c["keywords"] if engine.has(k["term"], c["new_text"])
                          and engine.backing(k["term"], k["quote"], scope) == "inferred"]
+    c["keywords"], c["source"] = [{**k, "quote": plain(k["quote"])} for k in c["keywords"]], plain(c["source"])  # for reading
     return c
 
 
@@ -281,6 +282,12 @@ def view(job):
 @app.get("/")
 def page():
     return send_file(ROOT / "index.html")
+
+
+@app.get("/brand/<name>")
+@app.get("/favicon.ico")
+def brand(name="favicon.ico"):
+    return send_from_directory(ROOT / "brand", name)
 
 
 @app.get("/api/state")
