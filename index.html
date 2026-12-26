@@ -204,18 +204,45 @@ summary::marker { color: var(--soft); }
 
 /* applications */
 .wide > * { max-width: 1120px; }
-.figures { display: flex; flex-wrap: wrap; gap: 18px 40px; margin-top: 28px; align-items: flex-end; }
+.views { margin-top: 24px; background: var(--mist); flex-wrap: wrap; }
+.bare, .bare:hover { background: none; color: inherit; padding: 0; border-radius: 0; font-weight: inherit; text-align: inherit; }
+.denim { background: var(--twill) var(--deep); color: #fff; border-radius: 18px; padding: 28px clamp(18px, 3vw, 34px) 30px; margin-top: 18px; --quiet: #c3ccf4; }
+.denim .quiet, .denim .figures dt { color: var(--quiet); }
+.denim .switch { background: #ffffff17; flex-wrap: wrap; } .denim .switch button { color: #fff; } .denim .switch [aria-pressed=true] { background: #fff; color: var(--indigo); }
+.waiting { --c: #98a8f5; } .no { --c: #4f5eb5; } .test { --c: var(--tape); } .talk { --c: #23b57a; } .other { --c: #8a90a8; }
+.figures { display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: flex-end; }
 .figures div { display: flex; flex-direction: column-reverse; } .figures dt { color: var(--soft); font-size: 13.5px; }
-.figures dd { font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; } .figures div:first-child dd { font-size: 60px; font-weight: 800; letter-spacing: -.05em; line-height: .95; }
-.weeks { display: flex; gap: 2px; height: 210px; margin-top: 16px; }
-.weeks li { flex: 1; max-width: 64px; display: grid; grid-template: 1fr 24px / minmax(0, 1fr); text-align: center; font-size: 12px; min-width: 0; }
-.weeks .bar { display: flex; flex-direction: column; justify-content: flex-end; border-bottom: 1px solid var(--line); }
-.weeks i { height: calc(var(--n) * (100% - 20px)); background: var(--indigo); border-radius: 4px 4px 0 0; margin: 0 12%; }
-.weeks li:hover i { background: var(--link); }
-.weeks span { color: var(--soft); white-space: nowrap; padding-top: 4px; }
-.spread { display: grid; grid-template-columns: 170px 1fr 92px; gap: 6px 14px; align-items: center; margin-top: 14px; }
-.spread i { height: 14px; width: max(3px, calc(var(--n) * 100%)); background: var(--indigo); border-radius: 0 4px 4px 0; }
-.spread span:last-child, .spread .n { font-size: 13.5px; color: var(--soft); }
+.figures dd { font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; } .figures div:first-child dd { font-size: 72px; font-weight: 800; letter-spacing: -.05em; line-height: .9; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 20px; font-size: 13.5px; } .legend li { display: flex; gap: 8px; align-items: center; }
+.legend i, .cloth i { background: var(--c); border-radius: 3px; width: 14px; height: 14px; }
+.cloth { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 14px 20px; margin-top: 22px; }
+.cloth button { align-self: start; font-size: 13.5px; line-height: 14px; } .cloth button:hover, .bars button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cloth div { display: flex; flex-wrap: wrap; gap: 3px; }
+.cloth i { cursor: pointer; } .cloth i:hover { outline: 2px solid #fff; outline-offset: 1px; }
+.weave i { animation: weave .35s calc(var(--k) * 1.3ms) backwards; }
+@keyframes weave { from { opacity: 0; transform: scale(.2); } }
+.insights { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px 40px; margin-top: 18px; }
+.insights li { border-top: 2px dashed var(--thread); padding-top: 14px; }
+.insights h3 { font-size: 17px; line-height: 1.3; } .insights p { margin: 6px 0 8px; }
+.weeks { display: flex; gap: 2px; margin-top: 22px; overflow-x: auto; }
+.weeks li { flex: 1 0 34px; max-width: 64px; text-align: center; font-size: 12px; }
+.weeks .bar { display: flex; flex-direction: column; justify-content: flex-end; height: 220px; width: 100%; border-bottom: 1px solid #ffffff40; text-align: center; }
+.weeks i { flex: none; height: calc(var(--n) * 196px); background: var(--c); margin: 0 auto 2px; width: min(24px, 80%); } .weeks i:first-of-type { border-radius: 4px 4px 0 0; } .weeks i:last-child { margin-bottom: 0; }
+.weeks .bar:hover i, .hist li:hover i { filter: brightness(1.15); }
+.weeks span { color: var(--quiet); white-space: nowrap; padding-top: 4px; display: block; }
+.days { display: grid; grid-auto-flow: column; grid-template-rows: 18px repeat(7, 26px); grid-auto-columns: 26px; gap: 4px; font-size: 12px; color: var(--soft); width: max-content; }
+.days span { white-space: nowrap; width: 0; } .days span.d { width: 34px; align-self: center; }
+.days i, .days button, .ramp i { background: var(--mist); border-radius: 5px; width: 100%; height: 100%; padding: 0; min-width: 0; }
+.days button:hover { outline: 2px solid var(--tape); outline-offset: 1px; }
+.days .l1, .ramp .l1 { background: #c9d2f7; } .days .l2, .ramp .l2 { background: #8fa0ea; } .days .l3, .ramp .l3 { background: #5063c9; } .days .l4, .ramp .l4 { background: var(--indigo); }
+.ramp { display: flex; gap: 4px; align-items: center; margin-top: 12px; font-size: 13.5px; color: var(--soft); } .ramp i { width: 16px; height: 16px; border-radius: 4px; } .ramp i:first-of-type { margin-left: 6px; } .ramp i:last-of-type { margin-right: 6px; }
+.hist { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 2px; margin-top: 10px; max-width: 760px; font-size: 12px; text-align: center; }
+.hist .bar { height: 130px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line); }
+.hist i { width: min(24px, 80%); height: calc(var(--n) * 108px); background: var(--indigo); border-radius: 4px 4px 0 0; } .hist span { color: var(--soft); padding-top: 4px; display: block; }
+.bars { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr) max-content; gap: 12px 18px; align-items: center; margin-top: 22px; }
+.bars .bar { display: flex; gap: 2px; } .bars i { flex: none; height: 18px; width: calc(var(--n) * (100% - 8px)); min-width: 3px; background: var(--c); } .bars i:last-child { border-radius: 0 4px 4px 0; }
+.bars .quiet { font-size: 13.5px; }
+.hint { position: fixed; z-index: 6; pointer-events: none; background: #fff; color: var(--ink); border-radius: 10px; padding: 9px 13px; font-size: 13.5px; line-height: 1.45; white-space: pre-line; max-width: 300px; box-shadow: 0 10px 30px -8px #0a1040aa, 0 0 0 1px var(--line); }
 .scroll { overflow-x: auto; margin-top: 12px; }
 .filters { margin-top: 12px; } .filters input { flex: 1 1 220px; width: auto; } .filters select { flex: 0 1 190px; min-width: 0; }
 .apps { min-width: 720px; } .apps td:first-child { font-weight: 400; white-space: nowrap; } .apps th:nth-child(3) { width: 42%; }
@@ -259,7 +286,8 @@ summary::marker { color: var(--soft); }
   .head, .view { padding-left: 18px; padding-right: 18px; } .score { grid-template-columns: auto; } .score p { grid-column: 1; }
   .tools, .buildbar { margin-left: 0; margin-right: 0; padding-left: 14px; padding-right: 14px; }
   .paper, .tip, .blocked, .left > .errors, .left > .notice { margin-left: 10px; margin-right: 10px; } .paper { padding: 22px 16px; }
-  .spread { grid-template-columns: 118px 1fr 78px; } .weeks span { font-size: 11px; }
+  .cloth { grid-template-columns: minmax(0, 1fr); gap: 6px; } .cloth div { margin-bottom: 12px; }
+  .bars { grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; } .bars .bar { grid-column: 1 / 3; grid-row: auto; margin-bottom: 10px; } .bars .quiet { grid-column: 2; } .bars > .bar { order: 0; }
   .between { flex-wrap: wrap; } .meter { grid-template-columns: 104px 1fr auto; } .parts { padding-left: 0; } .bullet ul { columns: 1; }
 }
 </style>
@@ -279,7 +307,7 @@ summary::marker { color: var(--soft); }
 <script>
 "use strict";
 const $ = id => document.getElementById(id), main = $("main");
-let state = {}, job = null, picked = new Set(), draftText = "", draftUrl = "", working = false, under = null, tab = "PDF", pane = "edits", swap, nagUntil = 0, fetchNow = false, reopen, sheet = null, sheetAt = 0, sheetBusy = null, drawSheet = null;
+let state = {}, job = null, picked = new Set(), draftText = "", draftUrl = "", working = false, under = null, tab = "PDF", pane = "edits", swap, nagUntil = 0, fetchNow = false, reopen, sheet = null, woven = false, sheetAt = 0, sheetBusy = null, drawSheet = null;
 const choices = {};  // what's ticked per job, until its suggestions change
 
 // Text always goes in as text, never as HTML: job pages, websites and Claude's answers aren't trusted markup.
@@ -693,42 +721,134 @@ function loadSheet() {
 const onDay = (iso, how = {month: "short", day: "numeric"}) => new Date(iso + "T12:00").toLocaleDateString(undefined, how);
 function applications() {
   const top = h("div"), body = h("tbody"), shown = h("p.quiet.small", {role: "status", style: "margin-top:12px"});
+  let view = kept("sheetView") || "overview", only = null;  // only: the part of a chart that was clicked, as {label, show}
   const find = h("input", {type: "text", placeholder: "Search company or role", "aria-label": "Search applications", oninput: () => list()});
   const pick = {stage: "Any stage", company: "Any company", resume: "Any resume"};
   const selects = Object.fromEntries(Object.keys(pick).map(k => [k, h("select", {"aria-label": pick[k], onchange: () => list()})]));
-  const clear = h("button.text", {onclick: () => { find.value = ""; Object.values(selects).forEach(s => s.value = ""); list(); }}, "Clear");
-  const all = h("section.part", null, h("h2", null, "Every application"), h("div.row.filters", null, find, Object.values(selects), clear), shown,
+  const clear = h("button.text", {onclick: () => { find.value = ""; Object.values(selects).forEach(s => s.value = ""); only = null; list(); }}, "Clear");
+  const chip = h("span.chip");
+  const all = h("section.part", null, h("h2", null, "Every application"), h("div.row.filters", null, chip, find, Object.values(selects), clear), shown,
     h("div.scroll", {tabIndex: 0, role: "region", "aria-label": "Applications table"}, h("table.apps", null, h("thead", null, h("tr", null, ["Applied", "Company", "Role", "Stage", "Resume used"].map(t => h("th", {scope: "col"}, t)))), body)));
   const value = {stage: r => r.stage || "No stage", company: r => r.company, resume: r => r.resume || "Not recorded"}, same = x => x.toLowerCase();
   let drawn = "";
 
   function list() {
     const words = same(find.value).split(/\s+/).filter(Boolean);
-    const rows = sheet.rows.filter(r => words.every(w => same(`${r.company} ${r.role}`).includes(w)) && Object.entries(selects).every(([k, s]) => !s.value || same(value[k](r)) === s.value));
-    clear.hidden = !words.length && Object.values(selects).every(s => !s.value);
+    const rows = sheet.rows.filter(r => (!only || fits(r, only.show)) && words.every(w => same(`${r.company} ${r.role}`).includes(w)) && Object.entries(selects).every(([k, s]) => !s.value || same(value[k](r)) === s.value));
+    clear.hidden = !only && !words.length && Object.values(selects).every(s => !s.value);
+    chip.hidden = !only;
+    if (only) chip.replaceChildren(h("span", null, only.label), h("button", {onclick: () => { only = null; list(); }}, "Remove"));
     shown.textContent = rows.length ? `${count(rows.length, "application")}, newest first` : "No applications match.";
     body.replaceChildren(...rows.sort((a, b) => b.date.localeCompare(a.date)).map(r => h("tr", null, h("td", null, r.date ? onDay(r.date) : "No date"), h("td", null, r.company),
       h("td", null, link(r.url || r.apply_url, r.role || "Posting"), r.job && [" ", h("a.small", {href: "#job/" + r.job, style: "white-space:nowrap"}, "Open in Selvedge")]),
       h("td" + (/^rejected$/i.test(r.stage) ? ".quiet" : /interview|offer|^oa /i.test(r.stage) ? ".st-added" : ""), null, value.stage(r)), h("td" + (r.resume ? "" : ".quiet"), null, value.resume(r)))));
   }
-  function details() {
-    const s = sheet.summary, most = Math.max(...s.weeks.map(w => w.n), 1), today = new Date().toLocaleDateString("sv");  // sv prints YYYY-MM-DD
-    const figures = {"Applications": s.total, "This week": s.week, "Waiting to hear": s.waiting, "Got an assessment": s.assessments, "Got an interview": s.interviews, "Offers": s.offers, "Rejected": s.rejected};
-    return [
-      h("dl.figures", null, Object.entries(figures).map(([k, n]) => h("div", null, h("dt", null, k), h("dd", null, String(n))))),
-      h("p.quiet.small", {style: "margin-top:14px"}, `At ${count(s.companies, "company", "companies")}. Assessments and interviews still count after a rejection.`),
-      s.todo.length > 0 && h("section.part", null, h("h2", null, "Assessments to finish"), h("ul", {style: "margin-top:8px"}, s.todo.map(t => h("li.claim.row", null,
-        h("div", {style: "flex:1;min-width:220px"}, h("b", null, t.company), " ", link(t.url, t.role)),
-        t.done ? h("span.small", null, `Finished ${onDay(t.done)}, but the stage still says received`)
-          : t.due ? h("span.small" + (t.due < today ? ".flag" : ""), null, `${t.due < today ? "Was due" : "Due"} ${onDay(t.due)}`) : h("span.small.quiet", null, "No due date in the sheet"))))),
-      h("section.part", null, h("h2", null, "Applications per week"), h("ul.weeks", null, s.weeks.map((w, i) => { const month = i === 0 || w.start.slice(0, 7) !== s.weeks[i - 1].start.slice(0, 7);
-        return h("li", {title: `Week of ${onDay(w.start)}: ${w.n}`, "aria-label": `Week of ${onDay(w.start)}: ${w.n}`}, h("div.bar", null, w.n > 0 && String(w.n), h("i", {style: `--n:${w.n / most}`})), h("span", null, month ? onDay(w.start) : "")); })),
-        s.undated > 0 && h("p.quiet.small", null, `${s.undated} more ${s.undated === 1 ? "has" : "have"} no usable date in the sheet.`)),
-      h("section.part", null, h("h2", null, "Where they stand"), h("div.spread", null, s.stages.map(x => [h("span", null, x.name), h("i", {style: `--n:${x.n / Math.max(...s.stages.map(y => y.n))}`}), h("span.n", null, `${x.n} (${(100 * x.n / s.total).toFixed(x.n / s.total < .1 ? 1 : 0)}%)`)]))),
-      h("section.part", null, h("h2", null, "Resume used"), h("p.quiet.small", null, "From Resume Version in your sheet, or the version you marked final in Selvedge. A handful of applications is too few to compare resumes."),
-        h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, ["Resume", "Applications", "Got an assessment, interview or offer", "Rejected"].map(t => h("th", {scope: "col"}, t)))),
-          h("tbody", null, s.resumes.map(x => h("tr", null, h("td", null, x.name), h("td", null, String(x.n)), h("td", null, `${x.forward} of ${x.n}`), h("td", null, `${x.rejected} of ${x.n}`)))))))].flat(3).filter(Boolean);
+  const words = {waiting: "Waiting to hear", no: "Rejected", test: "Assessment", talk: "Interview or offer", other: "Another stage"}, order = Object.keys(words);
+  const fits = (r, show) => Object.entries(show).every(([k, v]) => k === "over" ? r.days > v : k === "within" ? r.yes_days != null && r.yes_days <= v : k === "since" ? r.on >= v : k === "until" ? r.on && r.on <= v : k === "from" ? r.days >= v
+    : k === "to" ? r.days != null && r.days <= v : typeof v === "string" ? same(String(r[k] || "")) === same(v) : r[k] === v);
+  const open = (label, show) => { only = {label, show}; find.value = ""; Object.values(selects).forEach(s => s.value = ""); turn("list"); main.scrollIntoView({block: "start"}); };
+  const tally = rows => order.map(k => [k, rows.filter(r => r.outcome === k).length]).filter(x => x[1]);
+  const spell = rows => tally(rows).map(([k, n]) => `${words[k]}: ${n}`).join("\n");
+  const groups = (rows, key) => { const m = new Map(); for (const r of rows) { const k = same(key(r)); m.has(k) ? m.get(k).rows.push(r) : m.set(k, {name: key(r), rows: [r]}); } return [...m.values()]; };
+  const legend = () => h("ul.legend", null, tally(sheet.rows).map(([k, n]) => h("li", null, h("i." + k), `${words[k]} (${n})`)));
+  const toggle = (label, options, key, redraw) => { const now = options[kept(key)] ? kept(key) : Object.keys(options)[0];
+    return h("div.switch", {role: "group", "aria-label": label}, Object.keys(options).map(k => h("button", {"aria-pressed": String(k === now), onclick: e => { kept(key, k); e.target.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === e.target))); redraw(k); }}, options[k]))); };
+  const chosen = (key, options) => options[kept(key)] ? kept(key) : Object.keys(options)[0];
+  const byDate = (a, b) => (a.on || "9").localeCompare(b.on || "9");
+
+  // One patch per application. Regrouping moves the same patches, so you can follow them.
+  function cloth() {
+    const ways = {month: "By month", outcome: "By outcome", kind: "By kind of role"}, box = h("div.cloth" + (woven ? "" : ".weave"));
+    const rows = [...sheet.rows].sort(byDate);
+    const cells = new Map(rows.map((r, k) => [r, h("i." + r.outcome, {style: `--k:${k}`, "data-tip": [r.company, r.role, r.stage + (r.outcome === "no" && r.forward ? ", after getting further" : ""), r.on ? "Applied " + onDay(r.on) : "No date"].filter(Boolean).join("\n"), onclick: () => open(r.company, {company: r.company})})]));
+    woven = true;
+    function lay(way, move) {
+      const was = move && new Map([...cells.values()].map(c => [c, c.getBoundingClientRect()]));
+      const key = {month: r => r.on ? r.on.slice(0, 7) : "", outcome: r => r.outcome, kind: r => r.kind}[way], sets = groups(rows, key);
+      if (way === "outcome") sets.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)); else if (way === "kind") sets.sort((a, b) => (a.name === "Other") - (b.name === "Other") || b.rows.length - a.rows.length);
+      if (move) box.classList.remove("weave");
+      box.replaceChildren(...sets.flatMap(g => {
+        const name = way === "outcome" ? words[g.name] : way === "kind" ? g.name : g.name ? onDay(g.name + "-15", {month: "long"}) : "No date";
+        const show = way === "month" ? g.name ? {since: g.name + "-01", until: g.name + "-31"} : {on: ""} : {[way]: g.name};
+        return [h("button.bare", {onclick: () => open(name, show), "data-tip": spell(g.rows)}, `${name} (${g.rows.length})`), h("div", {"aria-hidden": "true"}, g.rows.map(r => cells.get(r)))];
+      }));
+      if (move && !matchMedia("(prefers-reduced-motion: reduce)").matches) for (const [c, from] of was) {
+        const to = c.getBoundingClientRect();
+        c.animate([{transform: `translate(${from.x - to.x}px, ${from.y - to.y}px)`}, {transform: "none"}], {duration: 650, easing: "cubic-bezier(.3, .9, .3, 1)"});
+      }
+    }
+    lay(chosen("clothBy", ways));
+    return [h("div.row", {style: "margin-top:30px"}, legend(), h("div.push", null, toggle("Group the patches", ways, "clothBy", way => lay(way, true)))), box];
   }
+  function overview() {
+    const s = sheet.summary, today = new Date().toLocaleDateString("sv");  // sv prints YYYY-MM-DD
+    const figures = {"Applications": s.total, "This week": s.week, "Waiting to hear": s.waiting, "Got an assessment": s.assessments, "Got an interview": s.interviews, "Offers": s.offers, "Rejected": s.rejected};
+    const note = t => t.what === "interview" ? !t.due ? ["Add the interview date to your sheet"] : t.due < today ? [`Interview was ${onDay(t.due)}. Update the stage`, 1] : [`Interview ${onDay(t.due)}`]
+      : t.done ? [`Finished ${onDay(t.done)}, but the stage still says received`] : !t.due ? ["No due date in the sheet"] : t.due < today ? [`Assessment was due ${onDay(t.due)}`, 1] : [`Assessment due ${onDay(t.due)}`];
+    return [
+      h("section.denim", null, h("dl.figures", null, Object.entries(figures).map(([k, n]) => h("div", null, h("dt", null, k), h("dd", null, String(n))))),
+        h("p.quiet.small", {style: "margin-top:14px"}, `At ${count(s.companies, "company", "companies")}. Each patch below is one application. Assessments and interviews above still count after a rejection.`), cloth()),
+      s.todo.length > 0 && h("section.part", null, h("h2", null, "Needs your attention"), h("ul", {style: "margin-top:8px"}, s.todo.map(t => { const [text, late] = note(t);
+        return h("li.claim.row", null, h("div", {style: "flex:1;min-width:220px"}, h("b", null, t.company), " ", link(t.url, t.role)), h("span.small" + (late ? ".flag" : ""), null, text)); }))),
+      s.insights.length > 0 && h("section.part", null, h("h2", null, "What your data says"), h("ul.insights", null, s.insights.map(x => h("li", null, h("h3", null, x.title), h("p", null, x.text),
+        Object.keys(x.show).length > 0 && h("button.text.small", {onclick: () => open(x.title, x.show)}, "See these applications")))))];
+  }
+  function timing() {
+    const rows = sheet.rows.filter(r => r.on).sort(byDate), s = sheet.summary;
+    if (!rows.length) return [h("p.part", null, "No application has a usable date yet, so there's nothing to place in time.")];
+    const iso = d => d.toLocaleDateString("sv"), step = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; }, noon = t => new Date(t + "T12:00"), monday = t => { const d = noon(t); return step(d, -((d.getDay() + 6) % 7)); };
+    const today = iso(new Date()), end = [today, rows.at(-1).on].sort().at(-1), starts = [];
+    for (let d = monday(rows[0].on); iso(d) <= end; d = step(d, 7)) starts.push(d);
+    const on = new Map(groups(rows, r => r.on).map(g => [g.name, g.rows])), busiest = [...on].reduce((a, b) => b[1].length > a[1].length ? b : a), top = busiest[1].length;
+    const newMonth = i => i === 0 || starts[i].getMonth() !== starts[i - 1].getMonth();
+    const calendar = h("div.days", null, h("span"), ["Mon", "", "Wed", "", "Fri", "", "Sun"].map(d => h("span.d", null, d)), starts.map((w, i) => [h("span", null, newMonth(i) ? w.toLocaleDateString(undefined, {month: "short"}) : ""),
+      [0, 1, 2, 3, 4, 5, 6].map(n => { const day = iso(step(w, n)), got = on.get(day), label = `${onDay(day, {weekday: "long", month: "short", day: "numeric"})}: ${got ? got.length : 0}`;
+        return day > end ? h("i", {style: "visibility:hidden"}) : got ? h("button.l" + Math.ceil(4 * Math.sqrt(got.length / top)), {"aria-label": label, "data-tip": label, onclick: () => open(onDay(day), {on: day})}) : h("i", {"data-tip": label}); })]));
+    const weeks = starts.map(w => ({from: iso(w), to: iso(step(w, 6)), rows: rows.filter(r => r.on >= iso(w) && r.on <= iso(step(w, 6)))})), most = Math.max(...weeks.map(w => w.rows.length));
+    const bins = k => Array.from({length: 11}, (_, i) => sheet.rows.filter(r => r.outcome === k && r.days != null && Math.min(Math.floor(r.days / 7), 10) === i).length);
+    const no = bins("no"), wait = bins("waiting"), tall = Math.max(...no, ...wait, 1), sum = x => x.reduce((a, b) => a + b, 0);
+    const hist = (k, data, unit) => h("ul.hist", null, data.map((n, i) => { const label = `${i === 10 ? "70 days or more" : `${7 * i} to ${7 * i + 6} days`}: ${n}`, show = {outcome: k, from: 7 * i, ...(i < 10 && {to: 7 * i + 6})};
+      return h("li", null, h("button.bare.bar", {style: "width:100%", disabled: !n, "aria-label": label, "data-tip": label, onclick: () => open(`${unit}, ${label.split(":")[0]}`, show)}, n > 0 && String(n), h("i", {style: `--n:${n / tall}`})), h("span", null, i === 10 ? "70+" : String(7 * i))); }));
+    return [
+      h("section.part", null, h("h2", null, "The days you applied"), h("p.quiet", null, `${count(on.size, "day")} with at least one application. The busiest was ${onDay(busiest[0])}, with ${top}.`),
+        h("div.scroll", {tabIndex: 0, role: "region", "aria-label": "Calendar of applications", style: "padding:3px"}, calendar), h("div.ramp", null, "Fewer", ["", ".l1", ".l2", ".l3", ".l4"].map(c => h("i" + c)), "More")),
+      h("section.denim", {style: "margin-top:40px"}, h("h2", null, "How each week turned out"), h("p.quiet", {style: "margin-bottom:14px"}, "By the week you applied. Recent weeks are still open, so more answers will come."), legend(),
+        h("ul.weeks", null, weeks.map((w, i) => { const label = `Week of ${onDay(w.from)}: ${w.rows.length}`;
+          return h("li", null, h("button.bare.bar", {disabled: !w.rows.length, "aria-label": label + ". " + spell(w.rows).replaceAll("\n", ", "), "data-tip": label + "\n" + spell(w.rows), onclick: () => open(`Week of ${onDay(w.from)}`, {since: w.from, until: w.to})},
+            w.rows.length > 0 && h("b", null, String(w.rows.length)), tally(w.rows).reverse().map(([k, n]) => h("i." + k, {style: `--n:${n / most}`}))), h("span", null, newMonth(i) ? onDay(w.from) : "")); }))),
+      sum(no) + sum(wait) > 0 && h("section.part", null, h("h2", null, "How long answers take"), h("p.quiet", null, "Each bar is one week, and the number under it is the day that week starts, counting from when you applied."),
+        h("h3", {style: "margin-top:22px"}, `When rejections came (${sum(no)} with a date, of ${s.rejected})`), hist("no", no, "Rejected"),
+        h("h3", {style: "margin-top:26px"}, `How long the rest have waited (${sum(wait)} of ${s.waiting})`), hist("waiting", wait, "Waiting")),
+      s.undated > 0 && h("p.quiet.small.part", null, `${count(s.undated, "application")} with no usable date ${s.undated === 1 ? "is" : "are"} left out of this page.`)];
+  }
+  function compare() {
+    const ways = {company: "Company", source: "Source", kind: "Kind of role", stage: "Stage", resume: "Resume"}, box = h("div");
+    const none = {company: "No company", stage: "No stage"};
+    function lay(way) {
+      const all = groups(sheet.rows, r => r[way] || none[way] || "Not recorded").sort((a, b) => b.rows.length - a.rows.length), top = all.slice(0, 15), rest = all.slice(15), most = top[0].rows.length;
+      box.replaceChildren(h("div.bars", null, top.map(g => { const further = g.rows.filter(r => r.forward).length, show = {[way]: g.rows[0][way]};
+        return [h("button.bare", {onclick: () => open(g.name, show)}, g.name), h("div.bar", {"data-tip": `${g.name}: ${g.rows.length}\n${spell(g.rows)}`}, tally(g.rows).map(([k, n]) => h("i." + k, {style: `--n:${n / most}`}))),
+          h("span.quiet", null, `${further} of ${g.rows.length} got further`)]; })),
+        rest.length ? h("p.quiet.small", {style: "margin-top:18px"}, `${rest.length} more, with ${count(rest.reduce((n, g) => n + g.rows.length, 0), "application")} between them, are in the list.`) : "");
+    }
+    lay(chosen("compareBy", ways));
+    return [h("section.denim", null, h("div.row", null, h("h2", null, "Compare your applications"), h("div.push", null, toggle("Compare by", ways, "compareBy", lay))), h("div", {style: "margin-top:18px"}, legend()), box),
+      h("p.quiet.small", {style: "margin-top:16px"}, "“Got further” means an assessment, interview or offer, even if a rejection followed. A gap of two or three applications is usually chance, so read these as hints.")];
+  }
+  const views = {overview: "Overview", timing: "Timing", compare: "Compare", list: "All applications"};
+  const tabs = h("div.switch.views", {role: "group", "aria-label": "View"}, Object.keys(views).map(k => h("button", {onclick: () => { only = null; turn(k); }}, views[k])));
+  function turn(k) {
+    view = views[k] ? k : "overview"; kept("sheetView", view); hint.hidden = true;
+    [...tabs.children].forEach((b, i) => b.setAttribute("aria-pressed", String(Object.keys(views)[i] === view)));
+    all.hidden = view !== "list"; info.hidden = !all.hidden;
+    if (view === "list") list(); else info.replaceChildren(...{overview, timing, compare}[view]().flat(3).filter(Boolean));
+  }
+  // Every value in a hint is also on the page, in a label or in the list.
+  const hint = h("div.hint", {hidden: true, "aria-hidden": "true"});
+  const point = e => { const on = e.target.closest && e.target.closest("[data-tip]"); hint.hidden = !on; if (!on) return;
+    hint.textContent = on.dataset.tip; const at = on.getBoundingClientRect(), me = hint.getBoundingClientRect();
+    hint.style.left = Math.max(8, Math.min(at.x + at.width / 2 - me.width / 2, innerWidth - me.width - 8)) + "px"; hint.style.top = (at.y - me.height - 8 < 4 ? at.bottom + 8 : at.y - me.height - 8) + "px"; };
+
   drawSheet = () => {
     const ready = sheet && sheet.summary, when = ready && new Date(sheet.updated), fresh = when && Date.now() - when < 60000;
     top.replaceChildren(h("div.row", null, h("p.quiet", {role: "status"}, !ready ? sheet && sheet.error ? "" : "Reading your Google Sheet." : `${sheet.error ? "Saved copy from" : "Updated"} ${fresh && !sheet.error ? "just now" : when.toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}, from your Google Sheet.`),
@@ -743,12 +863,12 @@ function applications() {
       s.replaceChildren(h("option", {value: ""}, pick[k]), ...[...names].sort((a, b) => a[1].localeCompare(b[1])).map(([v, t]) => h("option", {value: v}, t)));
       s.value = names.has(was) ? was : "";
     }
-    info.replaceChildren(...details()); list(); all.hidden = false;
+    tabs.hidden = false; turn(view);
   };
-  const info = h("div");
-  all.hidden = true;
+  const info = h("div", {onmouseover: point, onmouseleave: () => hint.hidden = true, onfocusin: point, onfocusout: () => hint.hidden = true});
+  all.hidden = tabs.hidden = true;
   main.className = "panel plain wide";
-  main.replaceChildren(h("h1", null, "Applications"), top, info, all);
+  main.replaceChildren(h("h1", null, "Applications"), top, tabs, info, all, hint);
   if (Date.now() - sheetAt > 30000) loadSheet();
   drawSheet();
 }

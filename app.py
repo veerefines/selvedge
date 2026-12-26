@@ -326,9 +326,11 @@ def applications():
         n = final(j["id"])
         jobs.append({**{k: j[k] for k in ("id", "url", "company", "role")},
                      "resume": read(version_path(j["id"], n) / "version.json")["state"]["base"] if n else ""})
-    rows = tracker.match(kept["rows"], jobs)
-    return jsonify(updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, date.today()),
-                   rows=[{k: r[k] for k in ("date", "company", "role", "stage", "resume", "url", "apply_url", "job")} for r in rows])
+    today = date.today()
+    rows = tracker.enrich(tracker.match(kept["rows"], jobs), today)
+    return jsonify(updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, today),
+                   rows=[{k: r[k] for k in ("date", "on", "company", "role", "stage", "resume", "url", "apply_url", "job", "source",
+                                         "kind", "outcome", "forward", "days", "yes_days")} for r in rows])
 
 
 @app.get("/jobs/<job_id>/resume.<kind>")

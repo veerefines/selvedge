@@ -7,19 +7,33 @@ import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
+from statistics import median, quantiles
 
 from engine import ResumeError
 
-# What we keep: our name -> the sheet's column. Recruiter names, emails and notes are never kept.
+# What we keep: our name -> the sheet's column. Recruiter names, emails and note text are never kept.
 NEEDED = {"date": "Date Applied", "company": "Company", "role": "Job Title", "stage": "Current Stage"}
 USEFUL = {"resume": "Resume Version", "url": "Job URL", "apply_url": "Application URL", "oa_received": "OA Received Date",
           "oa_due": "OA Due Date", "oa_done": "OA Completed Date", "interview_received": "Interview Received Date",
           "interview": "Interview Date"}
 DATES = ("date", "oa_received", "oa_due", "oa_done", "interview_received", "interview")
 FORMATS = ("%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d", "%b %d, %Y", "%d %b %Y")
-ORDER = ("application sent", "awaiting referral", "waiting for referral", "oa received", "oa completed", "interview received",
-         "interview scheduled", "interview completed", "offer", "rejected")
-UNKNOWN = "Not recorded"
+# Read when the sheet has them, without a word when it doesn't.
+EXTRA = {"source": "Source"}
+# A rejection's date is often only written in these. The date is kept, the rest of the text never is.
+SAID = ("next action", "notes")
+REJECTED = re.compile(r"\breject\w*[^.;]{0,25}?(\d{1,2}/\d{1,2}/\d{4})", re.I)
+KINDS = (  # by job title, first match wins
+    ("AI and machine learning", r"\b(ai|ml|genai|llms?|nlp)\b|machine learning|deep learning|artificial|robotic|perception|computer vision"),
+    ("Product and design", r"\bproduct (manage|design|owner)|\bu[ix]\b"),
+    ("Data", r"\bdata|analytics"),
+    ("Security", r"secur|cyber"),
+    ("Cloud and systems", r"cloud|infrastructure|platform|devops|\bsre\b|reliability|\bsystems?\b|network|embedded|firmware|kernel"),
+    ("Web and mobile", r"full.?stack|front.?end|\bweb\b|mobile|\bios\b|android"),
+    ("Software engineering", r"software|developer|\bsde\b|\bswe\b|back.?end|application development"),
+    ("Solutions and consulting", r"solution|forward deploy|consult|advisory|business|strateg|sales"),
+    ("IT and support", r"\bit\b|information technology|support|operations"),
+)
 
 
 def fetch(link):
@@ -60,12 +74,14 @@ def parse(text):
     lost = [c for c in NEEDED.values() if tidy(c) not in head]
     if lost:
         raise ResumeError(f"The sheet has no column called {' or '.join(lost)}. Was it renamed?")
-    at = {k: head.index(tidy(c)) for k, c in (NEEDED | USEFUL).items() if tidy(c) in head}
+    at = {k: head.index(tidy(c)) for k, c in (NEEDED | USEFUL | EXTRA).items() if tidy(c) in head}
+    said = [head.index(c) for c in SAID if c in head]
     rows = []
     for cells in table[top + 1:]:
-        row = {k: " ".join(cells[at[k]].split()) if k in at and at[k] < len(cells) else "" for k in NEEDED | USEFUL}
+        row = {k: " ".join(cells[at[k]].split()) if k in at and at[k] < len(cells) else "" for k in NEEDED | USEFUL | EXTRA}
         if row["company"] or row["role"]:
-            rows.append({**row, **{k: day(row[k]) for k in DATES}})
+            found = next((m[1] for i in said if i < len(cells) and (m := REJECTED.search(cells[i]))), "")
+            rows.append({**row, **{k: day(row[k]) for k in DATES}, "rejected": day(found)})
     if not rows:
         raise ResumeError("The sheet has no applications in it.")
     return rows, [c for k, c in USEFUL.items() if k not in at]
@@ -99,35 +115,103 @@ def match(rows, jobs):
     return rows
 
 
-def summary(rows, today):
-    stage = lambda r: r["stage"].casefold()
-    offer = lambda r: "offer" in stage(r)
-    # The stage only says where things are now, so a rejection after an interview is counted from its dates.
-    interview = lambda r: "interview" in stage(r) or bool(r["interview_received"] or r["interview"])
-    test = lambda r: stage(r).startswith("oa ") or bool(r["oa_received"] or r["oa_done"])
-    total = lambda check, among=rows: sum(map(check, among))
+def outcome(stage):
+    """Each application counts once, by where it stands now."""
+    s = stage.casefold()
+    if s == "rejected":
+        return "no"
+    if "offer" in s or "interview" in s:
+        return "talk"
+    return "test" if s.startswith("oa ") else "waiting" if s == "application sent" else "other"
+
+
+def enrich(rows, today):
+    """Rows with what the charts need: outcome, kind of role, and days between dates.
+    `on` is a date that can be trusted: a mistyped year would stretch the charts over decades."""
+    out = []
+    for r in rows:
+        r = {**dict.fromkeys((*NEEDED, *USEFUL, *EXTRA, "rejected"), ""), **r}  # a saved copy can be from before a column was read
+        on = date.fromisoformat(r["date"]) if r["date"] else None
+        if on and not today - timedelta(730) <= on <= today + timedelta(1):
+            on = None
+        since = lambda iso: gap if on and iso and (gap := (date.fromisoformat(iso) - on).days) >= 0 else None
+        now, title = outcome(r["stage"]), r["role"].casefold()
+        # The stage only says where things are now, so a rejection after an interview is known from its dates.
+        test = now == "test" or bool(r["oa_received"] or r["oa_done"])
+        talk = now == "talk" or bool(r["interview_received"] or r["interview"])
+        out.append({**r, "on": on.isoformat() if on else "", "outcome": now, "test": test, "talk": talk, "forward": test or talk,
+                    "kind": next((k for k, p in KINDS if re.search(p, title)), "Other"),
+                    "days": since(r["rejected"]) if now == "no" else since(today.isoformat()) if now == "waiting" else None,
+                    "yes_days": since(min(filter(None, (r["oa_received"], r["interview_received"])), default=""))})
+    return out
+
+
+def insights(rows, today):
+    """What the numbers support, as [{"title", "text", "show"}]. Each needs enough applications behind it, or it's left out.
+    Nothing here ranks sources, weekdays or kinds of role: too few applications move forward for that to mean anything."""
+    out, short = [], lambda iso: f"{date.fromisoformat(iso).day} {date.fromisoformat(iso):%b}"
+    add = lambda title, text, **show: out.append({"title": title, "text": text, "show": show})
+    forward = [r for r in rows if r["forward"]]
+
+    yes = [r for r in forward if r["yes_days"] is not None]
+    quick = [r for r in yes if r["yes_days"] <= 1]
+    if len(yes) >= 8 and 2 * len(quick) >= len(yes):
+        add("Good news comes fast", f"{len(quick)} of the {len(yes)} invitations with usable dates came within a day of applying, "
+            f"from {len({r['company'].casefold() for r in quick})} companies. Check your email the day after you apply.", within=1)
+
+    no = [r["days"] for r in rows if r["outcome"] == "no" and r["days"] is not None]
+    if len(no) >= 20:
+        _, half, most = (round(q) for q in quantiles(no, n=4, method="inclusive"))
+        waiting = [r for r in rows if r["outcome"] == "waiting"]
+        old = [r for r in waiting if r["days"] is not None and r["days"] > most]
+        add(f"Half of rejections take {half} {'day' if half == 1 else 'days'} or less", f"Three quarters come within {most} days, going by the {len(no)} with a date. "
+            f"{len(old)} of your {len(waiting)} waiting applications are older than that. They can still answer, but don't hold back for them.", outcome="waiting", over=most)
+
+    if len(forward) >= 5:
+        by = Counter(r["company"].casefold() for r in forward)
+        top, n = by.most_common(1)[0]
+        theirs = [r for r in forward if r["company"].casefold() == top]
+        invited = {r["oa_received"] for r in theirs}
+        same = f", all invited on {short(invited.pop())}, so that may be a single test" if len(invited) == 1 and "" not in invited else ""
+        add(f"{len(by)} companies are behind all your progress", f"{len(forward)} applications reached an assessment or interview."
+            + (f" {theirs[0]['company']} accounts for {n}{same}." if n > 1 else ""), forward=True)
+
+    done = [r for r in rows if r["stage"].casefold() == "oa completed"]
+    if done:
+        dates = [r["oa_done"] for r in done if r["oa_done"]]
+        add(f"{len(done)} finished {'assessment is' if len(done) == 1 else 'assessments are'} waiting for a result",
+            (f"The earliest was finished on {short(min(dates))}. " if dates else "") + "These are your warmest leads, so follow up here first.", stage=done[0]["stage"])
+
+    many = Counter(r["company"].casefold() for r in rows if r["company"])
+    if many and (top := many.most_common(1)[0])[1] >= 5:
+        repeat = [n for n in many.values() if n > 1]
+        name = next(r["company"] for r in rows if r["company"].casefold() == top[0])
+        add(f"{name} has {top[1]} of your applications", f"{len(repeat)} companies got more than one, {sum(repeat)} of {len(rows)} applications in all.", company=name)
 
     monday = today - timedelta(today.weekday())
-    # A mistyped year would stretch the chart over decades, so dates far off count as undated.
-    dated = [d for r in rows if r["date"] and today - timedelta(730) <= (d := date.fromisoformat(r["date"])) <= today + timedelta(1)]
-    weeks, first = Counter(d - timedelta(d.weekday()) for d in dated), min(dated, default=today)
-    first, last = first - timedelta(first.weekday()), max([monday, *weeks])
+    week = Counter((d := date.fromisoformat(r["on"])) - timedelta(d.weekday()) for r in rows if r["on"])
+    past = [week[monday - timedelta(7 * n)] for n in range(1, 9)]
+    if min(week, default=monday) <= monday - timedelta(56):
+        usual = round(median(past))
+        add(f"{week[monday]} sent this week", f"A typical week in the last eight had {usual}, and the busiest had {max(past)}.", since=monday.isoformat())
 
-    names = {}  # the first spelling wins, so "swe" and "SWE" are one resume
-    tally = lambda key, blank: Counter(names.setdefault((r[key] or blank).casefold(), r[key] or blank) for r in rows)
-    stages, used = tally("stage", "No stage"), tally("resume", UNKNOWN)
-    place = lambda s: ORDER.index(s.casefold()) if s.casefold() in ORDER else len(ORDER)
-    own = {u: [r for r in rows if (r["resume"] or UNKNOWN).casefold() == u.casefold()] for u in used}
+    named = sum(bool(r["resume"]) for r in rows)
+    if len(rows) >= 20 and 2 * named < len(rows):
+        add("Your resumes can't be compared yet", f"The resume used is known for {named} of {len(rows)} applications. "
+            "Fill in Resume Version as you apply, or mark a final version in Selvedge, and this page can show which one gets answers.")
+    return out
+
+
+def summary(rows, today):
+    """Totals, insights and what needs attention, from enriched rows."""
+    total = lambda check: sum(map(check, rows))
+    monday = (today - timedelta(today.weekday())).isoformat()
+    todo = [{**{k: r[k] for k in ("company", "role", "url")}, "what": "interview" if r["outcome"] == "talk" else "assessment",
+             "due": r["interview"] if r["outcome"] == "talk" else r["oa_due"], "done": "" if r["outcome"] == "talk" else r["oa_done"]}
+            for r in rows if r["stage"].casefold() in ("oa received", "interview received", "interview scheduled")]
     return {
         "total": len(rows), "companies": len({r["company"].casefold() for r in rows if r["company"]}),
-        "week": weeks[monday], "waiting": total(lambda r: stage(r) == "application sent"),
-        "assessments": total(test), "interviews": total(interview), "offers": total(offer),
-        "rejected": total(lambda r: stage(r) == "rejected"), "undated": len(rows) - len(dated),
-        "weeks": [{"start": (first + timedelta(7 * n)).isoformat(), "n": weeks[first + timedelta(7 * n)]}
-                  for n in range((last - first).days // 7 + 1)],
-        "stages": [{"name": s, "n": n} for s, n in sorted(stages.items(), key=lambda x: place(x[0]))],
-        "resumes": [{"name": u, "n": n, "forward": total(lambda r: test(r) or interview(r) or offer(r), own[u]),
-                     "rejected": total(lambda r: stage(r) == "rejected", own[u])}
-                    for u, n in sorted(used.items(), key=lambda x: (x[0] == UNKNOWN, -x[1]))],
-        "todo": sorted(({**{k: r[k] for k in ("company", "role", "url")}, "due": r["oa_due"], "done": r["oa_done"]}
-                        for r in rows if stage(r) == "oa received"), key=lambda r: r["due"] or "9")}
+        "week": total(lambda r: r["on"] >= monday), "waiting": total(lambda r: r["outcome"] == "waiting"),
+        "assessments": total(lambda r: r["test"]), "interviews": total(lambda r: r["talk"]),
+        "offers": total(lambda r: "offer" in r["stage"].casefold()), "rejected": total(lambda r: r["outcome"] == "no"),
+        "undated": total(lambda r: not r["on"]), "todo": sorted(todo, key=lambda r: r["due"] or "9"), "insights": insights(rows, today)}

@@ -20,9 +20,9 @@ Paste a job link or description. Selvedge picks the closest of your LaTeX resume
 
 Every PDF you build is kept under the job's **Versions** tab. Mark the one you apply with as final: it gets a green bar and counts as the resume used for that job.
 
-**Applications** sums up your tracker, a Google Sheet, read again each time you open Selvedge.
+**Applications** charts your tracker, a Google Sheet, read again each time you open Selvedge: every application by outcome, when answers come, comparisons, and what needs your attention. Click any part of a chart to see the applications behind it.
 
-![Totals, assessments to finish and applications per week](docs/applications.jpg)
+![Every application as a coloured patch, grouped by month, with totals above](docs/applications.jpg)
 
 **Background** holds facts you've approved, typed in or found in your Claude chats.
 
@@ -54,7 +54,7 @@ Selvedge shares your Claude plan's limits. It ignores API keys and stops if a re
 
 To use your Claude chats, export them (Settings, Privacy, Export data) and unzip into a folder named `Claude Export` here.
 
-To see your application tracker, share the Google Sheet as "Anyone with the link, Viewer", open its applications tab, and save that address in `data/sheet.json` as `{"url": "https://docs.google.com/spreadsheets/d/.../edit?gid=..."}`. The tab needs the columns Date Applied, Company, Job Title and Current Stage. Selvedge never writes to it, and doesn't keep recruiter details or notes. Anyone who gets the link can read every tab.
+To see your application tracker, share the Google Sheet as "Anyone with the link, Viewer", open its applications tab, and save that address in `data/sheet.json` as `{"url": "https://docs.google.com/spreadsheets/d/.../edit?gid=..."}`. The tab needs the columns Date Applied, Company, Job Title and Current Stage. Selvedge never writes to it, and doesn't keep recruiter details or notes. It does look in Next Action and Notes for the date of a rejection, and keeps only that date. Anyone who gets the link can read every tab.
 
 ## New role alerts
 

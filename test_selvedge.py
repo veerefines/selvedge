@@ -384,14 +384,37 @@ class Tracker(unittest.TestCase):
                 tracker.parse(empty)
 
     def test_totals(self):
-        got = tracker.summary(tracker.parse(SHEET)[0], date(2026, 12, 25))
+        today = date(2026, 12, 25)
+        rows = tracker.enrich(tracker.parse(SHEET)[0], today)
+        got = tracker.summary(rows, today)
         want = {"total": 7, "companies": 5, "week": 3, "waiting": 1, "assessments": 2, "interviews": 1, "offers": 0, "rejected": 1, "undated": 2}
         self.assertEqual({k: got[k] for k in want}, want)
-        self.assertEqual([w["n"] for w in got["weeks"]], [2, 0, 0, 3])  # quiet weeks still show
-        self.assertEqual(sum(s["n"] for s in got["stages"]), 7)
-        self.assertIn({"name": "Ghosted", "n": 1}, got["stages"])
-        self.assertEqual(got["resumes"], [{"name": "SWE", "n": 2, "forward": 2, "rejected": 1}, {"name": "Not recorded", "n": 5, "forward": 1, "rejected": 0}])
-        self.assertEqual([t["company"] for t in got["todo"]], ["Beta"])
+        self.assertEqual([r["outcome"] for r in rows], ["waiting", "no", "test", "other", "other", "talk", "other"])  # one each
+        self.assertEqual([r["forward"] for r in rows], [False, True, True, False, False, True, False])
+        self.assertEqual([(t["company"], t["what"]) for t in got["todo"]], [("Beta", "assessment"), ("Delta", "interview")])
+        self.assertEqual(got["insights"], [])  # too few applications to say anything
+
+    def test_insights_need_enough_behind_them(self):
+        today = date(2026, 12, 25)
+        head = "Date Applied,Company,Job Title,Current Stage,OA Received Date,Source,Next Action,Notes\n"
+        no = [f"11/1/2026,No{n},Data Intern,Rejected,,Board,Rejected 11/{3 + n % 4}/2026 (email),Ask Sam about it" for n in range(24)]
+        yes = [f"11/9/2026,Yes{n},ML Intern,OA Completed,11/{10 + 5 * (n > 5)}/2026,Board,," for n in range(9)]
+        wait = ["11/2/2026,Quiet,SWE Intern,Application Sent,,,,"] * 6
+        parsed = tracker.parse(head + "\n".join(no + yes + wait))[0]
+        self.assertNotIn("Sam", json.dumps(parsed))
+        self.assertNotIn("email", json.dumps(parsed))
+        rows = tracker.enrich(parsed, today)
+        self.assertEqual([rows[0]["days"], rows[0]["kind"], rows[24]["yes_days"], rows[24]["kind"]], [2, "Data", 1, "AI and machine learning"])
+        said = {i["title"]: i for i in tracker.insights(rows, today)}
+        self.assertIn("6 of the 9", said["Good news comes fast"]["text"])
+        late = said["Half of rejections take 4 days or less"]
+        self.assertIn("6 of your 6 waiting", late["text"])
+        self.assertEqual(late["show"], {"outcome": "waiting", "over": 4})
+        self.assertIn("Quiet has 6 of your applications", said)
+        few = {i["title"] for i in tracker.insights(rows[20:26], today)}
+        self.assertFalse([t for t in few if "rejections" in t or "Good news" in t])
+        # A copy saved before these columns were read still works.
+        tracker.enrich([{k: v for k, v in r.items() if k not in ("source", "rejected")} for r in parsed], today)
 
     def test_only_clear_matches_are_linked(self):
         job = {"id": "a", "url": "https://acme.example/1", "company": "Other", "role": "Other", "resume": "AI"}
