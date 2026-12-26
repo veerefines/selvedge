@@ -44,7 +44,7 @@ class Line:
 # ---------- text helpers ----------
 
 SPELLED = [(r"\textbackslash{}", "\\"), (r"\textasciitilde{}", "~"), (r"\textasciicircum{}", "^"), (r"\textless{}", "<"),
-           (r"\textgreater{}", ">"), (r"\{", "{"), (r"\}", "}")]
+           (r"\textgreater{}", ">"), (r"\textsterling{}", "£"), (r"\{", "{"), (r"\}", "}")]
 
 
 def plain(tex):
@@ -148,7 +148,7 @@ def parse(tex):
             if section not in BULLET_SECTIONS:
                 line = Line(line.id, section, group, label(line) or group, line.raw)
             out.append(line)
-        elif s == "\\end{center}" and not section:
+        elif s == "\\end{center}" and not section and not rows[i - 2].strip().startswith("%"):  # an imported resume may have no summary
             out.append(Line(f"L{i - 1}", "Summary", "Summary", "Summary", rows[i - 2].strip()))
     return out
 
@@ -402,7 +402,7 @@ def trace(text, sources, own, job, claims):
 def escape(text):
     """Plain text to LaTeX that prints exactly that text. Nothing in it can act as a command."""
     text = unicodedata.normalize("NFC", text)
-    marks = {"–": "--", "—": "---", "’": "'", "‘": "`", "“": "``", "”": "''", "…": "...", "\u00a0": " ", "\t": " ", "‑": "-",
+    marks = {"–": "--", "—": "---", "’": "'", "‘": "`", "“": "``", "”": "''", "…": "...", "£": r"\textsterling{}", "\u00a0": " ", "\t": " ", "‑": "-",
              "\\": r"\textbackslash{}", "~": r"\textasciitilde{}", "^": r"\textasciicircum{}",
              "<": r"\textless{}", ">": r"\textgreater{}", "|": r"\textbar{}", **{c: "\\" + c for c in "%&$#_{}"}}
     text = re.sub(r'(^|[\s(])"', r"\1“", text).replace('"', "”")

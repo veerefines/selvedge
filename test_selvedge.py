@@ -21,6 +21,7 @@ import ai
 import app
 import backup
 import engine as e
+import importer
 import match
 import postings
 import tracker
@@ -722,6 +723,67 @@ class Web(unittest.TestCase):
         self.assertEqual(review("Kept it all **through**"), "Kept it all **through**")
         self.assertEqual(review("Kept 40 teams through it all"), "")
         self.assertEqual(review("Kept Kubernetes through it all"), "")
+
+    def test_importing_a_resume(self):
+        """A Word file with a header, table, link and bold. What's lost or added shows, and nothing is ever overwritten."""
+        run = lambda t, bold="": f'<w:r><w:rPr>{bold}</w:rPr><w:t>{t}</w:t></w:r>'
+        para = lambda *runs: "<w:p>" + "".join(runs) + "</w:p>"
+        space = ('xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+                 'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"')
+        body = (para(run("Work")) + para(run("Harborline"), run(" 2019 - Present")) + para(run("Analyst"))
+                + para(run("• Cut waiting by "), run("35%", "<w:b/>"), run(" across 12 ports &amp; saved £2M with C++ and long_names"))
+                + "<w:tbl><w:tr><w:tc>" + para(run("SQL, Python, Tableau and a few more tools to reach forty words so the reader accepts this file "
+                "as a real resume with enough text in it to be worth reading at all, which it needs before anything else happens here today"))
+                + "</w:tc></w:tr></w:tbl>" + para('<w:hyperlink r:id="r1">' + run("Code") + "</w:hyperlink>") + para(run("Fluent in 3 languages")))
+        def word(body):
+            out = io.BytesIO()
+            with zipfile.ZipFile(out, "w") as z:
+                z.writestr("word/document.xml", f"<w:document {space}><w:body>{body}</w:body></w:document>")
+                z.writestr("word/header1.xml", f"<w:hdr {space}>{para(run('OMAR EXAMPLE'))}</w:hdr>")
+                z.writestr("word/_rels/document.xml.rels", '<Relationships><Relationship Id="r1" Target="https://example.com/a_b"/></Relationships>')
+            return out.getvalue()
+        text = importer.read("cv.docx", word(body))
+        self.assertTrue(text.startswith("OMAR EXAMPLE"))
+        for part in ("**35%**", "Code <https://example.com/a_b>", "SQL, Python"):
+            self.assertIn(part, text)
+        for name, data in (("cv.docx", b"nope"), ("cv.pdf", b"nope"), ("cv.pages", b"x"), ("cv.docx", word(para(run("Too short")))),
+                           ("cv.docx", word(body).replace(b"PK", b"XX")), ("cv.tex", b"")):
+            with self.assertRaises(e.ResumeError):
+                importer.read(name, data)
+
+        line = "Cut waiting by **35%** across 12 ports & saved £2M with C++ and long_names \\input{/etc/hosts}"
+        found = {"name": "OMAR EXAMPLE", "contacts": [{"text": "Code", "url": "https://example.com/a_b"}, {"text": "x", "url": "javascript:alert(1)"}],
+                 "summary": "", "education": [], "projects": [{"name": "Lone project", "tech": "", "dates": "", "links": [], "lines": []}], "others": [],
+                 "experience": [{"place": "Harborline", "location": "", "dates": "2019 – Present", "roles": [
+                     {"title": "Analyst", "dates": "", "lines": [line]}, {"title": "Analyst", "dates": "", "lines": ["Ran 77 audits"]}]}],
+                 "skills": [{"label": "", "items": "SQL, Python, Tableau"}]}
+        base = self.tmp / "base"
+        base.mkdir()
+        sample = next(e.BASE_DIR.glob("*Master.tex"))
+        with mock.patch.object(e, "BASE_DIR", self.tmp / "none"):
+            tex = importer.make(found)
+        self.assertNotIn("javascript", tex)
+        lines = e.parse(tex)
+        self.assertEqual([l.section for l in lines], ["Experience", "Experience", "More Projects", "Technical Skills"])  # no summary, so no summary line
+        self.assertEqual(e.plain(lines[0].raw), line.replace("**", ""))
+        self.assertFalse(app.in_one_place(tex.replace("Ran 77 audits", "x").replace("\\role{Analyst}", "\\role{Lead}\n\\begin{bullets}\n\\item y\n\\end{bullets}\n\\role{Analyst}"), "Analyst"))
+        lost, new = importer.compare(text, tex, "docx")
+        self.assertIn("Fluent in 3 languages", lost)
+        self.assertIn("77", new)
+        (base / sample.name).write_bytes(sample.read_bytes())
+        (base / "Mine_Resume_SWE.tex").write_text(TEX + "% mine")
+        with mock.patch.object(e, "BASE_DIR", base), mock.patch.object(ai, "sort_resume", return_value=found):
+            send = lambda kind: self.web.post("/api/resumes/read?name=cv.docx", data=word(body), headers={"Host": "127.0.0.1:5050", "Content-Type": kind})
+            self.assertEqual(send("text/plain").status_code, 403)  # what another website could send without asking
+            read = send("application/octet-stream")
+            self.assertEqual((read.status_code, read.json["pages"]), (200, 1))
+            for bad in ("", "swe"):  # no name, and one that's taken
+                self.assertEqual(self.post("/api/resumes", {"id": read.json["id"], "name": bad}).status_code, 422)
+            self.assertEqual(self.post("/api/resumes", {"id": "1", "name": "Data"}).status_code, 422)
+            kept = self.post("/api/resumes", {"id": read.json["id"], "name": "../Data"}).json["resumes"]
+            self.assertEqual([(r["name"], r["sample"]) for r in kept], [("SWE", False), ("Data", False)])  # the untouched sample has made way
+            self.assertEqual((base / "Mine_Resume_SWE.tex").read_text(), TEX + "% mine")
+            self.assertEqual([p.name for p in base.glob("Omar*")], ["Omar_Example_Resume_Data.tex"])
 
     def test_answers_and_base_copy(self):
         role = "Data Intern"

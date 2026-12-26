@@ -50,6 +50,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
 | **Which resume works best** | How often each resume and each kind of tailoring got further, with a plain warning when there are too few to tell. |
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
+| **Any resume to start from** | Add yours from Word, PDF or any LaTeX template. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
 | **New roles** | Roles from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Tailor for one in a click. |
 | **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
@@ -114,9 +115,11 @@ Open **http://127.0.0.1:5050** and paste a job. It starts with the sample resume
 
 <br>
 
-Replace the files in `BASE Resumes` with yours. Git ignores that folder, so they stay out of the repository.
+Open **Background** and choose **Add a resume**. It takes Word, PDF or any LaTeX template. Claude sorts your words into Selvedge's layout, then code compares both versions and lists anything that went missing or wasn't in your file. You see the finished page before you add it.
 
-Your resumes need the same LaTeX layout as the samples, because Selvedge finds its way around by those macros. The easiest way is to copy a sample and change the words. You can keep several, such as one for software and one for data. The part of the file name after the last `_` is what Selvedge calls each one.
+Your resume takes on Selvedge's look: it keeps your words, not your fonts or columns. PDFs lose their bold text and link addresses, so use the Word or LaTeX file if you have one.
+
+You can keep several, such as one for software and one for data. They're `.tex` files in `BASE Resumes`, a folder Git ignores, so you can also edit them there.
 
 </details>
 
@@ -186,7 +189,7 @@ Selvedge has no accounts, analytics or server of its own.
 | Data | Where it goes |
 |---|---|
 | Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
-| Resume text, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
+| Resume text and files you import, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
@@ -249,7 +252,7 @@ Greenhouse, Lever, Ashby, Workday, Oracle, Amazon, Microsoft and Apple postings 
 
 <br>
 
-Not yet. Selvedge only reads LaTeX resumes in the layout of the samples.
+Yes. Add it under **Background**. PDF and other LaTeX templates work too. The result is always a PDF in Selvedge's own layout, not a Word file.
 
 </details>
 
@@ -279,7 +282,7 @@ Bug reports, ideas and code are welcome. These would help most:
 
 - **Use it on Linux** and report what breaks.
 - **Send job links it can't read.**
-- **Support more resume layouts.**
+- **Try importing your resume** and report anything it loses. Leave your personal details out of the report.
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, tests and the rules the code keeps. For anything that could put people's data at risk, follow [SECURITY.md](SECURITY.md).
 
@@ -296,6 +299,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `tracker.py` | Reads the tracker sheet and works out the insights and follow-ups. No AI. |
 | `backup.py` | Makes and restores backups. No AI. |
 | `watch.py` | Finds new roles and upcoming dates, and sends the alerts. No AI. |
+| `importer.py` | Moves a Word, PDF or LaTeX resume into Selvedge's layout, and lists what was lost or added. |
 | `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `extension/` | The Chrome side panel. |

@@ -90,9 +90,14 @@ def restore(file, data, base_dir, samples):
             done["resumes"] += 1
         elif not same:
             done["different"].append(name)
-    if done["resumes"]:  # a fresh setup starts with copies of the samples, which would mix an invented person into yours
-        for sample in samples.glob("*.tex"):
-            copy = base_dir / sample.name
-            if sample.name not in theirs and copy.exists() and copy.read_bytes() == sample.read_bytes():
-                copy.unlink()
+    if done["resumes"]:
+        clear_samples(base_dir, samples, theirs)
     return done
+
+
+def clear_samples(base_dir, samples, keep=()):
+    """A fresh setup starts with copies of the samples, which would mix an invented person in with yours."""
+    for sample in samples.glob("*.tex"):
+        copy = base_dir / sample.name
+        if sample.name not in keep and copy.exists() and copy.read_bytes() == sample.read_bytes():
+            copy.unlink()

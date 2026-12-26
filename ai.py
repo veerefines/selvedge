@@ -282,6 +282,54 @@ class FitCheck(BaseModel):
     conditions: list[Condition]
 
 
+class Linked(BaseModel):
+    text: str
+    url: str
+
+
+class Role(BaseModel):
+    title: str
+    dates: str
+    lines: list[str]
+
+
+class Entry(BaseModel):
+    place: str
+    location: str
+    dates: str
+    roles: list[Role]
+
+
+class Work(BaseModel):
+    name: str
+    tech: str
+    dates: str
+    links: list[Linked]
+    lines: list[str]
+
+
+class Other(BaseModel):
+    heading: str
+    lines: list[str]
+
+
+class Skill(BaseModel):
+    label: str
+    items: str
+
+
+class Sorted(BaseModel):
+    is_resume: bool
+    name: str
+    contacts: list[Linked]
+    summary: str
+    education: list[Entry]
+    experience: list[Entry]
+    projects: list[Work]
+    others: list[Other]
+    skills: list[Skill]
+
+
 class LineReview(BaseModel):
     id: str
     good: bool
@@ -608,6 +656,30 @@ fit: whether the candidate's level and job function match, and whether small edi
 in one or two sentences.""",
         Hem, effort="high")
     return out.model_dump()
+
+
+def sort_resume(text):
+    """An uploaded resume's words, sorted into sections. importer.py compares the result with the file."""
+    found = _run(
+        "You sort the words of a resume into sections, copying them exactly. " + UNTRUSTED,
+        _data(resume=text) + """
+
+Copy every word of this resume into the right place. Don't improve, shorten, correct, reorder or leave out anything, and add \
+nothing. Fix only what the file format broke: words split across lines, and LaTeX commands, which you drop.
+- contacts: each piece of contact information. url is its full address if the file shows one (mailto: for an email), else empty.
+- summary: the opening statement, headline or objective, else empty.
+- education and experience: one entry per school or employer, in order. place is the school or company, location the city, dates \
+the overall dates. roles are the degrees or job titles held there, each with its own dates and lines. If there's only one set of \
+dates, put it on the entry and leave the role's empty. Research, teaching and volunteer jobs with bullets belong in experience.
+- projects: tech is the tools listed beside the name, not those in its bullets.
+- skills: one item per line of skills, with its label.
+- others: every other section, with its own heading, such as Awards or Publications.
+- lines: one per bullet or sentence, without the bullet mark. Keep bold as **bold**. Write a link inside a line as [text](address).
+- is_resume: false if this isn't one person's resume.""",
+        Sorted)
+    if not found.is_resume:
+        raise AIError("That doesn't look like a resume.")
+    return found.model_dump()
 
 
 def review(job, lines, resume):

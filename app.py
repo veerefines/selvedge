@@ -15,6 +15,7 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 import ai
 import backup
 import engine
+import importer
 import match
 import postings
 import tracker
@@ -46,9 +47,9 @@ def only_this_page():
         abort(403)
     if request.method != "GET":
         origin = request.headers.get("Origin")
-        # Like JSON, this type makes a browser ask first when another site sends it, and that's never allowed.
-        zipped = request.path == "/api/restore" and request.mimetype == "application/zip"
-        if not (request.is_json or zipped) or (origin and origin.removeprefix("http://") not in here):
+        # Like JSON, these types make a browser ask first when another site sends it, and that's never allowed.
+        a_file = (request.path, request.mimetype) in (("/api/restore", "application/zip"), ("/api/resumes/read", "application/octet-stream"))
+        if not (request.is_json or a_file) or (origin and origin.removeprefix("http://") not in here):
             abort(403)
 
 
@@ -1098,8 +1099,8 @@ def recut(job_id):
         changes.append(make_change(cid, kind, line, item.get("new", ""), item, job, evidence, light=False))
         return cid
 
-    top = next(l for l in lines.values() if l.section == "Summary")
-    if out["summary"]["new"].strip() not in ("", top.raw):
+    top = next((l for l in lines.values() if l.section == "Summary"), None)
+    if top and out["summary"]["new"].strip() not in ("", top.raw):
         change("edit", top, out["summary"])
     for g in out["groups"]:
         own = {l.id: l for l in lines.values() if l.group == g["group"] and l.section not in ("Summary", "Education")}
@@ -1111,8 +1112,10 @@ def recut(job_id):
                 refs.append(b["line"])
                 if b["new"].strip() not in ("", own[b["line"]].raw):
                     change("edit", own[b["line"]], b)
-            elif not b["line"] and b["new"].strip() and section in engine.BULLET_SECTIONS:
+            elif not b["line"] and b["new"].strip() and section in engine.BULLET_SECTIONS and in_one_place(tex, g["group"]):
                 refs.append(change("add", Line("", section, g["group"], g["group"], ""), b))
+        if not in_one_place(tex, g["group"]):  # two roles share this title, so only rewording is safe
+            continue
         for lid, line in own.items():
             if lid not in refs:
                 change("remove", line, {"reason": "Left out to make room for what this job cares about."})
@@ -1206,6 +1209,55 @@ def make_backup():
     res = send_file(out, "application/zip", as_attachment=True, download_name=f"Selvedge backup {now:%Y-%m-%d %H.%M}.zip")
     res.headers["Cache-Control"] = "no-store"
     return res
+
+
+@app.get("/api/resumes")
+def resumes():
+    samples = {p.read_bytes() for p in (ROOT / "Sample Resumes").glob("*.tex")}
+    return jsonify(resumes=[{"name": p.stem.rsplit("_", 1)[-1], "person": engine.person(p.read_text()), "sample": p.read_bytes() in samples}
+                            for p in sorted(engine.BASE_DIR.glob("*.tex"))])
+
+
+@app.post("/api/resumes/read")
+def read_resume():
+    """Move an uploaded resume into Selvedge's layout and show what changed. Nothing is saved among the resumes yet."""
+    name = str(request.args.get("name", ""))
+    source = importer.read(name, request.stream.read(importer.LIMIT + 1))
+    tex = importer.make(ai.sort_resume(source))
+    lost, new = importer.compare(source, tex, name.rsplit(".", 1)[-1].lower())
+    if not any(l.section in engine.BULLET_SECTIONS for l in engine.parse(tex)):
+        raise ResumeError("No bullet points were found under a job or project, so there would be nothing to tailor.")
+    (DATA / "import").mkdir(parents=True, exist_ok=True)
+    built = engine.build(tex, DATA / "import")
+    return jsonify(lost=lost, new=new, pages=built["pages"], person=engine.person(tex), id=str((DATA / "import/resume.pdf").stat().st_mtime_ns))
+
+
+@app.get("/api/resumes/read.pdf")
+def read_resume_pdf():
+    path = DATA / "import/resume.pdf"
+    return send_file(path, max_age=0) if path.exists() else abort(404)
+
+
+@app.post("/api/resumes")
+def keep_resume():
+    """Add the resume that was just read to the base resumes, under a new name."""
+    made = DATA / "import"
+    with LOCK:
+        if not (made / "resume.pdf").exists() or str((made / "resume.pdf").stat().st_mtime_ns) != request.json.get("id"):
+            raise ResumeError("Another resume was read since. Choose the file again.")
+        tex = (made / "resume.tex").read_text()
+        engine.BASE_DIR.mkdir(exist_ok=True)
+        samples = {p.read_bytes() for p in (ROOT / "Sample Resumes").glob("*.tex")}
+        taken = [p.stem.rsplit("_", 1)[-1] for p in engine.BASE_DIR.glob("*.tex") if p.read_bytes() not in samples]
+        name = importer.label(str(request.json.get("name", "")), taken)
+        person = re.sub(r"[^A-Za-z0-9]+", "_", engine.person(tex).title()).strip("_") or "My"
+        path = engine.BASE_DIR / f"{person}_Resume_{name}.tex"
+        if path.exists():
+            raise ResumeError(f"{path.name} already exists. Choose another name.")
+        path.write_text(tex)
+        backup.clear_samples(engine.BASE_DIR, ROOT / "Sample Resumes", {path.name})
+        shutil.rmtree(made)
+    return resumes()
 
 
 @app.post("/api/restore")
