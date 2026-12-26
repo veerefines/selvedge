@@ -877,6 +877,21 @@ em dashes, no LaTeX or Markdown.""",
 
 # ---------- 6. chats ----------
 
+def document_facts(text, groups, known):
+    """Career facts from a document or note the user shared. `known` is what Selvedge already has."""
+    out = _run(
+        "You collect career facts about a person from something they shared about themselves. " + UNTRUSTED,
+        _data(document=text, groups=groups, already_known=known)
+        + "\n\nThe person added this document or note to give more background for their resume. List facts about their own work, "
+          "projects, skills, education, awards and results that could support a resume. Skip anything already_known says, anything "
+          "about other people, plans, wishes and guesses, and private matters such as health, money, addresses or ID numbers. If "
+          "it's a job description or isn't about them, return an empty list. text: one plain sentence in the first person, "
+          "claiming no more than the document does. quote: at least three words in a row, copied exactly from the document, that "
+          "state the fact. about: the matching name from groups, copied exactly, or empty.",
+        Facts)
+    return out.model_dump()["facts"]
+
+
 def chat_facts(messages, groups):
     """Career facts from one chat. `messages` holds only what the user wrote."""
     out = _run(

@@ -100,6 +100,8 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .fresh { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 26px; background: var(--mist); border-radius: 16px; padding: 18px; scroll-margin-top: 16px; } .fresh iframe { width: 100%; aspect-ratio: 8.5 / 11; align-self: start; border: 0; border-radius: 6px; background: #fff; }
 .fresh .notice { font-size: 14px; } .fresh .notice ul { list-style: disc; padding-left: 18px; } @media (max-width: 860px) { .fresh { grid-template-columns: minmax(0, 1fr); } }
 
+.share { background: var(--mist); border: 2px dashed var(--line); border-radius: 14px; padding: 16px; } .over { outline: 3px solid var(--indigo); outline-offset: 4px; border-radius: 14px; } .waiting { scroll-margin-top: 16px; }
+
 /* new roles */
 .rolebar { margin-top: 22px; } .rolebar .switch { background: var(--mist); } .rolebar input { flex: 1 1 200px; width: auto; }
 .alerts { margin-top: 14px; font-size: 14.5px; } .alerts > summary { color: var(--link); font-weight: 600; } .alerts > div { background: var(--mist); border-radius: 14px; padding: 18px 20px; margin-top: 10px; }
@@ -352,10 +354,14 @@ summary::marker { color: var(--soft); }
 /* the browser extension's side panel */
 .inpanel .top, .inpanel [href="#backup"] { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
 .inpanel .home { padding: 18px 12px 30px; } .inpanel .home h1 { font-size: 26px; margin-bottom: 16px; } .inpanel .slab textarea.long { min-height: 38vh; }
+.tuck { display: none; } .inpanel .tuck { display: flex; align-items: center; gap: 6px; background: none; color: #fff; padding: 6px; border-radius: 8px; font-size: 13.5px; } .tuck:hover { background: #ffffff1f; } .tuck span { display: none; }
+.inpanel.tucked .side { padding: 0 10px 6px; } .inpanel.tucked .side > :not(.tuck) { display: none; }
+.tucked .tuck svg { transform: rotate(180deg); } .tucked .tuck span { display: inline; } .inpanel.tucked .tuck { flex: 1; justify-content: center; padding: 3px; }
 </style>
 </head>
 <body>
 <nav class="side" aria-label="Jobs">
+  <button class="tuck" id="tuck"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5 8 6l4.5 4.5"/></svg><span>Show menu</span></button>
   <div class="top"><a class="name" href="#new"><img class="full" src="/brand/selvedge-logo-on-dark.svg" alt="Selvedge" width="149" height="36"><img class="glyph" src="/brand/favicon.svg" alt="Selvedge" width="32" height="32"></a>
     <button class="fold" id="fold" aria-controls="jobs"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button></div>
   <a class="button gold" href="#new">New job</a>
@@ -395,6 +401,14 @@ function fold(slim) {
 }
 fold(kept("sidebar") === "slim");
 $("fold").onclick = () => { const slim = !document.body.classList.contains("slim"); kept("sidebar", slim ? "slim" : "full"); fold(slim); };
+
+// The extension's panel is short, so its menu and job list can be put away.
+function tuck(away) {
+  document.body.classList.toggle("tucked", away);
+  $("tuck").title = away ? "" : "Hide menu"; $("tuck").setAttribute("aria-label", away ? "Show menu" : "Hide menu"); $("tuck").setAttribute("aria-expanded", !away);
+}
+tuck(kept("menu") === "away");
+$("tuck").onclick = () => { const away = !document.body.classList.contains("tucked"); kept("menu", away ? "away" : "shown"); tuck(away); };
 
 const link = (url, text) => /^https?:\/\//.test(url) ? h("a", {href: url, target: "_blank", rel: "noreferrer"}, text) : text;
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
@@ -456,7 +470,7 @@ function newJob(note) {
     const known = url && Object.entries(SYSTEMS).find(([d]) => host(text) === d || host(text).endsWith("." + d));
     told.replaceChildren(...(url ? [known ? `A ${known[1]} posting. It can be read directly.` : `A link to ${host(text)}. If it can't be read, you can paste the text instead.`]
       : draftUrl ? [`${count(words, "word")} from ${host(draftUrl)}. `, h("button.text", {onclick: () => { draftUrl = ""; label(); }, "aria-label": "Remove this link from the job"}, "Remove link")]
-      : [!text ? state.bases.length === 1 ? `Starts from your ${state.bases[0]} resume.` : `Starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.` : short ? "Too short to work from yet. Paste the whole description." : `${count(words, "word")} to work from.`]));
+      : !text ? [state.bases.length === 1 ? `Starts from your ${state.bases[0]} resume.` : `Starts from the closest of your ${state.bases.length} resumes: ${state.bases.join(", ")}.`, " ", h("a", {href: "#background"}, "Add resumes or documents")] : [short ? "Too short to work from yet. Paste the whole description." : `${count(words, "word")} to work from.`]));
   }
   function submit() {
     const text = box.value.trim();
@@ -1329,15 +1343,38 @@ async function background() {
       h("form.stack", {onsubmit: e => { e.preventDefault(); run("Adding your resume.", async () => { own = (await api("/api/resumes", {id: read.id, name: name.value})).resumes; read = null; await refresh(); draw(); }); }},
         h("div", null, h("label.field", {htmlFor: "called"}, "What should it be called?"), name), h("div.row", null, h("button", null, "Add to my resumes"), h("button.ghost", {type: "button", onclick: () => { read = null; draw(); }}, "Don't add it")))))];
   }
+  // Anything else about you: files or a pasted note. Claude suggests facts from them, and you approve each one.
+  let told = "", note = "";
+  const more = h("input", {type: "file", accept: ".docx,.pdf,.tex,.txt,.md", multiple: true, hidden: true, onchange: () => { const all = [...more.files]; more.value = ""; learn(all); }});
+  const learn = files => files.length && run(files.length === 1 ? "Reading it for facts about you." : `Reading ${files.length} files for facts about you.`, async () => {
+    let found = 0; told = "";
+    try {
+      for (const f of files) {
+        const res = await fetch("/api/documents" + (f.name ? "?name=" + encodeURIComponent(f.name) : ""), {method: "POST", ...(f.name ? {headers: {"Content-Type": "application/octet-stream"}, body: f} : {headers: {"Content-Type": "application/json"}, body: JSON.stringify(f)})});
+        const got = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error((f.name ? f.name + ": " : "") + (got.error || "That couldn't be read."));
+        found += got.found; if (!f.name) note = "";
+      }
+      told = found ? `${count(found, "new fact")} found. Tick the ones that are right.` : "Nothing new about you was found in there.";
+    } finally { data = {...await api("/api/profile"), about: data.about}; draw(); }
+    if (found) main.querySelector(".waiting")?.scrollIntoView({block: "start"});
+  });
+  const drop = (el, take) => { const over = on => e => { e.preventDefault(); el.classList.toggle("over", on); };
+    el.addEventListener("dragover", over(true)); el.addEventListener("dragleave", over(false)); el.addEventListener("drop", e => { over(false)(e); if (e.dataTransfer.files.length) take([...e.dataTransfer.files]); }); return el; };
+  function sharing() {
+    const text = h("textarea", {rows: 3, value: note, maxLength: 100000, "aria-label": "Anything else about you", placeholder: "Or write or paste anything here, such as what you did on a project or feedback from a manager", oninput: () => { note = text.value; send.disabled = !note.trim(); }});
+    const send = h("button", {disabled: !note.trim(), onclick: () => learn([{text: note}])}, "Find facts in this");
+    return drop(h("div.share.stack", null, h("div.row", null, h("button", {onclick: () => more.click()}, "Add documents"), h("span.quiet.small", null, "Choose or drop Word, PDF, LaTeX or text files"), more), text, h("div.row", null, send)), learn);
+  }
   function facts(list, empty) {
     return list.length ? list.map(f => h("div.fact", null,
       h("input", {type: "checkbox", checked: f.approved, "aria-label": "Approve this fact", onchange: e => { f.approved = e.target.checked; save(); }}),
       h("input", {type: "text", value: f.text, "aria-label": "Fact", onchange: e => { f.text = e.target.value; save(false); }}),
       h("div.more.row.small", null,
         h("select", {"aria-label": "What this fact is about", onchange: e => { f.about = e.target.value; save(false); }}, h("option", {value: ""}, "General"), state.groups.map(g => h("option", {value: g, selected: g === f.about}, g))),
-        f.chat_id && h("span", null, "From ", link("https://claude.ai/chat/" + encodeURIComponent(f.chat_id), f.chat)),
+        !f.chat_id && f.chat && h("span", null, "From " + f.chat), f.chat_id && h("span", null, "From ", link("https://claude.ai/chat/" + encodeURIComponent(f.chat_id), f.chat)),
         h("button.text", {onclick: () => { gone.push(f.id); data.facts = data.facts.filter(x => x !== f); save(); }}, "Delete")),
-      f.quote && h("p.more.quiet.small", null, `You wrote: “${f.quote}”`))) : h("p.quiet", null, empty);
+      f.quote && h("p.more.quiet.small", null, `${f.chat_id ? "You wrote" : "It says"}: “${f.quote}”`))) : h("p.quiet", null, empty);
   }
   // Not through run(): saving a fact has to work while a job is being researched. One save at a time, in order.
   const save = (redraw = true) => line = line.then(async () => {
@@ -1362,11 +1399,12 @@ async function background() {
     const waiting = data.facts.filter(f => !f.approved), approved = data.facts.filter(f => f.approved);
     main.className = "panel plain";
     main.replaceChildren(h("div.stack", null, h("h1", null, "Your background"),
-      h("p.quiet", null, "Everything Selvedge may use when it tailors: your resumes, and facts they leave out."), h("div.errors")),
-      h("section.part.stack", null, h("h2", null, "Your resumes"), mine()),
+      h("p.quiet", null, "Everything Selvedge may use when it tailors. Add your resumes, documents and notes here."), h("div.errors")),
+      h("section.part.stack", null, h("h2", null, "Your resumes"), drop(h("div.stack", null, mine()), ([f]) => bring(f))),
+      h("section.part.stack", null, h("h2", null, "Documents and notes"), h("p.quiet", null, "Share anything that shows what you've done: reviews, project write-ups, transcripts, certificates, an old CV. Claude suggests facts from it, and nothing is used until you approve it."), sharing()),
       h("section.part.stack", null, h("h2", null, "Facts your resumes leave out"), h("p.quiet", null, "A fact you approve can back up a keyword in small edits, or become a new bullet in Recut."),
         h("form.row", {onsubmit: e => { e.preventDefault(); if (add.value.trim()) { data.facts.push({text: add.value, about: "", approved: true}); save(); } }}, h("div", {style: "flex:1;min-width:220px"}, add), h("button", null, "Add fact")),
-        waiting.length > 0 && h("div", null, h("h3", null, "Waiting for your approval"), facts(waiting, "")), h("div", null, waiting.length > 0 && h("h3", null, "Approved"), facts(approved, "No approved facts yet."))),
+        h("p", {role: "status"}, told), waiting.length > 0 && h("div.waiting", null, h("h3", null, "Waiting for your approval"), facts(waiting, "")), h("div", null, waiting.length > 0 && h("h3", null, "Approved"), facts(approved, "No approved facts yet."))),
       h("section.part.stack", null, h("h2", null, "Find facts in your Claude chats"),
         data.chats.length ? [h("p.quiet", null, "Tick the career-related ones. Only your own messages in those chats are sent to Claude."),
           h("input", {type: "text", placeholder: "Filter by title", "aria-label": "Filter chats by title", oninput: e => list.querySelectorAll("label").forEach(l => l.hidden = !l.dataset.t.includes(e.target.value.toLowerCase()))}), list, go]

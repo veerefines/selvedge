@@ -808,6 +808,21 @@ class Web(unittest.TestCase):
         # A job keeps the base it was drafted from, even if the file changes later.
         self.assertEqual(app.current_bases(job)["Master"], job["base_tex"])
 
+    def test_documents_only_suggest_facts_they_state(self):
+        facts = [{"text": "I ran 9 audits.", "about": "", "quote": "ran 9 audits at"}, {"text": "I led 50 people.", "about": "", "quote": "led 50 people there"}]
+        file = lambda name, body, kind="application/octet-stream": self.web.post("/api/documents?name=" + name, data=body, headers={"Host": "127.0.0.1:5050", "Content-Type": kind})
+        with mock.patch.object(ai, "document_facts", return_value=facts) as call:
+            self.assertEqual(file("review.txt", b"Sam ran 9 audits\nat Fernhill.").json, {"found": 1})
+            self.assertEqual(file("review.txt", b"Sam ran 9 audits at Fernhill.").json, {"found": 0})  # already there
+            self.assertEqual(file("cv.tex", rb"\begin{document}Sam ran \textbf{9 audits} at Fernhill").status_code, 200)
+            self.assertEqual(file("x.txt", b"Sam ran 9 audits", "text/plain").status_code, 403)
+            for bad in (file("x.png", b"x"), file("x.txt", b" "), file("x.pdf", b"x"), self.post("/api/documents", {"text": " "})):
+                self.assertEqual(bad.status_code, 422)
+            self.assertEqual(self.post("/api/documents", {"text": "I led 50 people there"}).json, {"found": 1})
+        got = self.web.get("/api/profile", headers={"Host": "127.0.0.1:5050"}).json["facts"]
+        self.assertEqual([(f["text"], f["chat"], f["approved"]) for f in got], [("I ran 9 audits.", "review.txt", False), ("I led 50 people.", "your note", False)])
+        self.assertEqual(app.facts(), [])
+
     def test_chat_import_uses_only_the_users_words(self):
         app.EXPORT.mkdir()
         (app.EXPORT / "conversations.json").write_text(json.dumps([{

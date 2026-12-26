@@ -158,6 +158,13 @@ Selvedge never writes to the sheet, and doesn't keep recruiter details or notes.
 </details>
 
 <details>
+<summary><b>Share documents and notes</b></summary>
+
+Under **Background**, add reviews, project write-ups, transcripts or an old CV as Word, PDF, LaTeX or text files, or paste a note. Claude suggests facts from them, each with the words it came from. A fact is only used once you approve it, and the file itself isn't kept.
+
+</details>
+
+<details>
 <summary><b>Let it learn from your Claude chats</b></summary>
 
 <br>
@@ -191,7 +198,7 @@ Selvedge has no accounts, analytics or server of its own.
 | Data | Where it goes |
 |---|---|
 | Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
-| Resume text and files you import, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
+| Resume text, files and notes you add, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |

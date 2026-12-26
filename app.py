@@ -48,7 +48,8 @@ def only_this_page():
     if request.method != "GET":
         origin = request.headers.get("Origin")
         # Like JSON, these types make a browser ask first when another site sends it, and that's never allowed.
-        a_file = (request.path, request.mimetype) in (("/api/restore", "application/zip"), ("/api/resumes/read", "application/octet-stream"))
+        a_file = (request.path, request.mimetype) in (("/api/restore", "application/zip"), ("/api/resumes/read", "application/octet-stream"),
+                                                     ("/api/documents", "application/octet-stream"))
         if not (request.is_json or a_file) or (origin and origin.removeprefix("http://") not in here):
             abort(403)
 
@@ -1166,16 +1167,40 @@ def read_chat(chat_id):
         if parts[-1] and sum(map(len, parts[-1])) + len(m) > CHAT_CHUNK:
             parts.append([])
         parts[-1].append(m)
-    known, everything = groups(), "\n".join(chat["messages"])
-    found = [f for part in parts for f in ai.chat_facts(part, known) if engine.quoted_in(f["quote"], everything)]
-    kept = profile()
-    have = {f["text"].lower() for f in kept}
-    kept += [{"id": secrets.token_hex(6), "text": f["text"], "about": f["about"] if f["about"] in known else "",
-              "quote": f["quote"], "chat": chat["title"], "chat_id": chat_id, "approved": False}
-             for f in found if f["text"].lower() not in have]
-    write(DATA / "profile.json", kept)
+    known = groups()
+    suggest([f for part in parts for f in ai.chat_facts(part, known)], "\n".join(chat["messages"]), chat["title"], chat_id)
     write(DATA / "chats_read.json", sorted({*read(DATA / "chats_read.json", []), chat_id}))
     return get_profile()
+
+
+@app.post("/api/documents")
+def read_document():
+    """Suggest facts from a file or note the user shares. The file itself isn't kept."""
+    if request.is_json:
+        name, text = "your note", str(request.json.get("text", "")).strip()
+    else:
+        name = str(request.args.get("name", ""))[:120]
+        text = importer.words(name, request.stream.read(importer.LIMIT + 1)).replace("**", "")
+        if name.lower().endswith(".tex"):
+            text = re.sub(r"\\[A-Za-z]+\*?|[{}]", " ", text).replace("\\", "")
+    if len(text.split()) < 3:
+        raise ResumeError("Write a little more, at least a few words.")
+    if len(text) > CHAT_CHUNK:
+        raise ResumeError("That's too long to read in one go. Split it, or paste the part about you.")
+    known = [f["text"] for f in profile()] + list(dict.fromkeys(engine.plain(l.raw) for t in engine.bases().values() for l in engine.parse(t)))
+    return jsonify(found=suggest(ai.document_facts(text, groups(), known), text, name))
+
+
+def suggest(found, source, title, chat_id=""):
+    """Add facts for the user to approve, leaving out any whose quote isn't in the source. Returns how many were new."""
+    known, kept = groups(), profile()
+    found = [f for f in found if engine.quoted_in(f["quote"], source)]
+    have = {f["text"].lower() for f in kept}
+    new = [{"id": secrets.token_hex(6), "text": f["text"], "about": f["about"] if f["about"] in known else "",
+            "quote": f["quote"], "chat": title, "chat_id": chat_id, "approved": False}
+           for f in found if f["text"].lower() not in have]
+    write(DATA / "profile.json", kept + new)
+    return len(new)
 
 
 @app.post("/api/profile")

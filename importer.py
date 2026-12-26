@@ -68,25 +68,35 @@ def _latex(tex):
     return "\n".join(about) + "\n" + body.split("\\end{document}")[0]
 
 
-def read(name, data):
-    """The words of an uploaded resume."""
+def words(name, data, pages=60):
+    """The text of an uploaded file."""
     if len(data) > LIMIT:
-        raise ResumeError("That file is too big to be a resume.")
+        raise ResumeError("That file is over 10 MB. Choose a smaller one, or paste the part that matters.")
     kind = name.rsplit(".", 1)[-1].lower()
     try:
         if kind == "docx":
             text = _word(data)
         elif kind == "pdf":
-            text = "\n".join(p.extract_text() or "" for p in pypdf.PdfReader(BytesIO(data)).pages[:6])
+            text = "\n".join(p.extract_text() or "" for p in pypdf.PdfReader(BytesIO(data)).pages[:pages])
         elif kind == "tex":
             text = _latex(data.decode("utf-8", "replace"))
+        elif kind in ("txt", "md"):
+            text = data.decode("utf-8", "replace")
         else:
-            raise ResumeError("Choose a Word (.docx), PDF or LaTeX (.tex) file.")
+            raise ResumeError("Choose a Word (.docx), PDF, LaTeX (.tex) or text file.")
     except ResumeError:
         raise
     except Exception:  # damaged files fail in many ways inside the readers
         raise ResumeError("That file couldn't be read. Save it again, or try it as a PDF.")
     text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
+    if not re.search(r"\w", text):
+        raise ResumeError("There's no text in that file. If it's a scan or an image, paste what it says instead.")
+    return text
+
+
+def read(name, data):
+    """The words of an uploaded resume."""
+    text = words(name, data, pages=6)
     if len(re.findall(r"[A-Za-z]{2,}", text)) < 40:
         raise ResumeError("There's almost no text in that file. If it's a scan or an image, export it from the program it was made in.")
     if len(text) > LONGEST:
