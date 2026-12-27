@@ -1314,8 +1314,10 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
             shown.return_value = '<iframe src="https://job-boards.greenhouse.io/embed/job_app?for=acme98&amp;token=1"></iframe>'
             with mock.patch.object(postings, "_get", side_effect=lambda url: answer(url) if "acme98" in url else {}):  # a board named only once scripts run
                 self.assertEqual(postings.page("https://www.acme.com/careers/?gh_jid=8351046", browser=True)["exact"]["role"], "SWE")
+            with mock.patch.object(postings, "_get", side_effect=gone):  # and that board says the job is gone
+                self.assertEqual(postings.page("https://www.acme.com/careers/?gh_jid=8351046", browser=True)["why"], "closed")
             plain.side_effect = postings.urllib.error.HTTPError("", 403, "", {}, None)  # a site that refuses isn't opened another way
-            self.assertEqual((postings.page("https://careers.acme.com/jobs/12345", browser=True)["why"], shown.call_count), ("blocked", 2))
+            self.assertEqual((postings.page("https://careers.acme.com/jobs/12345", browser=True)["why"], shown.call_count), ("blocked", 3))
             plain.side_effect = postings.urllib.error.HTTPError("", 429, "", {}, None)
             with mock.patch.object(postings, "_get", side_effect=gone):  # the hiring system's word on a closed job wins
                 self.assertEqual(postings.page("https://boards.greenhouse.io/acme/jobs/12345")["why"], "closed")

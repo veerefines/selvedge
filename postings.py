@@ -191,8 +191,11 @@ def _named_board(url, markup):
 
 
 def _from_board(url, markup):
-    if (board := _named_board(url, markup)) and (post := feed(board)[0]):
+    """page()'s answer when the page names its hiring board and the board knows the job, or knows it's gone."""
+    post, gone = feed(board) if (board := _named_board(url, markup)) else (None, False)
+    if post:
         return {"title": f"{post['role']} at {post['company']}", "text": post["description"], "exact": post}
+    return {"title": "", "text": "", "why": "closed"} if gone else None
 
 
 def _own_site(parts):
@@ -532,12 +535,14 @@ def page(url, browser=False):
             return {"title": "", "text": "", "why": "closed" if gone else "down"}
         except (OSError, ValueError, LookupError, http.client.HTTPException):
             return {"title": "", "text": "", "why": why}
-    found = _from_board(url, markup) or _read(markup, url)
+    if found := _from_board(url, markup):
+        return found
+    found = _read(markup, url)
     if not _full(found["text"]) and (inside := _script_text(markup)):
         found["text"] += "\n\n" + inside
     if browser and not gone and not _full(found["text"]):
         better = rendered(url)
-        if "exact" in better:
+        if "exact" in better or "why" in better:
             return better
         found["text"] = max(better["text"], found["text"], key=len)
     return {**found, "why": why}
