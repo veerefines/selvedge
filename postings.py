@@ -13,6 +13,7 @@ import signal
 import socket
 import socketserver
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -409,7 +410,7 @@ def _rendered(url):
             pipes.append(fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10))
             os.close(fd)
         theirs_in, ours_out, ours_in, theirs_out = pipes
-        run = subprocess.Popen(["/bin/sh", "-c", f'exec "$@" 3<&{theirs_in} 4>&{theirs_out}', "sh", exe, "--headless=new", "--disable-gpu", "--no-first-run", "--mute-audio",
+        run = subprocess.Popen([sys.executable, "-ISc", f"import os, sys; os.dup2({theirs_in}, 3); os.dup2({theirs_out}, 4); os.execv(sys.argv[1], sys.argv[1:])", exe, "--headless=new", "--disable-gpu", "--no-first-run", "--mute-audio",
                                 "--disable-extensions", f"--user-data-dir={profile}", f"--proxy-server=http://127.0.0.1:{proxy.server_address[1]}", "--proxy-bypass-list=<-loopback>",
                                 "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
                                 "--remote-debugging-pipe", "about:blank"], pass_fds=(theirs_in, theirs_out), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -425,12 +426,15 @@ def _rendered(url):
                 while b"\0" in waiting:
                     said, _, waiting = waiting.partition(b"\0")
                     if (said := json.loads(said)).get("id") == asked:
+                        if "error" in said and method != "Runtime.evaluate":  # a page can't be looked at while it's changing
+                            raise ValueError(said["error"])
                         return said.get("result", {})
                 if not select.select([ours_in], [], [], max(0, end - time.monotonic()))[0] or not (more := os.read(ours_in, 1 << 20)):
                     raise TimeoutError
                 waiting += more
         page, same = "", 0
         try:
+            ask("Browser.setDownloadBehavior", behavior="deny")  # before any page opens: none may save a file here
             tab = ask("Target.createTarget", url=url)["targetId"]
             session = ask("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
             while time.monotonic() < end and same < 6:  # done when the job is there and settled, or nothing has changed for a while

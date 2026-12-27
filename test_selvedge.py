@@ -1327,12 +1327,14 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
 import json, os
 Path = {str(Path(d) / "pid")!r}
 open(Path, "w").write(str(os.getpid()))
-buffer, looks = b"", 0
+buffer, looks, safe = b"", 0, False
 while more := os.read(3, 65536):
     buffer += more
     while b"\\0" in buffer:
         said, _, buffer = buffer.partition(b"\\0")
         said = json.loads(said)
+        safe = safe or said["method"] == "Browser.setDownloadBehavior" and said["params"] == {{"behavior": "deny"}}
+        assert safe  # downloads are off before any page opens
         looks += said["method"] == "Runtime.evaluate"
         page = "<p>" + "Responsibilities and requirements. " * 50 + "</p>" if looks > 1 else "<div id=app></div>"
         result = {{"targetId": "t", "sessionId": "s", "result": {{"value": page}}}}
@@ -1343,6 +1345,9 @@ while more := os.read(3, 65536):
                 self.assertIn("Responsibilities", postings.rendered("https://acme.example/jobs/1")["text"])
             with self.assertRaises(ProcessLookupError):
                 os.kill(int((Path(d) / "pid").read_text()), 0)
+            fake.write_text(fake.read_text().replace('"result": result}', '"error": "no"}'))  # it can't turn downloads off, so no page is opened
+            with mock.patch.object(postings, "_browser", return_value=str(fake)), mock.patch.object(postings, "_check_public"):
+                self.assertEqual(postings.rendered("https://acme.example/jobs/1")["text"], "")
             fake.write_text("#!/bin/sh\nexit 1\n")  # a browser that won't start
             with mock.patch.object(postings, "_browser", return_value=str(fake)), mock.patch.object(postings, "_check_public"):
                 self.assertEqual(postings.rendered("https://acme.example/jobs/1")["text"], "")
