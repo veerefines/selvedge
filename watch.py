@@ -10,8 +10,10 @@ import json
 import os
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import urllib.error
@@ -33,6 +35,7 @@ ALERTS = DATA / "alerts.json"  # {"sent": {alert: its date}, "tried", "read": wh
 AHEAD = {"assessment": 2, "interview": 1}  # days before the date for the first alert. The second is on the day.
 LABEL = "local.selvedge.watch"
 AGENT = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
+APP = DATA / "Selvedge.app"  # shows the notifications, so they carry the logo
 PREFS = DATA / "role_alerts.json"  # {"only", "never": words separated by commas, "all": ping about every role}
 
 
@@ -162,7 +165,62 @@ def announce():
         notify(f"{len(good)} new role{'s' * (len(good) != 1)} for you", "; ".join(f"{r['title']} ({len(m['have'])} of {len(m['have']) + len(m['missing'])} skills)" if m["fit"] else r["title"] for r, m in good[:3]) + more)
 
 
-def notify(title, body):
+# Shows what notify() left for it. Opened with nothing to show, it was a click on a notification, so it opens the page that one was about.
+SCRIPT = """on run
+    set here to do shell script "dirname " & quoted form of POSIX path of (path to me)
+    try
+        set said to paragraphs of (read POSIX file (here & "/alert.txt") as «class utf8»)
+        do shell script "rm " & quoted form of (here & "/alert.txt")
+    on error
+        try
+            do shell script "curl -s -o /dev/null -m 3 http://127.0.0.1:5050/"
+        on error
+            display alert "Selvedge isn't running" message "Start it in Terminal, as its README describes, then open http://127.0.0.1:5050."
+            return
+        end try
+        set pageName to "roles"
+        try
+            set pageName to read POSIX file (here & "/alert_page.txt") as «class utf8»
+        end try
+        open location "http://127.0.0.1:5050/#" & pageName
+        return
+    end try
+    display notification (item 2 of said) with title (item 1 of said) sound name "Glass"
+    delay 1
+end run"""
+
+
+def make_app():
+    """Build the small app that shows notifications, with Apple's own tools."""
+    quiet = lambda *args: subprocess.run([str(a) for a in args], check=True, capture_output=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        app, icons = Path(tmp) / "Selvedge.app", Path(tmp) / "icon.iconset"
+        quiet("osacompile", "-o", app, "-e", SCRIPT)
+        icons.mkdir()
+        for size in (16, 32, 128, 256, 512):
+            for scale, name in ((1, f"icon_{size}x{size}.png"), (2, f"icon_{size}x{size}@2x.png")):
+                quiet("sips", "-z", size * scale, size * scale, Path(__file__).parent / "brand/selvedge-icon.png", "--out", icons / name)
+        quiet("iconutil", "-c", "icns", icons, "-o", app / "Contents/Resources/applet.icns")
+        (app / "Contents/Resources/Assets.car").unlink(missing_ok=True)  # Apple's own icon, which would win
+        info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        info.pop("CFBundleIconName", None)
+        info.update(CFBundleIdentifier="local.selvedge.alerts", CFBundleName="Selvedge", LSUIElement=True)
+        (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
+        quiet("codesign", "--force", "--deep", "--sign", "-", app)
+        shutil.rmtree(APP, ignore_errors=True)
+        shutil.move(app, APP)
+
+
+def notify(title, body, page="roles"):
+    """page: the one a click opens."""
+    if APP.exists():
+        (APP.parent / "alert_page.txt").write_text(page)
+        (APP.parent / "alert.txt").write_text("\n".join(" ".join(t.split()) for t in (title, body)))
+        try:
+            subprocess.run(["open", "-W", "-g", str(APP)], check=True, timeout=30)
+            return
+        except (OSError, subprocess.SubprocessError):  # shown the plain way instead
+            (APP.parent / "alert.txt").unlink(missing_ok=True)
     script = 'on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv) sound name "Glass"\nend run'
     # The "-" ends osascript's options, so a heading that starts with "-e" is shown, not run.
     subprocess.run(["osascript", "-", body, title], input=script, text=True, check=True)
@@ -244,7 +302,7 @@ def deadlines(now=None):
             pings.append((f"{company} {what} {'due ' if what == 'assessment' else ''}{when}", "; ".join(filter(None, dict.fromkeys(roles))) or "See your sheet"))
     write(ALERTS, known)  # before the pings, so a failed ping can't repeat forever
     for title, body in pings:
-        notify(title, body)
+        notify(title, body, page="applications")
 
 
 def run():
@@ -264,11 +322,19 @@ def install():
         "RunAtLoad": True, "StandardOutPath": log, "StandardErrorPath": log}))
     subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)  # in case it's already on
     subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(AGENT)], check=True)
+    try:
+        if not APP.exists():  # a new copy would need permission again
+            make_app()
+    except (OSError, subprocess.SubprocessError) as e:
+        print(f"Alerts are on, but they'll have a plain icon: {e}")
+    notify("Selvedge alerts are on", "New roles and dates coming up will look like this. Click one to open it.")
+    print("Alerts are on. If your Mac asks whether Selvedge may send notifications, choose Allow.")
 
 
 def uninstall():
     subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"])
     AGENT.unlink(missing_ok=True)
+    shutil.rmtree(APP, ignore_errors=True)
 
 
 if __name__ == "__main__":

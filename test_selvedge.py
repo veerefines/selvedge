@@ -1620,9 +1620,17 @@ while more := os.read(3, 65536):
                 self.assertEqual(peer.recv(10), b"")
 
     def test_notifications_never_run_their_text(self):
-        with mock.patch.object(watch.subprocess, "run") as run:
+        plain = ["osascript", "-", '-edo shell script "x"', "title"]
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(watch, "APP", Path(tmp) / "Selvedge.app"), mock.patch.object(watch.subprocess, "run") as run:
             watch.notify("title", '-edo shell script "x"')
-        self.assertEqual(run.call_args[0][0], ["osascript", "-", '-edo shell script "x"', "title"])
+            self.assertEqual(run.call_args[0][0], plain)
+            watch.APP.mkdir()
+            watch.notify("title", 'two\nlines "x"', page="applications")
+            self.assertEqual(run.call_args[0][0], ["open", "-W", "-g", str(watch.APP)])  # the text goes in a file, never in the command
+            self.assertEqual([(Path(tmp) / n).read_text() for n in ("alert.txt", "alert_page.txt")], ['title\ntwo lines "x"', "applications"])
+            run.side_effect = [OSError, None]  # an app that won't open doesn't lose the alert
+            watch.notify("title", '-edo shell script "x"')
+            self.assertEqual((run.call_args[0][0], (Path(tmp) / "alert.txt").exists()), (plain, False))
 
     def test_pages_are_read_safely(self):
         for url in ("http://127.0.0.1:5050/", "http://localhost/", "http://192.168.1.1/", "http://[::1]/", "file:///etc/passwd", "https://10.0.0.1/"):

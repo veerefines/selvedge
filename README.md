@@ -187,6 +187,8 @@ In Claude, go to Settings, Privacy, Export data. Unzip the export into a folder 
 .venv/bin/python watch.py uninstall    # stop
 ```
 
+Installing builds a small Selvedge app in `data`, so alerts carry its logo. Choose **Allow** when your Mac asks. Click an alert to open the page it's about, if Selvedge is running. Sound and style are under System Settings, Notifications, Selvedge.
+
 You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
 A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
