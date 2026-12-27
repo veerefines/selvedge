@@ -151,6 +151,7 @@ class Judged(BaseModel):
 
 
 class Question(BaseModel):
+    gap: int
     question: str
     why: str
     about: str
@@ -632,6 +633,16 @@ project, in any of the resumes or in a fact about it. Names such as Rust or Kafk
 themselves. A general idea such as distributed systems can rest on a quote of three words or more. Code checks every quote and drops edits that fail."""
 
 
+VOICE = """Write it the way this person writes. Their own lines are the voice to match, and a reader should never suspect a tool wrote any of it.
+- If their line already does its job here, leave it alone. If it nearly does, change the few words that need it and keep the rest.
+- Plain verbs: built, wrote, cut, ran, fixed, moved, led. Never spearheaded, leveraged, utilized, orchestrated, streamlined, seamless, robust, comprehensive or the like.
+- State a result as a fact with its number. Never tack one on with ", ensuring", ", enabling" or ", driving". No semicolons or dashes to join thoughts.
+- Lines should differ in length and shape. Don't give every line the same verb, tool, comma, number pattern, and don't list things in threes by habit.
+- Use the job's term where it's simply the right name for what they did, in place of another word. If a sentence has to bend to hold a term, leave the \
+term out: "Wrote 91 unit tests" must never become "did the unit testing (91 tests)", nor "in 3 days" become "after 3 days of web development". Never echo the \
+job's sentences. Losing a point is better than a line that sounds planted.
+- Read each line aloud. If the person wouldn't say it to a colleague, write it again."""
+
 RESEARCH = """company_research in the job is what the company's own pages and the news say. Use it, and how often similar \
 postings name a keyword, to choose emphasis and wording. It is never evidence about the candidate."""
 
@@ -659,6 +670,7 @@ edits: small changes to lines of the base resume that work in backed keywords or
 - The page is full. Each line shows its room: how many more characters fit before it wraps and spills onto a second \
 page. Stay within it, by swapping words or dropping weaker ones.
 - Don't stuff keywords, and don't edit a line that is already right.
+- Use the plain words the candidate would. An edit nobody would notice is the best kind.
 - {LATEX}
 - {HONESTY}
 - reason: one short sentence, addressed to the candidate.
@@ -751,18 +763,34 @@ def questions(job, gaps, resumes, facts, groups):
         _data(job=job, gaps=gaps, resumes=resumes, approved_facts=facts, groups=groups)
         + f"\n\n{RESEARCH}\n\nAsk up to 7 short questions whose answers would most improve this resume for this job. Put missing "
           "must-have requirements first, then bullets that need a result. Ask about one thing at a time and invite specifics: where, what, how much. "
+          "gaps are what costs the score points. Start with the ones worth most that someone with this background could plausibly have done, and say what would count, "
+          "coursework and side projects included. gap: the number of the gap it's about. "
           "Don't ask what the material already answers, headings included. why: a few words on what the job wants. about: the role or "
           "project from groups that the question is tied to, copied exactly, or empty.",
         Questions, effort="high")
     return out.model_dump()["questions"]
 
 
-def recut(job, base, resumes, facts, answers, budget, wide, thin):
+def recut(job, base, resumes, facts, answers, budget, wide, plan):
+    """plan: app.py's worklist(), what the score says this resume needs."""
     out = _run(
         "You rebuild a resume around one job without inventing anything. " + UNTRUSTED,
-        _data(job=job, resumes=resumes, approved_facts=facts, answers=answers) + f"""
+        _data(job=job, resumes=resumes, approved_facts=facts, answers=answers, plan=plan) + f"""
 
 Build a new version from the "{base}" resume for this job. You may rewrite, reorder, merge, drop and add bullets. {RESEARCH}
+
+plan is what a strict scorer found, most valuable first. Work through all of it:
+- requirements: what the job asks for, and the candidate's own lines, from any of their resumes, that show it. Every one with lines must be shown \
+on the new version by a bullet about real work, not only in the skills list. Must-haves belong in the first bullets of a role or project.
+- not_shown_yet: things the candidate has that the resume doesn't show at work, with what they said and where. Fit each into a line about that same \
+place, if it reads naturally there. Those worth under 1 are optional.
+- strengths: ones that barely show, with the candidate's lines that show them. Include one where it helps. Never name the strength, and never add people or \
+teams the material doesn't mention.
+- weak: lines that fail a check, and why. Fix or replace each.
+- final: lines the candidate wrote themselves, which go in as they are. Leave room for them and don't repeat what they say.
+
+The other resumes hold the candidate's own bullets about the same roles and projects. When one of those suits this job better than the base's, use it in \
+its place, in their words.
 
 - groups: every role, every project, "Achievements & Leadership" and "Technical Skills" from the base, names copied \
 exactly, each with its bullets in their new order. Headings, employers, titles and dates are fixed by code.
@@ -777,11 +805,13 @@ on, about that same role or project. Empty if you keep a line as it is.
 - The page is full at {budget} printed lines across all bullets and the summary, and the new version can't use more. \
 About {wide} characters fit on a line, so a bullet of {wide + 5} characters takes two. If the base is longer than that, shorten first, then drop \
 what matters least. Every role and project keeps at least one bullet, most important first.
-- Open every bullet with a different verb, and don't say the same thing twice anywhere.
-- These strengths barely show: {", ".join(thin) or "none"}. Where the material says it happened, let a bullet show it by what was done and with \
-whom. Never name the strength, and never add people or teams the material doesn't mention.
+- Open every bullet with a different verb, and don't use the same phrase twice anywhere. Each bullet is 50 to 280 characters, names what was used or its \
+scale, and says what came of it if the material does.
 - Use only numbers that appear in the material for that same role or project.
-- Lead with what this job cares about. Plain, specific wording.
+- Lead with what this job cares about.
+
+{VOICE}
+
 - {LATEX}
 - {HONESTY} Answers count as facts about the role or project they name.
 - reason: one short sentence, addressed to the candidate.""",
@@ -800,11 +830,12 @@ candidate has, but the resume doesn't show at work.
 
 lines: only the lines you change, each complete.
 - Rewrite every line that has something to fix, if the material allows it. Work missing items into the line about the role or \
-project where they were really done, and leave them out if there isn't one. Leave every other line alone.
+project where they were really done, and leave them out if there isn't one or if the line would sound forced. Leave every other line alone.
 - line: its id from my_lines. new: the whole new line.
 - Missing results, tools or numbers may only come from the material about that same role or project. If there are none, fix only the wording.
 - Stay within the line's room: how many more characters fit before it wraps.
 - source: three or more words copied exactly from the material that the line rests on, about that same role or project.
+{VOICE}
 - Keep a leading label. Don't stuff keywords, open with a word that already opens another line, or reuse another line's phrases.
 - {LATEX}
 - {HONESTY}

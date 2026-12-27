@@ -334,6 +334,13 @@ class Score(unittest.TestCase):
         for bad in ("Aug 2025 – May 2027 (Expected)", "Sept. 2024", "2024 to 2025"):
             self.assertFalse(e.DATE.fullmatch(bad), bad)
 
+    def test_lines_that_sound_like_a_machine(self):
+        old = "Automated releases with Go, cutting release time 30%."
+        for new in ("Leveraged Go to automate releases.", "Automated releases with Go, ensuring quality.", "Automated releases; cut time 30%.", "Automated releases – cut time 30%."):
+            self.assertEqual(len(e.stilted(new, old, "")), 1, new)
+        self.assertEqual(e.stilted(old, "", ""), [])
+        self.assertEqual(e.stilted("Orchestrated 4 jobs", old, "I orchestrated 4 jobs"), [])  # their own word
+
     def test_same_skill_other_spelling(self):
         self.assertTrue(e.mentions("continuous integration", "Set up CI/CD") and e.mentions("Golang", "Wrote Go") and e.mentions("Go", "Wrote Golang"))
         self.assertFalse(e.mentions("Go", "go to market"))
@@ -799,7 +806,7 @@ class Web(unittest.TestCase):
         """Rounds are kept only if they help, loose wording only if the user could defend it, and nothing is lost on the way."""
         a, b = line("Automated warehouse"), line("Authored API")
         headers = {"Host": "127.0.0.1:5050"}
-        judged = lambda *asked: judge(*asked, weak=("Authored", "guides", "weaker"))
+        judged = lambda *asked: judge(*asked, weak=("Authored", "guides", "weaker", "rollbacks"))
         quote = "trimming deploy time 35%"
         bullet = lambda ref, new, source, *terms: {"line": ref, "new": new, "source": source, "reason": "r", "keywords": [{"term": t, "quote": quote} for t in terms]}
         rebuilt = {"summary": {"new": ""}, "projects": [], "groups": [{"group": a.group, "bullets": [
@@ -819,7 +826,7 @@ class Web(unittest.TestCase):
             self.post(f"{at}/questions", {})
             self.assertIn(e.plain(b.raw), str(ai.questions.call_args.args[1]))  # it asks for the result that's missing
             job = self.post(f"{at}/finish", {"answers": []}).json
-            self.assertIn("deployments and release engineering", job["ats"]["text"])
+            self.assertIn("release engineering", job["ats"]["text"])
             self.assertEqual([c["defence"]["quote"] for c in job["draft"]["changes"] if c.get("defence")], [quote])
             self.assertIn("standards that order teams build on", " ".join(job["ats"]["text"].split()))
             self.assertNotIn("900", job["ats"]["text"])
@@ -841,6 +848,78 @@ class Web(unittest.TestCase):
             job = self.post(f"{fresh}/finish", {"answers": []}).json
             self.assertIn("stopped early", job["score_error"])
             self.assertEqual((job["ready"], job["build"]["tailored"]), (False, True))
+
+    def test_a_recut_keeps_your_small_edits(self):
+        """They're where it starts and what it falls back on, and both kinds of edits stay one click apart, built or not."""
+        a, b, c = line("Automated warehouse"), line("Reduced report"), line("Developed SQL")
+        small = [{"line": l.id, "new": l.raw.replace(old, new), "reason": "r", "keywords": []} for l, old, new in ((a, "releases", "deployments"), (b, "Reduced", "Cut"), (c, "Developed", "Built"))]
+        hemmed = {"base": "Master", "base_reason": "r", "backed_keywords": [], "requirements": [], "edits": small,
+                  "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}}
+        rewrite = lambda ref, new, source: {"line": ref, "new": new, "source": source, "reason": "r", "keywords": []}
+        group = lambda l, *rows: {"group": l.group, "bullets": [*rows, *(rewrite(x.id, "", "") for x in LINES if x.group == l.group and x.id not in [r["line"] for r in rows])]}
+        cut = {"summary": {"new": ""}, "projects": [], "groups": [group(a, rewrite(a.id, "Leveraged automation for warehouse deployments, trimming deploy time 35\\%.", "trimming deploy time 35%")),
+                                                                  group(b, rewrite(b.id, "Cut report turnaround 99\\% with Python.", "turnaround 20% by replacing"))]}
+        app.save({"id": "0123456789ab", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "", "requirements": [], "keywords": []})
+        at = "/api/jobs/0123456789ab"
+        text = lambda job: " ".join(l["text"] for l in job["lines"])
+        fixed = [rewrite("c1", "Automated warehouse deployments with GitHub Actions, trimming deploy time 35\\%.", "trimming deploy time 35%")]
+        with mock.patch.multiple(ai, judge=mock.Mock(side_effect=judge), hem=mock.Mock(return_value=hemmed), questions=mock.Mock(return_value=[]), recut=mock.Mock(return_value=cut),
+                                 polish=mock.Mock(return_value=fixed), defend=mock.Mock(return_value=[])):
+            job = self.post(f"{at}/hem", {}).json
+            before = job["draft"]
+            self.post(f"{at}/questions", {})
+            self.assertEqual(job["other"], "")
+            job = self.post(f"{at}/recut", {"answers": [], "picked": ["c1", "c2"]}).json  # c3 is off, and nothing was built
+            told = str(ai.recut.call_args)
+            self.assertIn("deployments", told)
+            self.assertNotIn("Built SQL pipelines", str(ai.recut.call_args.args[2]["Master"]))
+            faults = {l["id"]: " ".join(l["fix"]) for l in ai.polish.call_args.args[1]}
+            self.assertIn("“Leveraged”", faults["c1"])
+            self.assertIn("99", faults["c2"])
+            now = {c["line"]: c for c in job["draft"]["changes"] if c["kind"] == "edit"}
+            self.assertNotIn("Leveraged", now[a.id]["new_text"])
+            self.assertEqual((now[b.id]["small"], now[b.id]["new_text"].split()[0], c.id in now), (True, "Cut", False))  # its rewrite made up a number
+            self.assertEqual((job["mode"], job["other"]), ("recut", "hem"))
+            back = self.post(f"{at}/switch", {"mode": "hem", "picked": []}).json
+            self.assertEqual((back["mode"], back["draft"], back["picked"], back["other"]), ("hem", before, ["c1", "c2"], "recut"))
+            again = self.post(f"{at}/switch", {"mode": "recut", "picked": ["c1"]}).json
+            self.assertEqual((again["draft"], again["picked"]), (job["draft"], []))
+            self.assertEqual(self.post(f"{at}/switch", {"mode": "recut"}).status_code, 400)
+            self.assertNotIn("kept", again)
+            # Every wording scores the same here, so finishing puts their own back, and the small edits can still be reached.
+            done = self.post(f"{at}/finish", {"answers": []}).json
+            self.assertIn("Automated warehouse deployments with GitHub Actions", text(done))
+            self.assertEqual([c["id"] for c in done["draft"]["changes"] if c["line"] == a.id], ["sc1"])
+            self.assertEqual(self.post(f"{at}/switch", {"mode": "hem"}).json["draft"], before)
+
+    def test_your_wording_comes_back_only_if_it_fits(self):
+        """On a full page, a longer original can't replace a shorter rewrite, even if both score the same."""
+        a = line("Automated warehouse")
+        short = {**edit(a, "Automated warehouse releases, trimming deploy time 35\\%."), "old_text": e.plain(a.raw), "new_text": "Automated warehouse releases, trimming deploy time 35%.", "extra_lines": -1}
+        job = {"id": "0123456789ab", "base": "Master", "base_tex": TEX, "keywords": [], "requirements": [], "draft": {"changes": [dict(short)]}, "accepted": ["c1"]}
+        with mock.patch.object(ai, "judge", side_effect=judge):
+            app.rate(job, e.render(TEX, job["draft"], ["c1"]), e.build(TEX))
+            app.rate(job, TEX, e.build(TEX))
+        self.assertEqual((app.settle(job, {"c1": None}), job["accepted"]), (True, []))
+        job.update(draft={"changes": [dict(short)]}, accepted=["c1"])
+        real = e.build
+        with mock.patch.object(e, "build", side_effect=lambda t, *r: {**real(t, *r), "pages": 1 if e.plain(short["new"]) in e.plain(t) else 2}), mock.patch.object(app, "most", return_value=1):
+            self.assertEqual((app.settle(job, {"c1": None}), job["accepted"]), (False, ["c1"]))
+
+    def test_one_thing_at_a_time(self):
+        """While a resume is being worked on, nothing else can change it, and the page can ask what's happening. A failure lets go of it."""
+        app.save({"id": "0123456789ab", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "", "requirements": [], "keywords": []})
+        at, seen = "/api/jobs/0123456789ab", []
+
+        def slow(*_):
+            seen.append(self.web.get(f"{at}/step", headers={"Host": "127.0.0.1:5050"}).json["step"])
+            seen.append(self.post(f"{at}/build", {"accepted": []}).json["error"])
+            raise ai.AIError("limit")
+        with mock.patch.object(ai, "hem", side_effect=slow):
+            self.assertEqual(self.post(f"{at}/hem", {}).json["error"], "limit")
+        self.assertEqual(seen[0], "Matching your resumes to the job.")
+        self.assertIn("still working", seen[1])
+        self.assertEqual(self.web.get(f"{at}/step", headers={"Host": "127.0.0.1:5050"}).json["step"], "")
 
     def test_a_long_resume_is_cut_to_a_page(self):
         long = TEX.replace("bottom=1.5in", "bottom=2.2in")

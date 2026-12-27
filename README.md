@@ -38,7 +38,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | Feature | What it does |
 |---|---|
 | **Hem** | Small edits that bring out what the job asks for, starting from the closest of your resumes. |
-| **Recut** | A deeper rebuild. It asks what your resume leaves out, then reorders and rewrites around your answers. |
+| **Recut** | A deeper rebuild. It asks what your resume leaves out, then reorders and rewrites around your answers. It starts from your small edits, and a rewrite stays only if it scores better than your own wording. You can switch back to your small edits at any time. |
 | **Your own edits** | Click any line to reword or remove it, or add a new one. Claude then reviews what you wrote, and can only suggest wording that uses your own facts. |
 | **Finish it for me** | One round of questions, then Selvedge rebuilds the resume, builds the PDF and fixes weak lines while the score goes up, three rounds at most. It ends as Ready, or with a list of what's left. |
 | **Score** | 0 to 100 for job match, impact, presentation, writing and strengths, before and after your edits. It also shows the highest score your own experience could support, and what costs you the rest. |

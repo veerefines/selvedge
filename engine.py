@@ -742,6 +742,12 @@ FIXES = {"action": "start with an action", "active": "use the active voice", "fi
          "overused": "open with a word no other bullet opens with", "repeated": "say it another way", "length": "bring it to between 50 and 280 characters"}
 FACTS = {"specifics": "name the tools, scope or numbers", "so_what": "say what came of it"}
 FILLER = re.compile(r"\b(?:successfully|effectively|efficiently|independently|proactively|diligently|seamlessly|various|numerous|my|me|myself|we|our)\b|(?:^|[,;.] )I\b")
+# What people notice as machine-written: stock words, results tacked on with "-ing", and dashes for effect.
+STOCK = re.compile(r"\b(?:spearhead\w*|leverag(?:ed|ing|es)|utiliz\w+|orchestrat(?:ed|ing)|seamless\w*|robust\w*|cutting-edge|state-of-the-art|innovative\w*|synerg\w+|passionate\w*|"
+                   r"meticulous\w*|pivotal|delv\w+|harness(?:ed|ing)|streamlin\w+|empower\w*|foster(?:ed|ing)|holistic\w*|comprehensive\w*|champion(?:ed|ing)|pioneer(?:ed|ing)|"
+                   r"revolutioni[sz]\w+|transformative|best-in-class|world-class|showcas\w+|underscor\w+|facilitat\w+|bolster\w*|elevat(?:ed|ing)|proven track record|results-driven)\b", re.I)
+TACKED = re.compile(r", (?:thereby |thus |while )?(?:ensuring|enabling|driving|fostering|enhancing|demonstrating|showcasing|highlighting|facilitating|empowering|strengthening|resulting in|leading to|"
+                    r"allowing for|contributing to)\b", re.I)
 SMALL = set("a an the and or of to in on for with by from into that which who at as its it their his her per while using across through over under each every after "
             "before when where than then so but is are was were be been this these those both all not no up out".split())
 MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
@@ -758,7 +764,9 @@ def tidy(tex):
     tex = re.sub(r"\\newcommand\{\\atsfill\}\{.*\}", lambda m: r"\newcommand{\atsfill}{{\atsspace\char32}}", tex)  # one real space keeps the two sides apart; hundreds may trip a reader
     tex = tex.replace(r"\newcommand{\tech}[1]{\textbf{#1}}", r"\newcommand{\tech}[1]{#1}")
     small = lambda size, text: rf"{{\fontsize{{{size}pt}}{{12pt}}\selectfont{text}}}"  # these two have to stay on one line
-    tex = tex.replace(r"$|$ \textit{#2}\atsfill", rf"$|$ {small(8.8, r'\textit{#2}')}\atsfill")
+    # A project's name, tools and links share a row. If it wraps, a reader going by position mixes them up.
+    long = max((len(plain(row)) for row in re.findall(r"(?m)^\s*\\project\{.*(?:\n\s*\{.*)*", tex)), default=0)
+    tex = tex.replace(r"$|$ \textit{#2}\atsfill", rf"$|$ {small(8.8 if long <= 122 else 8.2, r'\textit{#2}')}\atsfill")
     top, found, rest = tex.partition("\\end{center}")
     head, begun, contact = top.partition("\\begin{center}")
     contact = PHONE.sub(r"\1-\2", contact).replace(r"\enspace", r"\ ")
@@ -803,6 +811,17 @@ def repeats(texts, terms=""):
             out[text] = worn
         for p in {**pairs, **runs}:
             seen[p] = seen.get(p, 0) + 1
+    return out
+
+
+def stilted(new, old, own):
+    """What makes a rewritten line read as machine-written. Words the person or the job uses themselves are fine. old: the line it replaces."""
+    out = [f"“{m[0]}” sounds written by a machine. Use a plain word" for m in STOCK.finditer(new) if not has(m[0], own)]
+    out += [f"“{m[0][2:]}…” tacks a result on. State it as a fact, or leave it out" for m in TACKED.finditer(new) if m[0].lower() not in own.lower()]
+    if new.count(";") > old.count(";"):
+        out.append("It joins two thoughts with a semicolon. Keep the stronger one, or use “and”")
+    if len(re.findall(r" [–—] | -- ", new)) > len(re.findall(r" [–—] | -- ", old)):
+        out.append("It uses a dash for effect. Use a comma or “and”")
     return out
 
 
@@ -951,7 +970,7 @@ def score(tex, verdicts, shows, page, job, evidence):
     full = {"Job match": 40, "Impact": 22, "Presentation": 15 if match else 12, "Writing": 15, "Strengths": 8}
     groups = {g: round(sum(p.values())) for g, p in parts.items()}
     total = sum(groups.values())
-    return {"rubric": RUBRIC, "asks": {q["id"]: credit[q["id"]] for q in asks}, "total": total, "best": max(total, sum(round(sum(p.values())) for p in best.values())),
+    return {"rubric": RUBRIC, "raw": round(sum(sum(p.values()) for p in parts.values()), 3), "asks": {q["id"]: credit[q["id"]] for q in asks}, "total": total, "best": max(total, sum(round(sum(p.values())) for p in best.values())),
             "groups": groups, "max": {g: round(full[g] * scale) for g in parts},
             "parts": {g: {k: round(v, 1) for k, v in p.items()} for g, p in parts.items()}, "bullets": results,
             "todo": [{**t, "points": round(t["points"], 1)} for t in sorted(todo, key=lambda t: -t["points"])]}

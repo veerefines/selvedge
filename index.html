@@ -327,6 +327,16 @@ summary::marker { color: var(--soft); }
 .busy { position: fixed; width: max-content; max-width: calc(100vw - 32px); left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 13px 22px; border-radius: 14px; z-index: 5; display: flex; gap: 16px; align-items: center; box-shadow: 0 16px 40px -12px #000a; max-width: calc(100vw - 32px); }
 .busy::before { content: ""; width: 54px; flex: none; height: 0; border-top: 3px dashed var(--tape); animation: stitch 1s linear infinite; }
 @keyframes stitch { from { transform: translateX(-9px); } to { transform: none; } }
+/* covers a resume while it's being worked on */
+.desk { position: relative; }
+.making { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 20px; background: #f1f4fcd9; border-radius: inherit; }
+.making > div { position: sticky; top: 24px; bottom: 24px; width: min(540px, 100%); background: #fff; border-radius: 18px; padding: 30px 34px 26px; box-shadow: 0 24px 70px -18px #131c5680, 0 0 0 1px var(--line); }
+.making h2 { font-size: 24px; } .making .step { margin-top: 10px; font-size: 16.5px; min-height: 3em; }
+.making .seam { height: 30px; margin: 20px 0 14px; border-radius: 6px; background: var(--tape); position: relative; overflow: hidden; }
+.making .seam::before { content: ""; position: absolute; inset: 13px -40px auto; height: 0; border-top: 4px dashed var(--indigo); animation: stitch 1s linear infinite; }
+.making .seam::after { content: ""; position: absolute; inset: 0 auto 0 -30%; width: 30%; background: linear-gradient(90deg, transparent, #ffffffb8, transparent); animation: sheen 1.8s ease-in-out infinite; }
+@keyframes sheen { to { left: 100%; } }
+.making .time { font-variant-numeric: tabular-nums; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
 @media (min-width: 861px) and (max-width: 1380px) {  /* a half-size tape keeps the header on one row */
   .head { gap: 10px 20px; } .score { grid-template-columns: auto 110px; gap: 0 12px; } .score .big { font-size: 34px; } .track { width: 110px; }
@@ -420,30 +430,62 @@ async function api(path, body) {
   if (!res.ok) throw new Error(data.error || "Something broke in the app. The Terminal window running it shows the details.");
   return data;
 }
-async function run(message, task) {
+// What's being done to a resume right now, so its page can be covered: {id, message, start, step}.
+let making = null;
+const lasted = start => { const t = Math.round((Date.now() - start) / 1000); return t < 60 ? `${t}s` : `${Math.floor(t / 60)}m ${t % 60}s`; };
+function cover() {
+  const old = main.querySelector(".making"), on = making && job && job.id === making.id && main.classList.contains("desk");
+  for (const el of main.children) if (el !== old) el.inert = !!on;
+  if (!on || Date.now() - making.start < 600) { old?.remove(); return on; }  // quick saves don't flash
+  const step = making.step || making.message, time = making.unknown ? "" : lasted(making.start);
+  if (old) {
+    if (old.querySelector(".step").textContent !== step) old.querySelector(".step").textContent = step;
+    old.querySelector(".time").textContent = time;
+  } else {
+    const card = h("div", {tabIndex: -1}, h("h2", null, "Work in progress"), h("p.step", {role: "status"}, step), h("div.seam"), h("p.quiet.small", null, making.message),
+      h("p", {style: "margin-top:8px"}, h("span.time", null, time), h("span.quiet", null, " This resume is locked until it's done, so nothing you change gets lost.")),
+      h("p.quiet.small", {style: "margin-top:8px"}, "You can open another job from the menu meanwhile. This one keeps going."));
+    main.append(h("div.making", null, card)); card.focus({preventScroll: true});
+  }
+  return on;
+}
+// on: the id of the job whose resume this changes, if it does.
+async function run(message, task, on, unknown) {
   if (working) { nagUntil = Date.now() + 5000; return; }
   working = true; nagUntil = 0;
-  const start = Date.now(), bar = $("busy");
+  const start = Date.now(), bar = $("busy"), title = document.title, name = on && job ? job.company : "";
+  if (on) making = {id: on, message, start: unknown ? 0 : start, step: "", unknown};
+  let asked = start;
   const tick = () => {
-    const clock = $("clock"), time = `${Math.round((Date.now() - start) / 1000)}s`;
-    const nag = Date.now() < nagUntil;
+    const clock = $("clock"), time = lasted(start), covered = cover(), nag = Date.now() < nagUntil;
     if (clock) clock.textContent = time;
-    bar.hidden = !!clock && !nag;
-    bar.textContent = `${nag ? "Nothing new was started. Still busy: " : ""}${message} ${time}`;
+    if (Date.now() - start > 1500) document.title = `Working, ${time} – Selvedge`;
+    bar.hidden = (!!clock || covered) && !nag;
+    bar.textContent = `${nag ? "Nothing new was started. Still busy: " : ""}${name && !covered ? name + ": " : ""}${making?.step || message}${unknown ? "" : " " + time}`;
+    if (on && Date.now() - asked > 1900) { asked = Date.now(); api(`/api/jobs/${on}/step`).then(d => { if (making && d.step) making.step = d.step; }, () => {}); }
   };
   tick();
-  const timer = setInterval(tick, 1000), controls = [...main.querySelectorAll("button:not([role=tab]), select, input")].filter(b => !b.disabled);
+  const timer = setInterval(tick, 1000), soon = setTimeout(tick, 620), controls = [...main.querySelectorAll("button:not([role=tab]), select, input")].filter(b => !b.disabled);
   controls.forEach(b => b.disabled = true);
   main.querySelectorAll(".notice.error").forEach(n => n.remove());
   let failed = null;
   try { await task(); } catch (e) { failed = e; }
-  clearInterval(timer); bar.hidden = true; working = false;
+  clearInterval(timer); clearTimeout(soon); bar.hidden = true; working = false; making = null; document.title = title; cover();
   controls.forEach(b => b.disabled = false);
   if (failed) {
     const box = h("p.notice.error", {role: "alert"}, failed instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : failed.message);
     (main.querySelector(".writer .errors") || [...main.querySelectorAll("#view .errors, .errors")].reverse().find(e => e.parentElement.offsetParent) || main).prepend(box);
     box.scrollIntoView({block: "center"});
   }
+}
+// The page was opened again, or work was started somewhere else: wait for it here too.
+async function follow(id) {
+  if (working || !(await api(`/api/jobs/${id}/step`)).step || working || location.hash !== "#job/" + id) return;
+  run("Selvedge is still working on this resume.", async () => {
+    while ((making.step = (await api(`/api/jobs/${id}/step`)).step)) await new Promise(r => setTimeout(r, 2000));
+    const j = await api("/api/jobs/" + id);
+    refresh(); if (location.hash === "#job/" + id) showJob(j);
+  }, id, true);
 }
 
 // ---------- new job ----------
@@ -662,9 +704,11 @@ function pipeline() {
 // Finished work only takes over the screen if its job is still the one on it.
 const post = (message, path, body, after = () => {}) => {
   const id = job.id;
-  return run(message, async () => { const j = await api(`/api/jobs/${id}/${path}`, body); refresh(); if (location.hash === "#job/" + id) { after(); showJob(j, path === "build"); } });
+  return run(message, async () => { const j = await api(`/api/jobs/${id}/${path}`, body); refresh(); if (location.hash === "#job/" + id) { after(); showJob(j, path === "build"); } }, id);
 };
 const tailor = base => post("Tailoring your resume. This can take a few minutes.", "hem", base ? {base} : {}, () => { pane = "edits"; });
+// Small edits and a Recut are kept side by side. Going from one to the other loses nothing.
+const switchTo = mode => job.writing ? focusWriter("Save or cancel this line first.") : post(mode === "hem" ? "Bringing your small edits back." : "Bringing your Recut back.", "switch", {mode, picked: [...picked]}, () => { delete choices[job.id]; pane = "edits"; });
 const lookAgain = () => post("Researching the company and similar postings. This can take a few minutes.", "research", {});
 
 const again = () => h("div.row", null, h("button.ghost", {onclick: lookAgain}, "Research again"),
@@ -709,7 +753,7 @@ const changeLine = (message, body) => run(message, async () => {
   picked = new Set(j.draft.changes.filter(c => c.mine || (had.has(c.id) ? was.has(c.id) : suggested(c))).map(c => c.id));
   choices[id] = {draft: drafted(j), picked};
   if (location.hash === "#job/" + id) redraw();
-});
+}, job.id);
 function writer(w) {
   const save = () => area.value.trim() === w.start.trim() ? cancel() : changeLine("Checking that it fits.", {do: "write", ref: w.ref, group: w.group, text: area.value});
   const cancel = () => { delete job.writing; redraw(); };
@@ -749,7 +793,7 @@ function editLine(c, update) {
   const item = h("li.edit", null,
     h("div.line", null, c.kind === "edit" ? diff(c.old_text, c.new_text) : h(c.kind === "add" ? "ins" : "del", null, c.kind === "add" ? c.new_text : c.old_text)),
     h("div.why", null,
-      h("p", null, blocked && `${c.group}. `, c.reason),
+      h("p", null, blocked && `${c.group}. `, c.small && "Kept from your small edits. ", c.reason),
       c.keywords.length > 0 && h("p", null, c.keywords.map(k => `${k.term} is backed by “${k.quote}”`).join("; ")),
       c.source && h("p", null, `Based on “${c.source}”`),
       !blocked && c.inferred.length > 0 && h("p.flag", null, `Your resume doesn't say ${c.inferred.join(" or ")} outright. Use this only if it's true.`, c.defence && ` You could defend it with “${c.defence.quote}”.`),
@@ -807,12 +851,13 @@ function edits() {
       why.length > 0 && h("details", null, h("summary", null, "Small edits may not be enough"), h("ul", null, why.map(w => h("li", null, w))), h("button.text", {onclick: () => swap("recut")}, "Try Recut"))),
     job.build.pages > job.build.max_pages && h("p.notice", null, `This version runs to ${job.build.pages} pages. Turn off a change that adds a line, then build again.`),
     lost.length > 0 && h("div.tip", null, h("b", null, "These lines of yours have no matching role here"), h("ul.small", null, lost.map(u => h("li", null, `${bare(u.text)} (${u.group})`)))),
-    isRecut && h("div.tip.stack", null, h("p", null, `This is your Recut. Bullets may also be in a new order. Projects now run: ${job.doc.filter(b => b.section === "Projects").map(b => b.group).join(", then ")}.`),
-      h("button.text", {onclick: () => tailor(job.base)}, "Go back to small edits")),
+    isRecut && h("div.tip.stack", null, h("p", null, `This is your Recut. Bullets may also be in a new order. Projects now run: ${job.doc.filter(b => b.section === "Projects").map(b => b.group).join(", then ")}. Your small edits are still in it wherever they work as well as a rewrite.`),
+      job.other ? h("button.text", {onclick: () => switchTo("hem")}, "Go back to your small edits as they were") : h("button.text", {onclick: () => tailor(job.base)}, "Make small edits instead")),
     paper(update),
     blocked.length > 0 && h("details.blocked", null, h("summary", null, `${count(blocked.length, "suggestion")} blocked by the rules`), h("ul", null, blocked.map(c => editLine(c, update))))], bar];
 }
 function recut() {
+  const now = job.score_after || job.score_before;
   const typed = job.typed ||= {}, asked = job.questions || [];  // unsent answers, kept while you look around
   const known = q => typed[q.question] || (job.answers || []).find(a => a.question === q.question);
   const keep = () => asked.forEach((q, i) => typed[q.question] = {text: answers[i].value, about: abouts[i].value});
@@ -822,15 +867,16 @@ function recut() {
   const given = () => answers.map((a, i) => ({text: a.value, about: abouts[i].value}));
   return h("div.tip.stack", {style: "padding:24px 28px 30px"}, h("h2", null, job.general ? "Finish this resume" : "A deeper version for this job"),
     job.recut_reasons.length > 0 && h("ul", null, job.recut_reasons.map(w => h("li", null, w))),
-    h("p.quiet", null, asked.length ? "Answer what you can. Blank answers are skipped, and a sentence that says no or never isn't used as evidence. The new version replaces your current edits."
+    h("p.quiet", null, asked.length ? "Answer what you can. Blank answers are skipped, and a sentence that says no or never isn't used as evidence. Your small edits are kept, so you can go back to them."
       : job.general ? "Selvedge asks once about results and experience your resume leaves out, then does the rest."
-        : "Recut asks about experience your resume leaves out, then rewrites and reorders it around this job and company."),
-    asked.map((q, i) => h("div", {style: "margin-top:22px"}, h("label.field", {htmlFor: "q" + i}, q.question), h("p.quiet.small", {style: "margin-bottom:6px"}, q.why), answers[i],
+        : "Recut asks about experience your resume leaves out, then rewrites and reorders it around this job and company. Your small edits are kept, so you can go back to them."),
+    now && now.best && !job.old_scale && h("p", null, h("b", null, `Wording alone can take this resume to about ${now.best} out of 100. `), now.best < 97 && "Past that, the score needs facts you haven't told Selvedge yet, so even one or two short answers count."),
+    asked.map((q, i) => h("div", {style: "margin-top:22px"}, h("label.field", {htmlFor: "q" + i}, q.question), h("p.quiet.small", {style: "margin-bottom:6px"}, q.why, q.points >= .5 && h("b", null, ` Worth up to ${count(Math.round(q.points * 2) / 2, "point")}.`)), answers[i],
       h("div.row.small", {style: "margin-top:6px"}, h("label", {htmlFor: "about" + i}, "This happened at"), abouts[i]))),
-    job.questions && h("p.quiet.small", {style: "margin-top:22px"}, "Finish it for me rebuilds the resume, builds the PDF, then keeps fixing weak lines while the score goes up. It uses wording you haven't said outright only if your own words could defend it, and shows you each one. Let me approve each edit stops after the first draft."),
+    job.questions && h("p.quiet.small", {style: "margin-top:22px"}, "Finish it for me rebuilds the resume, builds the PDF, then keeps fixing weak lines while the score goes up. A rewrite stays only if it scores better than your own wording. It uses wording you haven't said outright only if your own words could defend it, and shows you each one. Let me approve each edit stops after the first draft."),
     h("div.row", null,
-      job.questions && [h("button.gold", {onclick: () => post("Finishing your resume: rebuilding, checking and improving it. This can take several minutes.", "finish", {answers: given()}, () => { pane = "edits"; tab = "Match"; })}, "Finish it for me"),
-        h("button.ghost", {onclick: () => post("Rebuilding your resume. This can take a few minutes.", "recut", {answers: given()}, () => { pane = "edits"; })}, "Let me approve each edit")],
+      job.questions && [h("button.gold", {onclick: () => post("Finishing your resume: rebuilding, checking and improving it. This usually takes 4 to 6 minutes.", "finish", {answers: given(), picked: [...picked]}, () => { pane = "edits"; tab = "Match"; })}, "Finish it for me"),
+        h("button.ghost", {onclick: () => post("Rebuilding your resume. This can take a few minutes.", "recut", {answers: given(), picked: [...picked]}, () => { pane = "edits"; })}, "Let me approve each edit")],
       h("button" + (job.questions ? ".text" : ""), {onclick: () => post("Working out what to ask you. This can take a few minutes.", "questions", {})}, job.questions ? "Ask me different questions" : job.general ? "Ask me" : "Start Recut")));
 }
 
@@ -1056,7 +1102,7 @@ function loadButton(n) {
   return h("button.text", {onclick: e => {
     if (ask) { ask = false; e.target.textContent = "Your current edits aren't saved. Replace them?"; return; }
     const id = job.id;
-    post(`Opening version ${n}.`, `versions/${n}/load`, {}, () => { delete choices[id]; pane = "edits"; });
+    post(`Opening version ${n}.`, `versions/${n}/load`, {picked: [...picked]}, () => { delete choices[id]; pane = "edits"; });
   }}, "Continue from this version");
 }
 const meters = s => Object.entries(s.groups).map(([g, n]) => h("details", null, h("summary.meter", null, h("b", null, g), h("i", {style: `--w:${100 * n / s.max[g]}%`}), h("span", null, `${n} of ${s.max[g]}`)),
@@ -1087,14 +1133,14 @@ function bullets(s) {
 
 const carry = j => { for (const k of ["typed", "asking", "thread", "writing"]) if (job[k]) j[k] ||= job[k]; };  // what's typed but not sent
 const drafted = j => JSON.stringify(j.draft.changes.map(c => [c.id, c.new]));
-const suggested = c => !c.problems.length && !c.inferred.length && (job.mode === "recut" || c.extra_lines <= 0);
+const suggested = c => !c.problems.length && (!c.inferred.length || c.small) && (job.mode === "recut" || c.extra_lines <= 0);
 function showJob(j, fresh) {
   if (job && job.id === j.id) carry(j);
   job = j;
   if (!job.draft) return progress(null);
   const w = job.writing, draft = drafted(job), last = choices[job.id];
   if (w && w.ref && !job.typed_lines[w.ref] && !job.typed_changes[w.ref]) delete job.writing;  // its line is gone
-  picked = last && last.draft === draft ? last.picked : new Set([...(job.build.tailored ? job.accepted : job.draft.changes.filter(suggested).map(c => c.id)), ...job.draft.changes.filter(c => c.mine).map(c => c.id)]);
+  picked = last && last.draft === draft ? last.picked : new Set([...(job.picked ? job.picked : job.build.tailored ? job.accepted : job.draft.changes.filter(suggested).map(c => c.id)), ...job.draft.changes.filter(c => c.mine).map(c => c.id)]);
   choices[job.id] = {draft, picked};
   const before = job.score_before ? job.score_before.total : null, after = job.score_after && job.score_after.total, now = after ?? before;
   const blade = h("div.blade", {style: `width:${(fresh ? before : now) || 0}%`});
@@ -1118,7 +1164,9 @@ function showJob(j, fresh) {
     const [body, bar] = pane === "edits" ? edits() : [recut()], at = left.querySelector(".sheet")?.scrollTop || 0;
     const base = h("select", {id: "base", onchange: e => tailor(e.target.value)}, !state.bases.includes(job.base) && h("option", {value: job.base, selected: true, disabled: true}, `${job.base} (removed)`), state.bases.map(b => h("option", {value: b, selected: b === job.base}, b)));
     const sheet = h("div.sheet", null, h("div.errors"), body);
-    left.replaceChildren(...[h("div.tools.row", null, h("div.switch", {role: "group", "aria-label": "How much to change"}, side("edits", job.mode === "recut" ? "Recut edits" : "Small edits"), side("recut", "Recut")),
+    left.replaceChildren(...[h("div.tools.row", null, h("div.switch", {role: "group", "aria-label": "How much to change"}, 
+        job.mode === "recut" && job.other && h("button", {"aria-pressed": false, onclick: () => switchTo("hem")}, "Small edits"), side("edits", job.mode === "recut" ? "Recut edits" : "Small edits"),
+        job.mode === "hem" && job.other && h("button", {"aria-pressed": false, onclick: () => switchTo("recut")}, "Recut edits"), side("recut", job.mode === "recut" || job.other ? "New Recut" : "Recut")),
       pane === "edits" && h("label.push", {htmlFor: "base"}, "Starting from ", base)), sheet, bar].filter(Boolean));
     sheet.scrollTo({top: at, behavior: "instant"});
   };
@@ -1145,7 +1193,7 @@ function showJob(j, fresh) {
       h("div.score", {role: "img", "aria-label": now == null ? "Not scored" : after == null || before == null ? `Score ${now} out of 100` : `Score ${after} out of 100, was ${before}`}, h("span.big", null, now == null ? "–" : String(now)), h("div.track", null, blade, after != null && before != null && h("div.was", {style: `left:${before}%`})),
         h("p.quiet.small", null, now == null ? "not scored" : (job.old_scale ? "old scale, " : "") + (after == null ? "out of 100 before edits" : before == null ? "out of 100" : `out of 100, was ${before}`)))),
     left, h("div.right", null, seam, tabs, view));
-  showEdits(); open(tab);
+  showEdits(); open(tab); cover();
   reopen = () => open(tab);
 }
 
@@ -1508,7 +1556,7 @@ async function route() {
     if (where === "job") {
       if (under && under.job.id === id) { job = under.job; return progress(under.stage); }
       const j = await api("/api/jobs/" + id);
-      if (location.hash === "#job/" + id && !(under && under.job.id === id)) { if (!job || job.id !== id) [pane, tab] = j.general && !j.build.tailored ? ["recut", "Match"] : ["edits", "PDF"]; showJob(j); }
+      if (location.hash === "#job/" + id && !(under && under.job.id === id)) { if (!job || job.id !== id) [pane, tab] = j.general && !j.build.tailored ? ["recut", "Match"] : ["edits", "PDF"]; showJob(j); follow(id); }
     }
     else if (where === "applications") applications();
     else if (where === "roles") { await refresh(); await roles(); }
@@ -1556,6 +1604,7 @@ async function catchUp() {
   if (!job || location.hash !== "#job/" + job.id) return;
   const mark = j => JSON.stringify([j.version, j.final, j.applied, j.versions, j.draft, j.accepted, j.market_error, j.check]);
   const mine = job, now = await api("/api/jobs/" + mine.id);
+  follow(mine.id);
   if (job === mine && !working && mark(now) !== mark(mine)) showJob(now);
 }
 loadSheet();
