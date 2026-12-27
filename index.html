@@ -1075,12 +1075,12 @@ function todo(all) {
   });
 }
 function bullets(s) {
-  const names = {action: "Starts with an action", active: "Active voice", specifics: "Specifics", overused: "No overused opener", filler: "No filler words", length: "Good length", so_what: "Answers “so what?”", grammar: "Grammar and spelling"};
+  const names = {action: "Starts with an action", active: "Active voice", specifics: "Specifics", overused: "No overused opener", filler: "No filler words", length: "Good length", so_what: "Answers “so what?”", grammar: "Grammar and spelling", repeated: "No repeated phrase"};
   // Scores on the old scale go by line, newer ones by what the line says.
   return (s.rubric ? Object.entries(s.bullets).map(([text, r]) => [text, r, r.note]) : job.lines.filter(l => s.bullets[l.id]).map(l => [l.text, s.bullets[l.id], job.notes[l.id]])).map(([text, r, note]) => {
-    const bad = Object.keys(names).filter(k => !r[k]);
+    const bad = Object.keys(names).filter(k => r[k] === false);
     return h("details.bullet", null, h("summary", null, h("span", null, text), h("b" + (bad.length ? ".flag" : ".quiet"), null, bad.length ? `${bad.length} to fix` : "Good")),
-      h("ul.small", null, Object.keys(names).map(k => h("li" + (r[k] ? "" : ".flag"), null, `${names[k]}: ${r[k] ? "good" : "needs work"}`))),
+      h("ul.small", null, Object.keys(names).filter(k => k in r).map(k => h("li" + (r[k] ? "" : ".flag"), null, `${names[k]}: ${r[k] ? "good" : "needs work"}`))),
       note && h("p.small", null, note));
   });
 }

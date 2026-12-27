@@ -609,6 +609,27 @@ def _latex(tex, folder):
     return run.stdout
 
 
+def _look(pages):
+    """What the page looks like: {"margin": inches, "type": the usual letter size in points, "full": how much of page one is used, "rows": per page}."""
+    sizes, at, rows = Counter(), [], []
+    for page in pages:
+        spots = []
+
+        def seen(text, cm, tm, font, size):
+            if text.strip():
+                sizes[round(size * abs(tm[3] * cm[3]), 1)] += len(text.strip())
+                spots.append((tm[4] * cm[0] + cm[4], tm[5] * cm[3] + cm[5]))
+        text = page.extract_text(visitor_text=seen)
+        rows.append(sum(bool(r.strip()) for r in text.split("\n")))
+        at.append(spots)
+    wide, high = (float(n) for n in (pages[0].mediabox.width, pages[0].mediabox.height))
+    spots = [s for page in at for s in page] or [(0, 0)]
+    # shortcut: the right edge isn't measured, because a PDF doesn't say how wide its text is. Selvedge's layouts are even on both sides.
+    margin = min(min(x for x, _ in spots), min(y for _, y in spots), high - max(y for _, y in spots)) / 72
+    first = [y for _, y in at[0]] or [0]
+    return {"margin": round(margin, 2), "type": sizes.most_common(1)[0][0] if sizes else 0, "full": round((max(first) - min(first)) / high, 2), "rows": rows}
+
+
 def build(tex, folder=None):
     """Build a PDF. Files are only copied to `folder` on success, so the last good PDF survives a failure."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -617,11 +638,12 @@ def build(tex, folder=None):
         reader = pypdf.PdfReader(tmp / "resume.pdf")
         pages, images = [p.extract_text() for p in reader.pages], sum(len(p.images) for p in reader.pages)
         layout = "\n".join(p.extract_text(extraction_mode="layout") for p in reader.pages)  # by position on the page
+        look = _look(reader.pages)
         size = (tmp / "resume.pdf").stat().st_size
         if folder:
             for name in ("resume.tex", "resume.pdf"):
                 shutil.copy(tmp / name, folder / name)
-    return {"pages": len(pages), "text": "\n".join(pages), "layout": layout, "images": images, "size": size}
+    return {"pages": len(pages), "text": "\n".join(pages), "layout": layout, "images": images, "size": size, **look}
 
 
 @lru_cache(maxsize=16)
@@ -712,26 +734,96 @@ def ats_checks(tex, built):
     ]
 
 
-CHECKS = ("action", "active", "specifics", "so_what", "filler", "grammar")  # judged by Claude, per bullet
-RUBRIC = 2  # raise it when the criteria or the judging prompt change: scores with another number aren't comparable
+CHECKS = ("action", "active", "specifics", "so_what", "filler")  # judged by Claude, per bullet
+STRENGTHS = ("Analytical", "Communication", "Leadership", "Teamwork", "Initiative")  # judged by Claude, per line
+RUBRIC = 3  # raise it when the criteria or the judging prompt change: scores with another number aren't comparable
 LISTED = ("Summary", "Technical Skills")  # naming something here says less than showing it
 FIXES = {"action": "start with an action", "active": "use the active voice", "filler": "cut filler words", "grammar": "fix the grammar or spelling",
-         "overused": "open with a different word", "length": "bring it to between 50 and 280 characters"}
+         "overused": "open with a word no other bullet opens with", "repeated": "say it another way", "length": "bring it to between 50 and 280 characters"}
 FACTS = {"specifics": "name the tools, scope or numbers", "so_what": "say what came of it"}
+FILLER = re.compile(r"\b(?:successfully|effectively|efficiently|independently|proactively|diligently|seamlessly|various|numerous|my|me|myself|we|our)\b|(?:^|[,;.] )I\b")
+SMALL = set("a an the and or of to in on for with by from into that which who at as its it their his her per while using across through over under each every after "
+            "before when where than then so but is are was were be been this these those both all not no up out".split())
+MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+DATE = re.compile(rf"(?:Expected )?(?:{MONTH} |\d\d/)?(?:\d{{4}}|(?<=/)\d\d)(?: [–-] (?:(?:{MONTH} |\d\d/)?(?:\d{{4}}|(?<=/)\d\d)|Present|present))?"
+                  rf"|{MONTH} [–-] {MONTH} \d{{4}}|(?:Spring|Summer|Fall|Winter) \d{{4}}")
+PHONE = re.compile(r"\((\d{3})\) ?(\d{3}[-. ]\d{4})")
 
 
-def score(tex, verdicts, shows, pages, job, evidence):
-    """0-100: Job match 40, Impact 30, Quick skim 15, Writing 15. Without a job, the other three are scaled up to 100.
+def tidy(tex):
+    """The same words with room to read: half-inch margins, 10-point text, tools not in bold, and the contact line and dates in their
+    usual form. Rows stay where they are, so line ids still hold."""
+    tex = re.sub(r"\b(top|bottom|left|right)=(0?\.\d+)in", lambda m: m[0] if float(m[2]) >= .5 else f"{m[1]}=0.5in", tex)
+    tex = re.sub(r"(\\newcommand\{\\bodysize\}\{\\fontsize)\{([\d.]+)pt\}\{[\d.]+pt\}", lambda m: m[0] if float(m[2]) >= 10 else m[1] + "{10pt}{12pt}", tex)
+    tex = re.sub(r"\\newcommand\{\\atsfill\}\{.*\}", lambda m: r"\newcommand{\atsfill}{{\atsspace\char32}}", tex)  # one real space keeps the two sides apart; hundreds may trip a reader
+    tex = tex.replace(r"\newcommand{\tech}[1]{\textbf{#1}}", r"\newcommand{\tech}[1]{#1}")
+    small = lambda size, text: rf"{{\fontsize{{{size}pt}}{{12pt}}\selectfont{text}}}"  # these two have to stay on one line
+    tex = tex.replace(r"$|$ \textit{#2}\atsfill", rf"$|$ {small(8.8, r'\textit{#2}')}\atsfill")
+    top, found, rest = tex.partition("\\end{center}")
+    head, begun, contact = top.partition("\\begin{center}")
+    contact = PHONE.sub(r"\1-\2", contact).replace(r"\enspace", r"\ ")
+    rows = contact.split("\n")  # the name, then the contact line, then the summary
+    if len(rows) > 3 and "\\fontsize{9.2pt}" not in contact and rows[1].endswith("\\\\[2pt]"):
+        end = next((n for n, r in enumerate(rows) if n > 1 and re.search(r"\\\\\[[\d.]+pt\]$", r)), 0)
+        if end:
+            rows[2] = r"  \fontsize{9.2pt}{12pt}\selectfont " + rows[2].strip()
+            rows[end] = re.sub(r"(\\\\\[[\d.]+pt\])$", r"\\bodysize\1", rows[end])
+            contact = "\n".join(rows)
+    return head + begun + contact + found + re.sub(rf"(?:{MONTH} )?\d{{4}} -- ((?:{MONTH} )?\d{{4}}) \(Expected\)", r"Expected \1", rest)
 
-    verdicts: {bullet text: {check: bool, "note"}}. shows: {text from proof() or evidence.told: [ids of requirements it shows]}.
+
+def fits(tex):
+    """How many pages this much experience usually gets."""
+    years = [int(y) for s, kind, t in proof(tex) if s == "Experience" and kind == "heading" for y in re.findall(r"\b(?:19|20)\d\d\b", t)]
+    return 2 if years and date.today().year - min(years) >= 10 else 1
+
+
+def repeats(texts, terms=""):
+    """{text: the phrase it repeats}. A phrase is worn out in its third line, a longer run of words in its second. Names, numbers and `terms` don't count."""
+    seen, out = {}, {}
+    for text in texts:
+        pairs, runs = {}, {}
+        for part in re.split(r"[,;:.()/&]", text):
+            run = []
+            for n, w in enumerate(re.findall(r"[^\s-]+", part.replace("–", " "))):
+                if w.lower() in SMALL:
+                    continue
+                if re.fullmatch(r"[a-z']+", w) or (n == 0 and re.fullmatch(r"[A-Z][a-z]+", w)):
+                    run.append(re.sub(r"(?<=[^s])s$", "", w.lower()))
+                else:  # a name or a number
+                    run.append("")
+            for i, w in enumerate(run):
+                if w and all(run[i:i + 3]) and len(run) >= i + 3:
+                    runs[" ".join(run[i:i + 3])] = 1
+                for v in run[i + 1:i + 3]:
+                    if w and v and not has(f"{w} {v}", terms):
+                        pairs[f"{w} {v}"] = 1
+        worn = next((p for p in runs if seen.get(p, 0) >= 1), "") or next((p for p in pairs if seen.get(p, 0) >= 2), "")
+        if worn:
+            out[text] = worn
+        for p in {**pairs, **runs}:
+            seen[p] = seen.get(p, 0) + 1
+    return out
+
+
+def score(tex, verdicts, shows, page, job, evidence):
+    """0-100: Job match 40, Impact 22, Presentation 15, Writing 15, Strengths 8. Without a job, the others are scaled up to 100.
+
+    verdicts: {text from proof(): {"strengths": [names], "typo": the words that are wrong, and for bullets each check: bool, "note"}}.
+    shows: {text from proof() or evidence.told: [ids of requirements it shows]}. page: what build() returned.
     Also returns "best", what the same resume could reach on what the evidence supports, and "todo", what costs points:
     who is "fix" (wording Selvedge can improve), "maybe" (a nice-to-have, or a word only loosely backed) or "you" (needs a fact, or your decision).
     """
     items = proof(tex)
     bullets = list(dict.fromkeys(t for s, kind, t in items if s in BULLET_SECTIONS and kind == "line"))
-    openers = Counter(t.split()[0].lower() for t in bullets)
-    results = {t: {**{c: bool(verdicts[t][c]) for c in CHECKS}, "overused": openers[t.split()[0].lower()] <= 2,
-                   "length": 50 <= len(t) <= 280, "note": verdicts[t].get("note", "")} for t in bullets}
+    known = "\n".join([*(t for s, _, t in items if s == "Technical Skills"), *(k["term"] for k in job.get("keywords", []))])
+    worn, opened = repeats(bullets, known), set()
+    results = {}
+    for t in bullets:
+        v, first = verdicts[t], t.split()[0].lower()
+        results[t] = {**{c: bool(v[c]) for c in CHECKS}, "filler": bool(v["filler"]) and not FILLER.search(t), "grammar": not v["typo"], "overused": first not in opened,
+                      "repeated": t not in worn, "length": 50 <= len(t) <= 280, "note": v.get("note", "")}
+        opened.add(first)
     share = lambda check: sum(r[check] for r in results.values()) / max(len(results), 1)
     todo, parts, best = [], {}, {}
 
@@ -761,7 +853,7 @@ def score(tex, verdicts, shows, pages, job, evidence):
         reach[k["term"]] = max(credit[k["term"]], 1 if said or k["term"] in loose else 0.5 if mentions(k["term"], evidence.all) else 0)
     name = lambda q: q["id"] if "id" in q else q["term"]
     match = bool(asks or terms)
-    scale = 1 if match else 100 / 55
+    scale = 1 if match else 100 / 57
     if match:
         parts["Job match"], best["Job match"] = {}, {}
         for part, (points, wanted) in worth.items():
@@ -780,15 +872,32 @@ def score(tex, verdicts, shows, pages, job, evidence):
                     todo.append({"who": "you", "kind": "ask", "points": each * weigh(q) * (1 - could), "text": said,
                                  "why": "It's only listed. Nothing you've said shows you using it." if could else "Nothing you've said shows this."})
 
-    parts["Impact"] = {n: 10 * scale * share(c) for n, c in (("Starts with an action", "action"), ("Specifics", "specifics"), ("Answers \"so what?\"", "so_what"))}
-    best["Impact"] = {**parts["Impact"], "Starts with an action": 10 * scale}
+    impact = {"Starts with an action": ("action", 6), "Specifics": ("specifics", 8), "Answers \"so what?\"": ("so_what", 8)}
+    parts["Impact"] = {n: p * scale * share(c) for n, (c, p) in impact.items()}
+    best["Impact"] = {**parts["Impact"], "Starts with an action": 6 * scale}
 
     heads = [h for h in headings(tex).values() if "tags" not in h]
+    dates = [d for h in heads for d in (h.get("dates"), h.get("org_dates")) if d]
     dated = sum(bool(h.get("dates") or h.get("org_dates")) for h in heads) / max(len(heads), 1)
-    years = [int(y) for s, kind, t in items if s == "Experience" and kind == "heading" for y in re.findall(r"\b(?:19|20)\d\d\b", t)]
-    fits = 2 if years and date.today().year - min(years) >= 10 else 1
-    skim = {"Titles and dates": 5 * scale * dated, "Sensible length": 5 * scale * (pages <= fits)}
-    skim_best = dict(skim)
+    pages, most = page["pages"], fits(tex)
+    contact = tex.partition("\\begin{center}")[2].partition("\\end{center}")[0]
+    odd = [d for d in dates if not DATE.fullmatch(d)]
+    months = {len(m) > 3 for d in dates for m in re.findall(MONTH, d) if m != "May"}
+    neat = headings(tidy(tex)).values()
+    look = [("Room to read", "The margins are under half an inch", page["margin"] >= .48, "fix"),
+            ("Room to read", "The text is smaller than 10 points", page["type"] >= 9.9, "fix"),
+            ("Room to read", "It fills less than two thirds of the page", page["full"] >= .66, "you"),
+            ("Contact and dates in the usual form", "The phone number has brackets", not PHONE.search(contact), "fix"),
+            ("Contact and dates in the usual form", f"A date is written in an unusual way: {', '.join(odd[:2])}", not odd,
+             "fix" if all(DATE.fullmatch(d) for h in neat for d in (h.get("dates"), h.get("org_dates")) if d) else "you"),
+            ("Contact and dates in the usual form", "Some months are shortened and others aren't", len(months) < 2, "you")]
+    skim = {"Titles and dates": 3 * scale * dated, "Sensible length": 3 * scale * (pages <= most),
+            **{part: scale * sum(ok for p, _, ok, _ in look if p == part) for part in ("Room to read", "Contact and dates in the usual form")}}
+    skim_best = {**skim, **{part: scale * sum(ok or who == "fix" for p, _, ok, who in look if p == part) for part in ("Room to read", "Contact and dates in the usual form")}}
+    if tidy(tex) == tex:  # Selvedge has done what it can here
+        look, skim_best = [(p, text, ok, "you") for p, text, ok, _ in look], dict(skim)
+    todo += [{"who": who, "kind": "page", "points": scale, "text": text, "why": "It's harder to read." if part == "Room to read" else "Some resume checkers mark this down."}
+             for part, text, ok, who in look if not ok]
     if match:
         # Jobs run newest first, so some proof has to sit low. What counts is how much of it a reader meets in the first half.
         first = {q["id"]: next((n for n, (_, _, t) in enumerate(items) if q["id"] in shows.get(t, [])), None) for q in asks}
@@ -796,33 +905,50 @@ def score(tex, verdicts, shows, pages, job, evidence):
         main = [q for q in asks + terms if q["need"] == "must"] or asks + terms
         seen = [first[name(q)] for q in main if first[name(q)] is not None]
         early = sum(n < len(items) / 2 for n in seen) / max(len(seen), 1)
-        skim["Best proof near the top"] = 5 * early
+        skim["Best proof near the top"] = 3 * early
         # Proof that isn't on the page at work yet could still be placed early.
         able = [q for q in main if reach[name(q)] or first[name(q)] is not None]
-        skim_best["Best proof near the top"] = 5 * sum(reach[name(q)] > credit[name(q)] or first[name(q)] < len(items) / 2 for q in able) / max(len(able), 1)
+        skim_best["Best proof near the top"] = 3 * sum(reach[name(q)] > credit[name(q)] or first[name(q)] < len(items) / 2 for q in able) / max(len(able), 1)
         if seen and early < 1:
-            todo.append({"who": "you", "kind": "page", "points": 5 * (1 - early), "text": "Some of your best proof is in the lower half",
+            todo.append({"who": "you", "kind": "page", "points": 3 * (1 - early), "text": "Some of your best proof is in the lower half",
                          "why": "Jobs stay in date order, so this can be fine. Projects can be reordered."})
-    parts["Quick skim"], best["Quick skim"] = skim, skim_best
+    parts["Presentation"], best["Presentation"] = skim, skim_best
     if dated < 1:
-        todo.append({"who": "you", "kind": "page", "points": 5 * scale * (1 - dated), "text": "A job or degree has no dates", "why": "Readers look for them first."})
-    if pages > fits:
-        todo.append({"who": "you", "kind": "page", "points": 5 * scale, "text": f"It runs to {pages} pages",
-                     "why": f"{'Two pages are' if fits == 2 else 'One page is'} usual for this much experience. Remove what matters least."})
+        todo.append({"who": "you", "kind": "page", "points": 3 * scale * (1 - dated), "text": "A job or degree has no dates", "why": "Readers look for them first."})
+    if pages > most:
+        todo.append({"who": "you", "kind": "page", "points": 3 * scale, "text": f"It runs to {pages} pages",
+                     "why": f"{'Two pages are' if most == 2 else 'One page is'} usual for this much experience. Remove what matters least."})
 
-    writing = {"Grammar and spelling": ("grammar", 4), "Active voice": ("active", 3), "No filler words": ("filler", 3),
-               "Bullet length": ("length", 3), "No overused openers": ("overused", 2)}
+    writing = {"Grammar and spelling": ("grammar", 4), "Active voice": ("active", 2), "No filler words": ("filler", 3), "Bullet length": ("length", 2),
+               "No overused openers": ("overused", 2), "No repeated phrases": ("repeated", 2)}
     parts["Writing"] = {n: p * scale * share(c) for n, (c, p) in writing.items()}
     best["Writing"] = {n: p * scale * bool(results) for n, (_, p) in writing.items()}
-    costs = {"action": 10, "specifics": 10, "so_what": 10, **{c: p for c, p in writing.values()}}
+    said = {t: (s, kind) for s, kind, t in items}
+    wrong = {t: verdicts[t]["typo"] for t in said if verdicts[t]["typo"]}  # every line on the page, not only the bullets
+    parts["Writing"]["Grammar and spelling"] = 4 * scale * (1 - len(wrong) / max(len(said), 1))
+    locked = [t for t in wrong if said[t][1] == "heading" or said[t][0] == "Education"]
+    best["Writing"]["Grammar and spelling"] = 4 * scale * (1 - len(locked) / max(len(said), 1))
+    costs = {c: p for c, p in [*impact.values(), *writing.values()]}
     for t, r in results.items():
         for who, names in (("fix", FIXES), ("you", FACTS)):
             bad = [c for c in names if not r[c]]
             if bad:
-                todo.append({"who": who, "kind": "line", "points": sum(costs[c] for c in bad) * scale / len(results), "text": t,
-                             "why": ("; ".join(names[c] for c in bad)).capitalize() + "."})
+                points = sum(costs[c] / (len(said) if c == "grammar" else len(results)) for c in bad)
+                why = "; ".join(names[c] + {"grammar": f": “{wrong.get(t)}”", "repeated": f": “{worn.get(t)}” is used elsewhere"}.get(c, "") for c in bad)
+                todo.append({"who": who, "kind": "line", "points": points * scale, "text": t, "why": why[0].upper() + why[1:] + "."})
+    for t, words in wrong.items():
+        if t not in results:
+            todo.append({"who": "you" if t in locked else "fix", "kind": "line", "points": 4 * scale / len(said), "text": t, "why": f"Fix the grammar or spelling: “{words}”."})
 
-    full = {"Job match": 40, "Impact": 30, "Quick skim": 15 if match else 10, "Writing": 15}
+    # One line hints at a strength, two show it.
+    has_it = Counter(n for t in said for n in set(verdicts[t]["strengths"]))
+    parts["Strengths"] = {n: 1.6 * scale * min(has_it[n], 2) / 2 for n in STRENGTHS}
+    best["Strengths"] = dict(parts["Strengths"])
+    for n in STRENGTHS:
+        if has_it[n] < 2:
+            todo.append({"who": "you", "kind": "strength", "points": 1.6 * scale * (1 - has_it[n] / 2), "text": n, "why": f"{'Only one line shows' if has_it[n] else 'No line shows'} this strength."})
+
+    full = {"Job match": 40, "Impact": 22, "Presentation": 15 if match else 12, "Writing": 15, "Strengths": 8}
     groups = {g: round(sum(p.values())) for g, p in parts.items()}
     total = sum(groups.values())
     return {"rubric": RUBRIC, "asks": {q["id"]: credit[q["id"]] for q in asks}, "total": total, "best": max(total, sum(round(sum(p.values())) for p in best.values())),

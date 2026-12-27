@@ -41,7 +41,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Recut** | A deeper rebuild. It asks what your resume leaves out, then reorders and rewrites around your answers. |
 | **Your own edits** | Click any line to reword or remove it, or add a new one. Claude then reviews what you wrote, and can only suggest wording that uses your own facts. |
 | **Finish it for me** | One round of questions, then Selvedge rebuilds the resume, builds the PDF and fixes weak lines while the score goes up, three rounds at most. It ends as Ready, or with a list of what's left. |
-| **Score** | 0 to 100 for job match, impact, quick skim and writing, before and after your edits. It also shows the highest score your own experience could support, and what costs you the rest. |
+| **Score** | 0 to 100 for job match, impact, presentation, writing and strengths, before and after your edits. It also shows the highest score your own experience could support, and what costs you the rest. |
 | **Review without a job** | Score any of your resumes by itself, then finish it as a general resume. |
 | **Fit check** | Before the longer work starts: what you match, what's missing, and rules such as sponsorship or graduation dates that could rule you out. |
 | **Research** | Company facts with sources, and keywords counted across similar postings. |
@@ -228,11 +228,14 @@ Selvedge is free. It uses your Claude plan and shares its limits. It ignores API
 No score can promise that. Employers' systems keep their settings private, and this score doesn't predict how one ranks you. It's Selvedge's own:
 
 - **Job match, 40:** the job's requirements and keywords. Required ones count three times as much as nice-to-haves. Showing something at work or in a project counts in full, only listing it counts half, and repeating it adds nothing.
-- **Impact, 30:** bullets that start with an action, name specifics and say what came of it.
-- **Quick skim, 15:** your best proof in the first half, dates on every job, and a sensible length.
-- **Writing, 15:** grammar, active voice, filler, bullet length and repeated openers.
+- **Impact, 22:** bullets that start with an action, name specifics and say what came of it.
+- **Presentation, 15:** half-inch margins, 10-point text, a page that's neither cramped nor empty, dates on every job, contact details and dates in their usual form, a sensible length, and your best proof in the first half.
+- **Writing, 15:** spelling and grammar on every line, active voice, filler, bullet length, repeated openers and repeated phrases.
+- **Strengths, 8:** lines that show analysis, communication, leadership, teamwork and initiative. Two lines show one fully. Selvedge asks you about missing ones and never makes them up.
 
-Claude judges each bullet and which requirements it shows. Code does the counting. A line is judged once and keeps its marks, so the same resume gets the same score. Without a job, the last three are scaled up to 100. Resumes scored before this was introduced are marked "old scale".
+The last four cover the checks that universities describe for VMock. They aren't VMock's formula, so the two scores can differ.
+
+Claude judges each line and which requirements it shows. Code does the counting. A line is judged once and keeps its marks, so the same resume gets the same score. Without a job, the last four are scaled up to 100. Resumes scored before the criteria changed are marked "old scale".
 
 **Ready** means the PDF reads back correctly and there's nothing left that Selvedge can fix. It isn't a promise about any employer.
 

@@ -109,8 +109,13 @@ class Verdict(BaseModel):
     specifics: bool
     so_what: bool
     filler: bool
-    grammar: bool
     note: str
+
+
+class Reading(BaseModel):
+    line: str
+    strengths: list[Literal["Analytical", "Communication", "Leadership", "Teamwork", "Initiative"]]
+    typo: str
 
 
 class Shows(BaseModel):
@@ -141,6 +146,7 @@ class Hem(BaseModel):
 
 class Judged(BaseModel):
     verdicts: list[Verdict]
+    readings: list[Reading]
     shows: list[Shows]
 
 
@@ -708,13 +714,20 @@ def judge(lines, bullets, requirements):
         _data(lines=lines, judge_these=bullets, requirements=requirements) + """
 
 verdicts: one for each line in judge_these, on that line alone. Requirements never affect a verdict. Each is true when the bullet passes:
-- action: starts with a strong action verb (or a result)
+- action: starts with a strong action verb (or a result). Helped, worked on, assisted and responsible for are weak
 - active: active voice throughout
 - specifics: names concrete tools, numbers or scope. "Various tools" or "many users" isn't concrete
 - so_what: says why it mattered, such as a result, a scale or a purpose
 - filler: free of filler words and empty claims
-- grammar: free of grammar and spelling mistakes
 - note: one short sentence on the most useful improvement, or empty if it passes everything
+
+readings: one for every line, judged or not, on that line alone.
+- strengths: the ones it gives real evidence of, going by what it says was done. Usually none or one, rarely three. Naming the word isn't evidence.
+  Analytical: found, measured or worked out something from data or a hard problem. Communication: presented, wrote, taught, negotiated or explained \
+to people. Leadership: led, owned or decided for others. Teamwork: did it together with other people or teams, and says so. Initiative: started, \
+created or volunteered something unasked, or did more than the role needed.
+- typo: a definite spelling or grammar mistake, copied exactly from the line, a few words at most. Empty if there is none. Names, acronyms, product \
+names, missing articles and note-style phrases aren't mistakes.
 
 shows: every line, judged or not, that shows the candidate meets a requirement, with the ids of those requirements. Count only what \
 the line says, not what it hints at. Degrees, job titles and dates count, and for years of experience list each job whose \
@@ -737,7 +750,7 @@ def questions(job, gaps, resumes, facts, groups):
     return out.model_dump()["questions"]
 
 
-def recut(job, base, resumes, facts, answers, budget):
+def recut(job, base, resumes, facts, answers, budget, wide, thin):
     out = _run(
         "You rebuild a resume around one job without inventing anything. " + UNTRUSTED,
         _data(job=job, resumes=resumes, approved_facts=facts, answers=answers) + f"""
@@ -755,7 +768,11 @@ on, about that same role or project. Empty if you keep a line as it is.
 - projects: the base's project names in their new order.
 - Achievements and Technical Skills lines keep their leading label. Don't add new ones.
 - The page is full at {budget} printed lines across all bullets and the summary, and the new version can't use more. \
-About 125 characters fit on a line.
+About {wide} characters fit on a line, so a bullet of {wide + 5} characters takes two. If the base is longer than that, shorten first, then drop \
+what matters least. Every role and project keeps at least one bullet, most important first.
+- Open every bullet with a different verb, and don't say the same thing twice anywhere.
+- These strengths barely show: {", ".join(thin) or "none"}. Where the material says it happened, let a bullet show it by what was done and with \
+whom. Never name the strength, and never add people or teams the material doesn't mention.
 - Use only numbers that appear in the material for that same role or project.
 - Lead with what this job cares about. Plain, specific wording.
 - {LATEX}
@@ -781,7 +798,7 @@ project where they were really done, and leave them out if there isn't one. Leav
 - Missing results, tools or numbers may only come from the material about that same role or project. If there are none, fix only the wording.
 - Stay within the line's room: how many more characters fit before it wraps.
 - source: three or more words copied exactly from the material that the line rests on, about that same role or project.
-- Keep a leading label. Don't stuff keywords or repeat a verb that already opens two other lines.
+- Keep a leading label. Don't stuff keywords, open with a word that already opens another line, or reuse another line's phrases.
 - {LATEX}
 - {HONESTY}
 - reason: one short sentence, addressed to the candidate.""",

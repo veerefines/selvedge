@@ -43,6 +43,7 @@ def judge(lines, bullets, requirements, weak=(), shows=lambda text, q: False):
     """Stands in for ai.judge. weak: words that make a line fail "so what?" and filler."""
     good = lambda t: {**dict.fromkeys(e.CHECKS, True), **dict.fromkeys(("so_what", "filler"), not any(w in t for w in weak)), "note": ""}
     return {"verdicts": [{"line": i, **good(lines[i])} for i in bullets],
+            "readings": [{"line": i, "strengths": list(e.STRENGTHS), "typo": ""} for i in lines],
             "shows": [{"line": i, "requirements": [q["id"] for q in requirements if shows(t, q)]} for i, t in lines.items()]}
 
 
@@ -262,24 +263,27 @@ class Score(unittest.TestCase):
            "keywords": [{"term": "continuous integration", "need": "must", "from": "job"}, {"term": "GitHub Actions", "need": "must", "from": "job"},
                         {"term": "Haskell", "need": "must", "from": "job"}, {"term": "eBPF", "need": "nice", "from": "market"}]}
 
+    PAGE = {"pages": 1, "margin": .5, "type": 10, "full": .8}
+
     def rate(self, tex=TEX, job=JOB, pages=1, **fails):
         """fails: {check: a word that makes a bullet fail it}"""
-        verdicts = {t: {c: not (c in fails and fails[c] in t) for c in e.CHECKS} for *_, t in e.proof(tex)}
+        typo, strong = fails.pop("typo", "\0"), fails.pop("strengths", e.STRENGTHS)
+        verdicts = {t: {**{c: not (c in fails and fails[c] in t) for c in e.CHECKS}, "typo": typo if typo in t else "", "strengths": strong} for *_, t in e.proof(tex)}
         shows = {t: ["r1"] for *_, t in e.proof(tex) if "rollbacks" in t}
-        return e.score(tex, verdicts, shows, pages, job, EVIDENCE)
+        return e.score(tex, verdicts, shows, {**self.PAGE, "pages": pages}, job, EVIDENCE)
 
     def test_adds_up(self):
         s = self.rate(job={})
-        self.assertEqual((s["total"], s["best"], list(s["groups"]), sum(s["max"].values())), (100, 100, ["Impact", "Quick skim", "Writing"], 100))
+        self.assertEqual((s["total"], s["best"], list(s["groups"]), sum(s["max"].values())), (100, 100, ["Impact", "Presentation", "Writing", "Strengths"], 100))
         s = self.rate()
-        self.assertEqual((sum(s["groups"].values()), s["max"]), (s["total"], {"Job match": 40, "Impact": 30, "Quick skim": 15, "Writing": 15}))
+        self.assertEqual((sum(s["groups"].values()), s["max"]), (s["total"], {"Job match": 40, "Impact": 22, "Presentation": 15, "Writing": 15, "Strengths": 8}))
         for g, parts in s["parts"].items():
             self.assertAlmostEqual(sum(parts.values()), s["groups"][g], delta=0.6)
         # GitHub Actions is used in a bullet, CI/CD is only listed as a skill, and nothing shows Haskell. Other postings' words don't count.
         self.assertEqual(s["parts"]["Job match"], {"Requirements shown": 18.8, "Keywords in use": 7.5})
         self.assertEqual({t["text"]: t["who"] for t in s["todo"] if t["kind"] == "ask"}, {"Knows Rust": "you", "Haskell": "you", "continuous integration": "you"})
         self.assertEqual(s, self.rate())
-        self.assertEqual(self.rate(pages=2)["groups"]["Quick skim"], s["groups"]["Quick skim"] - 5)
+        self.assertEqual(self.rate(pages=2)["groups"]["Presentation"], s["groups"]["Presentation"] - 3)
 
     def test_worse_resumes_score_lower(self):
         s, proof = self.rate(), line("Automated warehouse")
@@ -300,11 +304,33 @@ class Score(unittest.TestCase):
     def test_answers_count_before_theyre_on_the_resume(self):
         job = {"requirements": [{"id": "r1", "text": "Mentors engineers", "need": "must", "shown_by": ""}], "keywords": []}
         said = "Mentored 3 new engineers"
-        verdicts = {t: dict.fromkeys(e.CHECKS, True) for *_, t in e.proof(TEX)}
+        verdicts = {t: {**dict.fromkeys(e.CHECKS, True), "typo": "", "strengths": e.STRENGTHS} for *_, t in e.proof(TEX)}
         for about, who in ((line("Owned the").group, "fix"), ("", "maybe")):
-            s = e.score(TEX, verdicts, {said: ["r1"]}, 1, job, e.Evidence(BASES, [{"about": about, "text": said}]))
-            self.assertEqual(([t["who"] for t in s["todo"]], s["asks"], s["best"] - s["total"]), ([who], {"r1": 0}, 45))
-        self.assertEqual([t["who"] for t in e.score(TEX, verdicts, {}, 1, job, EVIDENCE)["todo"]], ["you"])
+            s = e.score(TEX, verdicts, {said: ["r1"]}, self.PAGE, job, e.Evidence(BASES, [{"about": about, "text": said}]))
+            self.assertEqual(([t["who"] for t in s["todo"]], s["asks"], s["best"] - s["total"]), ([who], {"r1": 0}, 43))
+        self.assertEqual([t["who"] for t in e.score(TEX, verdicts, {}, self.PAGE, job, EVIDENCE)["todo"]], ["you"])
+
+    def test_the_page_and_the_wording(self):
+        """What resume checkers mark down: cramped pages, bracketed phone numbers, repeated phrases, padding, typos and thin strengths."""
+        cramped = TEX.replace("left=0.5in", "left=0.25in").replace("{10pt}{12pt}", "{9.6pt}{12.0pt}").replace("555-555-0142", "(555) 555-0142").replace("Expected May 2027", "Aug 2025 -- May 2027 (Expected)")
+        self.assertEqual(e.tidy(cramped), TEX)
+        self.assertEqual(e.tidy(TEX), TEX)
+        tight, fine = e.build(cramped), e.build(TEX)
+        self.assertEqual((tight["margin"], tight["type"], fine["margin"], fine["type"]), (.25, 9.6, .5, 10))
+        verdicts = {t: {**dict.fromkeys(e.CHECKS, True), "typo": "", "strengths": e.STRENGTHS} for *_, t in e.proof(cramped)}
+        self.assertEqual([t["who"] for t in e.score(cramped, verdicts, {}, tight, {}, EVIDENCE)["todo"]], ["fix"] * 4)
+        self.assertEqual(e.repeats(["Cut costs with zero-downtime upgrades", "Shipped it with zero downtime", "Led a move with zero reporting downtime", "Turned a request into a confirmed booking",
+                                    "Made pages from request to confirmed booking", "Ran credit checks in Go", "Tuned credit rules in Go"]),
+                         {"Led a move with zero reporting downtime": "zero downtime", "Made pages from request to confirmed booking": "request confirmed booking"})
+        weak = lambda **k: [(t["who"], t["kind"]) for t in self.rate(job={}, **k)["todo"]]
+        self.assertEqual(weak(strengths=("Analytical", "Communication", "Leadership", "Initiative")), [("you", "strength")])
+        self.assertEqual(weak(typo="Example State University"), [("you", "line")])  # headings are locked
+        padded = e.render(TEX, {"changes": [edit(line("Automated warehouse"), "Successfully a" + line("Automated warehouse").raw[1:])]}, ["c1"])
+        self.assertIn("filler", str(self.rate(padded.replace("Successfully a", "Shipped, successfully, a"), job={})["todo"]))
+        for good in ("Aug 2025 – May 2027", "Expected May 2027", "2024", "Jun – Aug 2024", "Mar 2024 – Present", "01/2024 – 05/2024", "Summer 2024"):
+            self.assertTrue(e.DATE.fullmatch(good), good)
+        for bad in ("Aug 2025 – May 2027 (Expected)", "Sept. 2024", "2024 to 2025"):
+            self.assertFalse(e.DATE.fullmatch(bad), bad)
 
     def test_same_skill_other_spelling(self):
         self.assertTrue(e.mentions("continuous integration", "Set up CI/CD") and e.mentions("Golang", "Wrote Go") and e.mentions("Go", "Wrote Golang"))
@@ -779,12 +805,12 @@ class Web(unittest.TestCase):
             bullet(b.id, "", ""), *(bullet(l.id, "", "") for l in LINES if l.group == a.group and l not in (a, b))]}]}
         # The first draft's loosely backed word stays usable when a later round rewords its line.
         better = [bullet(a.id, "Automated warehouse deployments and release engineering, " + quote.replace("%", "\\%") + ".", quote),
-                  bullet(b.id, "Wrote \\tech{REST}, \\tech{gRPC} and \\tech{Kafka 3.6} standards that order teams build on.", "for the teams running REST"),
+                  bullet(b.id, "Drafted \\tech{REST}, \\tech{gRPC} and \\tech{Kafka 3.6} standards that order teams build on.", "for the teams running REST"),
                   bullet(line("Accelerated order").id, "Automated 900 releases.", "tuning Elasticsearch")]  # invents a number
         with mock.patch.multiple(ai, judge=mock.Mock(side_effect=judged), questions=mock.Mock(return_value=[]), recut=mock.Mock(return_value=rebuilt),
                                  polish=mock.Mock(return_value=better), defend=mock.Mock(side_effect=lambda c: [{"id": c[0]["id"], "holds": True, "question": "How?", "quote": quote}])):
             review = self.post("/api/resumes/Master/review", {}).json
-            self.assertEqual((list(review["score"]["groups"]), [c for c in review["checks"] if not c["ok"]]), (["Impact", "Quick skim", "Writing"], []))
+            self.assertEqual((list(review["score"]["groups"]), [c for c in review["checks"] if not c["ok"]]), (["Impact", "Presentation", "Writing", "Strengths"], []))
             self.assertEqual(self.post("/api/resumes/Nobody/review", {}).status_code, 404)
             at = "/api/jobs/" + self.post("/api/resumes/Master/finish", {}).json["id"]
             self.assertEqual(ai.judge.call_count, 1)  # it was all judged for the review
@@ -795,6 +821,7 @@ class Web(unittest.TestCase):
             self.assertEqual([c["defence"]["quote"] for c in job["draft"]["changes"] if c.get("defence")], [quote])
             self.assertIn("standards that order teams build on", " ".join(job["ats"]["text"].split()))
             self.assertNotIn("900", job["ats"]["text"])
+            self.assertEqual([t for t in job["score_after"]["todo"] if t["who"] == "fix"], [])
             self.assertTrue(job["ready"])
             self.assertGreater(job["score_after"]["total"], job["score_before"]["total"])
             best = job["score_after"]["total"]
@@ -813,6 +840,14 @@ class Web(unittest.TestCase):
             self.assertIn("stopped early", job["score_error"])
             self.assertEqual((job["ready"], job["build"]["tailored"]), (False, True))
 
+    def test_a_long_resume_is_cut_to_a_page(self):
+        long = TEX.replace("bottom=1.5in", "bottom=2.2in")
+        job = {"id": "0123456789ab", "base": "Master", "base_tex": long, "keywords": [], "draft": {"changes": []}}
+        kept = app.trimmed(job, [])
+        self.assertEqual((e.build_base(long)["pages"], e.build(e.render(long, job["draft"], kept))["pages"]), (2, 1))
+        self.assertEqual({(c["kind"], c["reason"], c["extra_lines"] < 0) for c in job["draft"]["changes"]}, {("remove", "Left out so the resume fits the page.", True)})
+        self.assertEqual({l.group for l in e.parse(e.render(long, job["draft"], kept))}, {l.group for l in LINES})  # every role keeps a bullet
+
     def test_which_answers_count(self):
         for text in ("No", "Rust? Never.", "Terraform. No.", "I know about Rust. I haven't used it.", "I’ve never used Rust, Kafka or Go.", "Worked with no Rust", "Rust. I have not written any.", "Kafka. I never did."):
             self.assertEqual(app.claimed(text), "", text)
@@ -826,7 +861,7 @@ class Web(unittest.TestCase):
         lazy = lambda *asked: {**judge(*asked), "verdicts": judge(*asked)["verdicts"][:3]}
         with mock.patch.object(ai, "judge", side_effect=lazy) as asked:
             with self.assertRaises(ai.AIError):
-                app.rate(job, TEX, 1)
+                app.rate(job, TEX, e.build_base(TEX))
             self.assertEqual(asked.call_count, 2)
         old = {"total": 80, "groups": {"Impact": 40}, "max": {"Impact": 40}, "parts": {"Impact": {}}, "bullets": {}}
         n, built = 1, e.build_base(TEX)

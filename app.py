@@ -468,6 +468,7 @@ def marks(job, tex):
     path, texts = DATA / "judged.json", {}
     for section, kind, text in engine.proof(tex):
         texts[text] = texts.get(text, False) or kind == "line" and section in engine.BULLET_SECTIONS
+    on_page = list(texts)
     for _, text in evidence_for(job).told:  # what they've told Selvedge can meet a requirement the resume doesn't show yet
         texts.setdefault(text, False)
     shows, asks = job.setdefault("shows", {}), [{"id": q["id"], "text": q["text"]} for q in job.get("requirements", [])]
@@ -477,28 +478,37 @@ def marks(job, tex):
         return kept["lines"] if kept.get("rubric") == engine.RUBRIC else {}
     for _ in range(2):  # once more if Claude skips a bullet
         have = known()
-        todo = [t for t, bullet in texts.items() if bullet and t not in have]
+        todo = [t for t, bullet in texts.items() if bullet and "action" not in have.get(t, {})]
+        blank = [t for t in on_page if "typo" not in have.get(t, {})]
         unread = [t for t in texts if asks and t not in shows]
-        if not todo and not unread:
+        if not todo and not unread and not blank:
             break
-        ids = {f"n{n}": t for n, t in enumerate(dict.fromkeys(todo + unread))}
+        ids = {f"n{n}": t for n, t in enumerate(dict.fromkeys(todo + blank + unread))}
         got = ai.judge(ids, [i for i, t in ids.items() if t in todo], asks)
-        new = {ids[v["line"]]: v for v in got["verdicts"] if ids.get(v["line"]) in todo}
+        new = {}
+        for v in got["verdicts"] + got["readings"]:
+            t = ids.get(v["line"], "")
+            if t in (todo if "action" in v else blank):
+                if v.get("typo") and v["typo"] not in t:  # a mistake that isn't in the line
+                    v = {**v, "typo": ""}
+                new[t] = {**new.get(t, {}), **v}
         with LOCK:  # the first verdict stays, whoever else was asking
-            write(path, {"rubric": engine.RUBRIC, "lines": {**new, **known()}})
+            old = known()
+            write(path, {"rubric": engine.RUBRIC, "lines": {**old, **{t: {**v, **old.get(t, {})} for t, v in new.items()}}})
         real = {q["id"] for q in asks}
         shows.update({t: [] for t in unread})
         for s in got["shows"]:
             if ids.get(s["line"]) in unread:
                 shows[ids[s["line"]]] = [i for i in s["requirements"] if i in real]
     have = known()
-    if any(bullet and t not in have for t, bullet in texts.items()):
-        raise ai.AIError("Claude skipped some of your bullets. Try again.")
+    if any(bullet and "action" not in have.get(t, {}) for t, bullet in texts.items()) or any("typo" not in have.get(t, {}) for t in on_page):
+        raise ai.AIError("Claude skipped some of your lines. Try again.")
     return have, shows
 
 
-def rate(job, tex, pages):
-    return engine.score(tex, *marks(job, tex), pages, job, evidence_for(job))
+def rate(job, tex, built):
+    """built: what engine.build() returned for this resume."""
+    return engine.score(tex, *marks(job, tex), built, job, evidence_for(job))
 
 
 def current(s):
@@ -513,17 +523,22 @@ def ready(job):
                 and all(c["ok"] for c in job["ats"]["checks"]) and not any(t["who"] == "fix" for t in s["todo"]))
 
 
+def most(tex):
+    """How many pages a version may take: as many as the base, or what suits the experience once Selvedge has laid it out."""
+    return engine.fits(tex) if engine.tidy(tex) == tex else engine.build_base(tex)["pages"]
+
+
 def start_draft(job, mode, draft):
     """Store a new set of suggestions and reset the job's files to the untouched base."""
     tex = job["base_tex"]
     job["unplaced"] = keep_own(job, draft)
     built = engine.build(tex, DATA / "jobs" / job["id"])
     job.update(mode=mode, draft=draft, version=None, accepted=[], score_after=None, score_error="",
-               build={"pages": built["pages"], "max_pages": built["pages"], "tailored": False})
+               build={"pages": built["pages"], "max_pages": most(tex), "tailored": False})
     for k in OLD:
         job.pop(k, None)
     try:
-        job["score_before"] = rate(job, tex, built["pages"])
+        job["score_before"] = rate(job, tex, built)
     except ai.AIError as e:  # the suggestions took minutes to make, so keep them
         job.update(score_before=None, score_error=f"Your resume couldn't be scored. {e}")
     job["report"] = report(job, built["text"])
@@ -840,14 +855,14 @@ def make_version(job, accepted):
     done_tex = engine.render(tex, draft, accepted)
     n, built = build_version(job, done_tex)
     base = engine.build_base(tex)
-    job.update(accepted=accepted, version=n, build={"pages": built["pages"], "max_pages": base["pages"], "tailored": True},
+    job.update(accepted=accepted, version=n, build={"pages": built["pages"], "max_pages": most(tex), "tailored": True},
                report=report(job, built["text"]), ats={"checks": engine.ats_checks(done_tex, built), "text": built["text"]})
     if not (folder(job["id"]) / "versions" / str(n) / "version.json").exists():
         save_version({**job, "score_after": None, "score_error": "This version wasn't scored."}, n)
     try:
         if not current(job.get("score_before")):  # scored on the old scale, or not at all
-            job["score_before"] = rate(job, tex, base["pages"])
-        job.update(score_after=rate(job, done_tex, built["pages"]), score_error="")
+            job["score_before"] = rate(job, tex, base)
+        job.update(score_after=rate(job, done_tex, built), score_error="")
         save_version(job, n)
     except ai.AIError as e:
         job.update(score_after=None, score_error=f"The PDF is ready, but it couldn't be scored. {e}")
@@ -1138,6 +1153,7 @@ def questions(job_id):
     else:  # what the score found missing, so nothing already on the resume is asked for
         gaps = [t["text"] for t in s["todo"] if t["who"] == "you" and t["kind"] == "ask"]
         gaps += [k["term"] for k in job["report"] if k["status"] == "gap" and k["from"] == "market"]
+        gaps += [f"{t['why']} The strength: {t['text']}. Ask for a real time they did it, at work or in a project." for t in s["todo"] if t["kind"] == "strength"]
         gaps += [f"{t['why']} The bullet: {t['text']}" for t in s["todo"] if t["who"] == "you" and t["kind"] == "line"][:8]
     known = groups()
     job["questions"] = [{**q, "about": q["about"] if q["about"] in known else ""} for q in
@@ -1163,9 +1179,12 @@ def rebuild(job, given):
                        "question": q["question"]} for q, a in zip(asked, given) if str(a["text"]).strip()]
     tex = job["base_tex"]
     lines, evidence = {l.id: l for l in engine.parse(tex)}, evidence_for(job)
-    budget = sum(m["lines"] for l, m in measured(tex) if l.section != "Education")
-    out = ai.recut(brief(job), job["base"], resumes_for_claude(job), facts(), job["answers"],
-                   budget)
+    size = [(l, m) for l, m in measured(tex) if l.section != "Education"]
+    over = sum(engine.build_base(tex)["rows"][most(tex):])  # what has to go for the resume to fit
+    wide = sum(len(engine.plain(l.raw)) + m["room"] for l, m in size) // max(sum(m["lines"] for _, m in size), 1)
+    s = job.get("score_after") or job.get("score_before")
+    out = ai.recut(brief(job), job["base"], resumes_for_claude(job), facts(), job["answers"], sum(m["lines"] for _, m in size) - over, wide,
+                   [t["text"] for t in s["todo"] if t["kind"] == "strength"] if current(s) else [])
 
     changes, order = [], {}
 
@@ -1221,8 +1240,8 @@ def defended(job, changes):
 def fitted(job, accepted):
     """These changes, without the ones that push the resume onto another page."""
     longer = sorted((c for c in job["draft"]["changes"] if c["id"] in accepted and c.get("extra_lines", 0) > 0 and not c.get("mine")), key=lambda c: -c["extra_lines"])
-    most = engine.build_base(job["base_tex"])["pages"]
-    while longer and engine.build(engine.render(job["base_tex"], job["draft"], accepted))["pages"] > most:
+    limit = most(job["base_tex"])
+    while longer and engine.build(engine.render(job["base_tex"], job["draft"], accepted))["pages"] > limit:
         out = longer.pop()  # the smallest first
         fewer = [i for i in accepted if i != out["id"]]
         try:
@@ -1230,6 +1249,33 @@ def fitted(job, accepted):
         except ResumeError:  # it's the only line left under its role
             continue
         accepted = fewer
+    return accepted
+
+
+def trimmed(job, accepted):
+    """If it's still too long, drop the last bullet of whichever role or project has the most, until it fits. Bullets are in order of importance."""
+    tex, draft = job["base_tex"], job["draft"]
+    lines = {l.id: l for l in engine.parse(tex)}
+    while engine.build(engine.render(tex, draft, accepted))["pages"] > most(tex):
+        gone = {c["line"] for c in draft["changes"] if c["kind"] == "remove" and c["id"] in accepted}
+        on = {c["line"] or c["id"]: c for c in draft["changes"] if c["id"] in accepted and c["kind"] != "remove"}
+        left = {}
+        for b in engine.layout(tex, draft):
+            if b["section"] in engine.BULLET_SECTIONS:
+                left[b["group"]] = [r["id"] for r in b["lines"] if r["id"] in on or r["id"] in lines and r["id"] not in gone]
+        project = {l.group for l in lines.values() if l.section == "Projects"}
+        cuts = [(len(refs), g in project, n, g) for n, (g, refs) in enumerate(left.items()) if len(refs) > 1 and not on.get(refs[-1], {}).get("mine")]
+        if not cuts:
+            break
+        group = max(cuts)[-1]  # projects before jobs, older before newer
+        ref = left[group][-1]
+        draft["order"] = {**(draft.get("order") or {}), group: left[group]}  # lines are only taken out where there's an order
+        accepted = [i for i in accepted if i != on.get(ref, {}).get("id")]
+        if ref in lines:
+            cut = make_change(f"t{ref}", "remove", lines[ref], "", {"reason": "Left out so the resume fits the page."}, job, evidence_for(job), light=False)
+            draft["changes"] = [c for c in draft["changes"] if c["line"] != ref] + [cut]
+            accepted.append(cut["id"])
+    add_line_counts(tex, [c for c in draft["changes"] if "extra_lines" not in c])
     return accepted
 
 
@@ -1242,12 +1288,21 @@ def worth(job):
     return all(c["ok"] for c in job["ats"]["checks"]), job["build"]["pages"] <= job["build"]["max_pages"], s["total"], -left
 
 
-def improve(job):
-    """One round on the lines that still cost points. Returns False if nothing usable came back."""
-    todo, draft, tex = job["score_after"]["todo"], job["draft"], job["base_tex"]
+def spills(job, accepted):
+    """{line text: what to do} for lines that only just run onto another printed line. Tightening them frees a whole line each."""
+    tex = engine.render(job["base_tex"], job["draft"], accepted)
+    size = [(engine.plain(l.raw), m) for l, m in measured(tex) if l.section != "Education"]
+    wide = sum(len(t) + m["room"] for t, m in size) // max(sum(m["lines"] for _, m in size), 1)
+    return {t: [f"It runs {wide - m['room']} characters onto another line. Cut at least {wide - m['room'] + 5}, keeping its best facts, so it prints on {m['lines'] - 1}."]
+            for t, m in size if m["lines"] > 1 and wide - m["room"] <= wide / 3}
+
+
+def improve(job, wrong=None):
+    """One round on the lines that still cost points, or on `wrong`: {line text: [what to fix]}. Returns False if nothing usable came back."""
+    todo, draft, tex = [] if wrong else job["score_after"]["todo"], job["draft"], job["base_tex"]
     changes, lines = {c["id"]: c for c in draft["changes"]}, {l.id: l for l in engine.parse(tex)}
     on = {c["line"] or c["id"]: c for c in draft["changes"] if c["id"] in job["accepted"]}
-    wrong = {}
+    wrong = dict(wrong or {})
     for t in todo:
         if t["kind"] == "line":
             wrong.setdefault(t["text"], []).append(t["why"])
@@ -1297,8 +1352,21 @@ def finish(job_id):
         raise ResumeError("Tailor this job first.")
     taken = lambda: {v["n"] for v in versions(job_id)}
     start, had = copy.deepcopy(job), taken()
+    job["base_tex"] = engine.tidy(job["base_tex"])
     rebuild(job, request.json.get("answers", []))
-    make_version(job, fitted(job, [c["id"] for c in defended(job, job["draft"]["changes"])]))
+    if current(start.get("score_before")):  # compare with the resume as it was, not as it's laid out now
+        job["score_before"] = start["score_before"]
+    accepted = fitted(job, [c["id"] for c in defended(job, job["draft"]["changes"])])
+    if engine.build(engine.render(job["base_tex"], job["draft"], accepted))["pages"] > most(job["base_tex"]):
+        job["accepted"], long = accepted, spills(job, accepted)
+        try:
+            if long and improve(job, long):
+                accepted = job["accepted"]
+        except (ai.AIError, ResumeError):  # cutting whole lines still works
+            pass
+        drop_try(job, had)
+        accepted = trimmed(job, accepted)
+    make_version(job, accepted)
     # Without a score there's nothing to compare, so the new version stays and says why it has none. A tie goes to the one with the new answers.
     if job["score_after"] and not start["build"].get("stale") and worth(job) < worth(start):
         drop_try(job, had)
@@ -1331,7 +1399,7 @@ def review_resume(name):
     """Score a base resume by itself, without a job."""
     tex = engine.bases().get(name) or abort(404)
     built = engine.build_base(tex)
-    return jsonify(score=rate({}, tex, built["pages"]), checks=engine.ats_checks(tex, built))
+    return jsonify(score=rate({}, tex, built), checks=engine.ats_checks(tex, built))
 
 
 @app.post("/api/resumes/<name>/finish")

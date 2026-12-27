@@ -1,7 +1,7 @@
 % An invented person, for the tests and as the layout Selvedge expects. Keep the macros, change the words.
 \documentclass[letterpaper,10pt]{article}
 
-\usepackage[letterpaper,top=1.2in,bottom=1.75in,left=0.5in,right=0.5in]{geometry}
+\usepackage[letterpaper,top=1.2in,bottom=1.5in,left=0.5in,right=0.5in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{charter} % Bitstream Charter
 \usepackage{microtype}
@@ -21,11 +21,11 @@
 \raggedright
 
 % ---------- Emphasis ----------
-\newcommand{\tech}[1]{\textbf{#1}}                      % tools, languages, platforms
+\newcommand{\tech}[1]{#1}                      % tools, languages, platforms
 \newcommand{\metric}[1]{\textbf{#1}}                      % numbers and outcomes
 
 % ---------- Body text size (font size / line spacing) ----------
-\newcommand{\bodysize}{\fontsize{9.6pt}{12.0pt}\selectfont}
+\newcommand{\bodysize}{\fontsize{10pt}{12pt}\selectfont}
 
 % ---------- Section headings ----------
 \titleformat{\section}{\fontsize{11pt}{13pt}\selectfont\bfseries}{}{0em}{\MakeUppercase}[\vspace{-2.5pt}\titlerule]
@@ -34,7 +34,7 @@
 % ---------- Entry macros ----------
 % Plain spaces between a title and its right-aligned date, so ATS parsers read them as one line
 \font\atsspace=bchr8r at 9.6pt
-\newcommand{\atsfill}{\leaders\hbox{\atsspace\char32}\hfill\kern0pt}
+\newcommand{\atsfill}{{\atsspace\char32}}
 \newcommand{\entry}[4]{%
   \begin{tabularx}{\linewidth}{@{}X r@{}}
     \textbf{#1}\atsfill & \textbf{#2} \\
@@ -49,7 +49,7 @@
 
 \newcommand{\project}[3]{%
   \begin{tabularx}{\linewidth}{@{}X r@{}}
-    \textbf{#1} $|$ \textit{#2}\atsfill & #3 \\
+    \textbf{#1} $|$ {\fontsize{8.8pt}{12pt}\selectfont\textit{#2}}\atsfill & #3 \\
   \end{tabularx}\par\vspace{0.5pt}}
 
 \newlist{bullets}{itemize}{1}
@@ -63,16 +63,16 @@
 
 \begin{center}
   {\fontsize{19pt}{22pt}\selectfont\textbf{JORDAN SAMPLE}}\\[2pt]
-  \href{https://example.com/}{\underline{example.com}}\enspace$|$\enspace%
-  \href{https://example.com/linkedin}{\underline{linkedin.com/in/your-name-here}}\enspace$|$\enspace%
-  \href{mailto:jordan@example.com}{\underline{jordan@example.com}}\enspace$|$\enspace%
-  +1 (555) 555-0142\enspace$|$\enspace Springfield\\[2.5pt]
+  \fontsize{9.2pt}{12pt}\selectfont \href{https://example.com/}{\underline{example.com}}\ $|$\ %
+  \href{https://example.com/linkedin}{\underline{linkedin.com/in/your-name-here}}\ $|$\ %
+  \href{mailto:jordan@example.com}{\underline{jordan@example.com}}\ $|$\ %
+  +1 555-555-0142\ $|$\  Springfield\bodysize\\[2.5pt]
   \textbf{Software engineer} with \textbf{4+ years} on warehouse platforms; \textbf{2 open-source tools} shipped in \textbf{5 months}.
 \end{center}
 \vspace{-11.1pt}
 
 \section{Education}
-\entry{Example State University \textup{\textmd{| Springfield}}}{Aug 2025 -- May 2027 (Expected)}
+\entry{Example State University \textup{\textmd{| Springfield}}}{Expected May 2027}
       {Master of Science in Software Engineering}{}
 \begin{bullets}
   \item \textbf{Coursework:} Compilers (SE 510), Information Retrieval (SE 540) $|$ \textbf{Available:} Summer 2026 internships
