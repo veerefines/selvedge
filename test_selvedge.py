@@ -1308,8 +1308,14 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
             self.assertEqual(postings.page("https://careers.acme.com/jobs/12345")["text"], "")
             plain.return_value = '<script type="application/json">' + json.dumps({"a": [{"body": long}, {"menu": "Home"}]}) + "</script>"
             self.assertIn("build it", postings.page("https://careers.acme.com/jobs/12345")["text"])  # no browser needed
+            plain.return_value = '<script type="application/ld+json">' + json.dumps({"@type": "JobPosting", "Title": "SWE", "Description": long, "HiringOrganization": {"Name": "Acme"}}) + "</script>"
+            self.assertRegex(postings.page("https://careers.acme.com/jobs/12345")["text"], r"(?s)^SWE\nAcme.*build it")
+            plain.return_value = "<div id=app></div>"
+            shown.return_value = '<iframe src="https://job-boards.greenhouse.io/embed/job_app?for=acme98&amp;token=1"></iframe>'
+            with mock.patch.object(postings, "_get", side_effect=lambda url: answer(url) if "acme98" in url else {}):  # a board named only once scripts run
+                self.assertEqual(postings.page("https://www.acme.com/careers/?gh_jid=8351046", browser=True)["exact"]["role"], "SWE")
             plain.side_effect = postings.urllib.error.HTTPError("", 403, "", {}, None)  # a site that refuses isn't opened another way
-            self.assertEqual((postings.page("https://careers.acme.com/jobs/12345", browser=True)["why"], shown.call_count), ("blocked", 1))
+            self.assertEqual((postings.page("https://careers.acme.com/jobs/12345", browser=True)["why"], shown.call_count), ("blocked", 2))
             plain.side_effect = postings.urllib.error.HTTPError("", 429, "", {}, None)
             with mock.patch.object(postings, "_get", side_effect=gone):  # the hiring system's word on a closed job wins
                 self.assertEqual(postings.page("https://boards.greenhouse.io/acme/jobs/12345")["why"], "closed")

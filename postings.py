@@ -190,6 +190,11 @@ def _named_board(url, markup):
     return ""
 
 
+def _from_board(url, markup):
+    if (board := _named_board(url, markup)) and (post := feed(board)[0]):
+        return {"title": f"{post['role']} at {post['company']}", "text": post["description"], "exact": post}
+
+
 def _own_site(parts):
     """Many employers show Greenhouse postings on their own site. Its job numbers are unique, so a match is the right job."""
     number = parse_qs(parts.query).get("gh_jid", [""])[0] or next(iter(re.findall(r"(?<!\d)\d{7,10}(?!\d)", parts.path)), "")
@@ -315,7 +320,7 @@ def _job_data(markup):
     """The posting many career sites embed for search engines, often the only copy that doesn't need JavaScript."""
     for _, start, end, _ in _blocks(markup, r"<(script)[^<>]{0,1000}application/ld\+json[^<>]{0,1000}>"):
         try:
-            data = json.loads(markup[start:end], strict=False)
+            data = json.loads(markup[start:end], strict=False, object_hook=lambda d: {k[:1].lower() + k[1:]: v for k, v in d.items()})  # Cornerstone writes "Description"
         except ValueError:
             continue
         for item in data if isinstance(data, list) else data.get("@graph", [data]):
@@ -497,7 +502,7 @@ def rendered(url):
         markup = _rendered(url)
     except (OSError, ValueError):
         markup = ""
-    return _read(markup, url) if markup else {"title": "", "text": ""}
+    return _from_board(url, markup) or _read(markup, url) if markup else {"title": "", "text": ""}
 
 
 def page(url, browser=False):
@@ -527,11 +532,12 @@ def page(url, browser=False):
             return {"title": "", "text": "", "why": "closed" if gone else "down"}
         except (OSError, ValueError, LookupError, http.client.HTTPException):
             return {"title": "", "text": "", "why": why}
-    if (board := _named_board(url, markup)) and (post := feed(board)[0]):
-        return {"title": f"{post['role']} at {post['company']}", "text": post["description"], "exact": post}
-    found = _read(markup, url)
+    found = _from_board(url, markup) or _read(markup, url)
     if not _full(found["text"]) and (inside := _script_text(markup)):
         found["text"] += "\n\n" + inside
-    if browser and not gone and not _full(found["text"]) and len(better := rendered(url)["text"]) > len(found["text"]):
-        found["text"] = better
+    if browser and not gone and not _full(found["text"]):
+        better = rendered(url)
+        if "exact" in better:
+            return better
+        found["text"] = max(better["text"], found["text"], key=len)
     return {**found, "why": why}
