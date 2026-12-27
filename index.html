@@ -96,7 +96,7 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .next li em { grid-area: 1 / 2 / 3 / 3; align-self: center; font-style: normal; font-size: 13.5px; font-weight: 600; color: var(--tape); }
 
 /* your resumes */
-.owned { display: flex; flex-wrap: wrap; gap: 10px; } .owned li { background: var(--mist); border-radius: 10px; padding: 10px 16px; display: grid; }
+.owned { display: flex; flex-wrap: wrap; gap: 10px; } .owned li { background: var(--mist); border-radius: 10px; padding: 10px 16px; display: grid; justify-items: start; }
 .fresh { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 26px; background: var(--mist); border-radius: 16px; padding: 18px; scroll-margin-top: 16px; } .fresh iframe { width: 100%; aspect-ratio: 8.5 / 11; align-self: start; border: 0; border-radius: 6px; background: #fff; }
 .fresh .notice { font-size: 14px; } .fresh .notice ul { list-style: disc; padding-left: 18px; } @media (max-width: 860px) { .fresh { grid-template-columns: minmax(0, 1fr); } }
 
@@ -509,7 +509,7 @@ function newJob(note) {
       good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => tailorFor(r.url), title: `You have ${r.have.join(", ")}`},
         h("b", null, r.title), h("span", null, [r.place, outOf(r)].filter(Boolean).join(", ")), h("em", null, "Tailor"))))), h("a", {href: "#roles"}, "See all new roles")),
       open.length > 0 && h("section", null, h("h2", null, "Pick up where you left off"), h("ul", null, open.map(j => h("li", null, h("a", {href: "#job/" + j.id},
-        h("b", null, j.company), h("span", null, j.role), h("em", null, j.final ? "Ready to send" : j.score != null ? `Score ${j.score}` : "Started"))))))].filter(Boolean));
+        h("b", null, j.company), h("span", null, j.role), h("em", null, j.final ? "Ready to send" : j.score != null ? `Score ${j.score}${j.old_scale ? ", old scale" : ""}` : "Started"))))))].filter(Boolean));
   };
   later();
   api("/api/openings").then(o => { openings = o; if (under.isConnected) later(); }, () => {});
@@ -752,7 +752,7 @@ function editLine(c, update) {
       h("p", null, blocked && `${c.group}. `, c.reason),
       c.keywords.length > 0 && h("p", null, c.keywords.map(k => `${k.term} is backed by “${k.quote}”`).join("; ")),
       c.source && h("p", null, `Based on “${c.source}”`),
-      !blocked && c.inferred.length > 0 && h("p.flag", null, `Your resume doesn't say ${c.inferred.join(" or ")} outright. Use this only if it's true.`),
+      !blocked && c.inferred.length > 0 && h("p.flag", null, `Your resume doesn't say ${c.inferred.join(" or ")} outright. Use this only if it's true.`, c.defence && ` You could defend it with “${c.defence.quote}”.`),
       !blocked && c.extra_lines > 0 && h("p.flag", null, `Adds ${count(c.extra_lines, "line")} to a full page.`),
       blocked ? h("p.flag", null, `Blocked: ${c.problems.join("; ")}.`)
         : ""), h("div.row.why", null, !blocked && h("label.use", {htmlFor: id}, h("input", {type: "checkbox", id, checked: picked.has(c.id), onchange: e => {
@@ -819,15 +819,19 @@ function recut() {
   const answers = asked.map((q, i) => h("textarea", {id: "q" + i, value: (known(q) || {}).text || "", oninput: keep}));
   const abouts = asked.map((q, i) => { const now = known(q) ? known(q).about : q.about;
     return h("select", {id: "about" + i, onchange: keep}, h("option", {value: ""}, "No single role or project"), state.groups.map(g => h("option", {value: g, selected: g === now}, g))); });
-  return h("div.tip.stack", {style: "padding:24px 28px 30px"}, h("h2", null, "A deeper version for this job"),
+  const given = () => answers.map((a, i) => ({text: a.value, about: abouts[i].value}));
+  return h("div.tip.stack", {style: "padding:24px 28px 30px"}, h("h2", null, job.general ? "Finish this resume" : "A deeper version for this job"),
     job.recut_reasons.length > 0 && h("ul", null, job.recut_reasons.map(w => h("li", null, w))),
-    h("p.quiet", null, asked.length ? "Answer what you can. Blank answers are skipped, and an answer that says no or never isn't used as evidence. The new version replaces your current edits."
-      : "Recut asks about experience your resume leaves out, then rewrites and reorders it around this job and company. You still approve every line."),
+    h("p.quiet", null, asked.length ? "Answer what you can. Blank answers are skipped, and a sentence that says no or never isn't used as evidence. The new version replaces your current edits."
+      : job.general ? "Selvedge asks once about results and experience your resume leaves out, then does the rest."
+        : "Recut asks about experience your resume leaves out, then rewrites and reorders it around this job and company."),
     asked.map((q, i) => h("div", {style: "margin-top:22px"}, h("label.field", {htmlFor: "q" + i}, q.question), h("p.quiet.small", {style: "margin-bottom:6px"}, q.why), answers[i],
       h("div.row.small", {style: "margin-top:6px"}, h("label", {htmlFor: "about" + i}, "This happened at"), abouts[i]))),
+    job.questions && h("p.quiet.small", {style: "margin-top:22px"}, "Finish it for me rebuilds the resume, builds the PDF, then keeps fixing weak lines while the score goes up. It uses wording you haven't said outright only if your own words could defend it, and shows you each one. Let me approve each edit stops after the first draft."),
     h("div.row", null,
-      job.questions && h("button", {onclick: () => post("Rebuilding your resume for this job. This can take a few minutes.", "recut", {answers: answers.map((a, i) => ({text: a.value, about: abouts[i].value}))}, () => { pane = "edits"; })}, "Build the new version"),
-      h("button" + (job.questions ? ".ghost" : ""), {onclick: () => post("Working out what to ask you. This can take a few minutes.", "questions", {})}, job.questions ? "Ask me different questions" : "Start Recut")));
+      job.questions && [h("button.gold", {onclick: () => post("Finishing your resume: rebuilding, checking and improving it. This can take several minutes.", "finish", {answers: given()}, () => { pane = "edits"; tab = "Match"; })}, "Finish it for me"),
+        h("button.ghost", {onclick: () => post("Rebuilding your resume. This can take a few minutes.", "recut", {answers: given()}, () => { pane = "edits"; })}, "Let me approve each edit")],
+      h("button" + (job.questions ? ".text" : ""), {onclick: () => post("Working out what to ask you. This can take a few minutes.", "questions", {})}, job.questions ? "Ask me different questions" : job.general ? "Ask me" : "Start Recut")));
 }
 
 // ---------- tabs ----------
@@ -842,7 +846,7 @@ const views = {
       h("p.quiet.small", null, "Every PDF you build is kept. Mark the one you apply with as final."),
       job.versions.map(v => h("div.version" + (v.n === job.final ? ".final" : ""), null,
         h("div.row", null, h("h3", null, `Version ${v.n}`), v.n === job.final && h("span.badge", null, "Final"), v.n === job.version && h("span.quiet.small", null, "Open now"),
-          h("b.push", null, v.score == null ? "Not scored" : `${v.score} out of 100`)),
+          h("b.push", null, v.score == null ? "Not scored" : `${v.score} out of 100${v.old_scale ? ", old scale" : ""}`)),
         h("p.quiet.small", null, `${new Date(v.created).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}. ${v.mode === "recut" ? "Recut" : "Small edits"} from ${v.base}, ${count(v.changes.length, "edit")}, ${count(v.pages, "page")}.`),
         h("div.row", {style: "margin-top:10px"}, finalButton(v.n), link(new URL(`/jobs/${job.id}/versions/${v.n}/resume.pdf`, location).href, "Open PDF"),
           h("a", {href: `/jobs/${job.id}/versions/${v.n}/resume.pdf?download`}, "Download"), h("a", {href: `/jobs/${job.id}/versions/${v.n}/resume.tex?download`}, "LaTeX"),
@@ -854,27 +858,32 @@ const views = {
 
   Match: () => {
     const now = job.score_after || job.score_before, names = {matched: "Already there", added: "Added", unused: "Yours, not used", gap: "Missing"};
+    const met = q => now?.asks ? now.asks[q.id] > 0 : !!q.shown_by;
+    const loose = job.draft.changes.filter(c => c.defence && job.accepted.includes(c.id));
     const read = (job.postings || []).length, order = {gap: 0, unused: 1, added: 2, matched: 3};
     const rows = [...job.report].sort((a, b) => (a.from === "market") - (b.from === "market") || (b.need === "must") - (a.need === "must") || order[a.status] - order[b.status]);
     return [
       h("section", null, h("h2", null, "Score"), job.score_error && h("p.notice", null, job.score_error),
-        Object.entries(now.groups).map(([g, n]) => h("details", null, h("summary.meter", null, h("b", null, g), h("i", {style: `--w:${100 * n / now.max[g]}%`}), h("span", null, `${n} of ${now.max[g]}`)),
-          h("ul.parts.small", null, Object.entries(now.parts[g]).map(([k, v]) => h("li", null, h("span", null, k), h("span", null, String(v)))))))),
-      h("section", null, h("h2", null, "What they ask for"), job.summary && h("p", null, job.summary),
-        h("ul.list", null, job.requirements.map(q => h("li", null, h("span", {className: "mark" + (q.shown_by ? "" : " no")}), h("span", null, h("b", null, q.text), q.need === "must" && h("span.quiet.small", null, " required")),
-          h("span.small" + (q.shown_by ? ".quiet" : ".flag"), null, q.shown_by ? `Closest thing you've said: “${q.shown_by}”` : "Nothing you've said shows this")))),
+        job.old_scale && h("p.notice", null, "This was scored on Selvedge's old scale, so don't compare it with newer scores. Build the PDF again to score it on the new one."),
+        now && [finished(now), meters(now)]),
+      now && now.todo && todo(now.todo),
+      loose.length > 0 && h("section", null, h("h2", null, "Be ready to talk about these"), h("p.quiet.small", null, "You didn't use these words yourself, but what you did say could defend them. If one isn't true, turn its edit off and build again."),
+        h("ul", null, loose.map(c => h("li.claim", null, h("b", null, c.inferred.join(", ")), h("p.small", null, c.new_text), h("p.small", null, "Expect: ", h("q", null, c.defence.question)), h("p.quiet.small", null, "You said: ", h("q", null, c.defence.quote)))))),
+      !job.general && h("section", null, h("h2", null, "What they ask for"), job.summary && h("p", null, job.summary),
+        h("ul.list", null, job.requirements.map(q => h("li", null, h("span", {className: "mark" + (met(q) ? "" : " no")}), h("span", null, h("b", null, q.text), q.need === "must" && h("span.quiet.small", null, " required")),
+          h("span.small" + (met(q) ? ".quiet" : ".flag"), null, now?.asks?.[q.id] === 1 ? "Your resume shows this" : now?.asks?.[q.id] ? "Your resume only lists this" : q.shown_by ? `Closest thing you've said: “${q.shown_by}”` : "Nothing you've said shows this")))),
         job.dropped > 0 && h("p.quiet.small", null, `${count(job.dropped, "item")} left out because the description doesn't say it.`),
         job.duties.length > 0 && h("details", null, h("summary", null, "What you'd be doing"), h("ul", {style: "list-style:disc;padding:6px 0 0 18px"}, job.duties.map(d => h("li", null, d.text))))),
-      job.check?.conditions?.length ? [verdict(job.check), conditions(job.check)] : h("section", null, h("h2", null, "Check before you apply"), h("p.quiet.small", null, job.filters.length ? "Conditions in the posting that can rule someone out. Selvedge doesn't know whether you meet them." : "No conditions such as work authorization or graduation dates were found. Check the posting yourself."),
+      job.general ? null : job.check?.conditions?.length ? [verdict(job.check), conditions(job.check)] : h("section", null, h("h2", null, "Check before you apply"), h("p.quiet.small", null, job.filters.length ? "Conditions in the posting that can rule someone out. Selvedge doesn't know whether you meet them." : "No conditions such as work authorization or graduation dates were found. Check the posting yourself."),
         h("ul", null, job.filters.map(f => h("li.claim", null, h("b", null, f.text), h("br"), f.found ? h("q", null, f.quote) : h("span.flag.small", null, "Couldn't find this wording in the posting. Check it yourself."))))),
-      h("section", null, h("h2", null, "Keywords"),
+      !job.general && h("section", null, h("h2", null, "Keywords"),
         h("p.quiet.small", null, read ? `Counts come from the text of ${count(read, "similar posting")} opened for this job.` : `No similar postings to compare. ${job.market_error || ""}`),
         h("table", null, h("thead", null, h("tr", null, ["Keyword", "This job", "Similar postings", "Your resume"].map(t => h("th", {scope: "col"}, t)))),
           h("tbody", null, rows.map(k => h("tr", null, h("td", null, k.term), h("td", null, k.from === "market" ? "Not mentioned" : k.need === "must" ? "Required" : "Nice to have"),
             h("td", null, read ? `${k.seen.length} of ${read}` : ""), h(`td.st-${k.status}`, {title: k.quote ? `Backed by: ${k.quote}` : ""}, names[k.status]))))),
         read > 0 && h("details", null, h("summary", null, "Postings compared"), h("ul", null, job.postings.map(p => h("li", null, link(p.url, `${p.role}, ${p.company}`))))),
         again()),
-      h("section", null, h("h2", null, "Bullet by bullet"), h("p.quiet.small", null, "Open a bullet to see its checks. Recut works on these."), bullets(now.bullets))];
+      now && h("section", null, h("h2", null, "Bullet by bullet"), h("p.quiet.small", null, "Open a bullet to see its checks. Recut works on these."), bullets(now))];
   },
 
   Company: () => {
@@ -1050,14 +1059,29 @@ function loadButton(n) {
     post(`Opening version ${n}.`, `versions/${n}/load`, {}, () => { delete choices[id]; pane = "edits"; });
   }}, "Continue from this version");
 }
-function bullets(results) {
+const meters = s => Object.entries(s.groups).map(([g, n]) => h("details", null, h("summary.meter", null, h("b", null, g), h("i", {style: `--w:${100 * n / s.max[g]}%`}), h("span", null, `${n} of ${s.max[g]}`)),
+  h("ul.parts.small", null, Object.entries(s.parts[g]).map(([k, v]) => h("li", null, h("span", null, k), h("span", null, String(v)))))));
+function finished(s) {
+  if (!s.todo) return "";
+  const left = s.todo.filter(t => t.who === "fix").length, broken = job.ats.checks.filter(c => !c.ok).length;
+  const reach = s.best > s.total ? `What you've told Selvedge could support up to ${s.best}.` : "That's as high as what you've told Selvedge can support.";
+  if (job.ready) return h("div.verdict", {role: "status"}, h("h2", null, "Ready"), h("p", null, `It reads back cleanly and has nothing left that Selvedge can fix. ${reach}`));
+  return h("p", null, broken ? `Not ready: ${count(broken, "problem")} in the ATS check. ` : left ? `${count(left, "thing")} Selvedge can still fix. ` : job.build.stale || !job.build.tailored ? "Build the PDF to finish. " : "", reach);
+}
+function todo(all) {
+  const kinds = {fix: ["Selvedge can fix", "Recut or Finish it for me works on these."], you: ["Only you can add", "Facts nothing you've given Selvedge shows, or choices that are yours. Leave out what isn't true."], maybe: ["Worth a thought", "The job mentions these. Adding every one can read as stuffing."]};
+  return Object.entries(kinds).map(([who, [title, note]]) => { const rows = all.filter(t => t.who === who);
+    return rows.length > 0 && h("section", null, h("h2", null, title), h("p.quiet.small", null, note), h("ul", null, rows.map(t => h("li.claim", null, h("b", null, t.text), h("p.quiet.small", null, `${t.why} Worth ${t.points < .1 ? "under 0.1" : t.points} ${t.points === 1 ? "point" : "points"}.`)))));
+  });
+}
+function bullets(s) {
   const names = {action: "Starts with an action", active: "Active voice", specifics: "Specifics", overused: "No overused opener", filler: "No filler words", length: "Good length", so_what: "Answers “so what?”", grammar: "Grammar and spelling"};
-  const changed = new Set(job.draft.changes.filter(c => job.accepted.includes(c.id)).map(c => c.line || c.id));
-  return job.lines.filter(l => results[l.id]).map(l => {
-    const r = results[l.id], bad = Object.keys(names).filter(k => !r[k]);
-    return h("details.bullet", null, h("summary", null, h("span", null, l.text), h("b" + (bad.length ? ".flag" : ".quiet"), null, bad.length ? `${bad.length} to fix` : "Good")),
+  // Scores on the old scale go by line, newer ones by what the line says.
+  return (s.rubric ? Object.entries(s.bullets).map(([text, r]) => [text, r, r.note]) : job.lines.filter(l => s.bullets[l.id]).map(l => [l.text, s.bullets[l.id], job.notes[l.id]])).map(([text, r, note]) => {
+    const bad = Object.keys(names).filter(k => !r[k]);
+    return h("details.bullet", null, h("summary", null, h("span", null, text), h("b" + (bad.length ? ".flag" : ".quiet"), null, bad.length ? `${bad.length} to fix` : "Good")),
       h("ul.small", null, Object.keys(names).map(k => h("li" + (r[k] ? "" : ".flag"), null, `${names[k]}: ${r[k] ? "good" : "needs work"}`))),
-      job.notes[l.id] && !changed.has(l.id) && h("p.small", null, job.notes[l.id]));
+      note && h("p.small", null, note));
   });
 }
 
@@ -1072,9 +1096,9 @@ function showJob(j, fresh) {
   if (w && w.ref && !job.typed_lines[w.ref] && !job.typed_changes[w.ref]) delete job.writing;  // its line is gone
   picked = last && last.draft === draft ? last.picked : new Set([...(job.build.tailored ? job.accepted : job.draft.changes.filter(suggested).map(c => c.id)), ...job.draft.changes.filter(c => c.mine).map(c => c.id)]);
   choices[job.id] = {draft, picked};
-  const before = job.score_before.total, after = job.score_after && job.score_after.total, now = after ?? before;
-  const blade = h("div.blade", {style: `width:${fresh ? before : now}%`});
-  if (fresh) setTimeout(() => blade.style.width = now + "%", 60);
+  const before = job.score_before ? job.score_before.total : null, after = job.score_after && job.score_after.total, now = after ?? before;
+  const blade = h("div.blade", {style: `width:${(fresh ? before : now) || 0}%`});
+  if (fresh) setTimeout(() => blade.style.width = (now || 0) + "%", 60);
   const view = h("div.view", {role: "tabpanel", id: "view", tabIndex: 0});
   const tabs = h("div.tabs", {role: "tablist", "aria-label": "Details", onkeydown: e => {
     const all = [...tabs.children], step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
@@ -1118,8 +1142,8 @@ function showJob(j, fresh) {
   main.replaceChildren(
     h("header.head", null, h("div.about", null, h("h1", null, job.role), h("p.quiet", null, job.company, job.level && `, ${job.level}`, job.url && [", ", link(job.url, "original posting")],
       job.versions.length > 0 && [", ", h("button.text", {onclick: () => { if (main.classList.contains("show-edits")) show("both"); open("Versions"); view.scrollIntoView({block: "nearest"}); }}, count(job.versions.length, "saved version"))])), actions(), layout,
-      h("div.score", {role: "img", "aria-label": after == null ? `Score ${before} out of 100` : `Score ${after} out of 100, was ${before}`}, h("span.big", null, String(now)), h("div.track", null, blade, after != null && h("div.was", {style: `left:${before}%`})),
-        h("p.quiet.small", null, after == null ? "out of 100 before edits" : `out of 100, was ${before}`))),
+      h("div.score", {role: "img", "aria-label": now == null ? "Not scored" : after == null || before == null ? `Score ${now} out of 100` : `Score ${after} out of 100, was ${before}`}, h("span.big", null, now == null ? "–" : String(now)), h("div.track", null, blade, after != null && before != null && h("div.was", {style: `left:${before}%`})),
+        h("p.quiet.small", null, now == null ? "not scored" : (job.old_scale ? "old scale, " : "") + (after == null ? "out of 100 before edits" : before == null ? "out of 100" : `out of 100, was ${before}`)))),
     left, h("div.right", null, seam, tabs, view));
   showEdits(); open(tab);
   reopen = () => open(tab);
@@ -1316,7 +1340,7 @@ function applications() {
 
 // ---------- background ----------
 async function background() {
-  let data = await api("/api/profile"), own = (await api("/api/resumes")).resumes, read = null;
+  let data = await api("/api/profile"), own = (await api("/api/resumes")).resumes, read = null, seen = null;
   const ticked = new Set(), gone = [];
   let line = Promise.resolve();
   const here = () => location.hash === "#background";
@@ -1331,8 +1355,15 @@ async function background() {
   });
   function mine() {
     const samples = own.some(r => r.sample);
-    const list = h("ul.owned", null, own.map(r => h("li", null, h("b", null, r.name), h("span.quiet.small", null, r.sample ? "Sample, an invented person" : r.person))));
-    if (!read) return [list, h("p.quiet", null, samples ? "Add your own to replace the samples." : "Keep one for each kind of role you apply to. Selvedge starts from whichever is closest."),
+    const list = h("ul.owned", null, own.map(r => h("li", null, h("b", null, r.name), h("span.quiet.small", null, r.sample ? "Sample, an invented person" : r.person),
+      h("button.text", {onclick: () => run(`Reviewing your ${r.name} resume.`, async () => { const got = await api(`/api/resumes/${encodeURIComponent(r.name)}/review`, {}); seen = {...got, name: r.name}; if (here()) { draw(); main.querySelector(".reviewed")?.scrollIntoView({block: "nearest"}); } }), "aria-label": `Review ${r.name}`}, "Review"))));
+    const bad = seen && seen.checks.filter(c => !c.ok);
+    if (!read) return [list, seen && h("div.reviewed.stack", null, h("h3", null, `${seen.name}: ${seen.score.total} out of 100`),
+        h("p.quiet.small", null, "Judged by itself, without a job. " + (seen.score.best > seen.score.total ? `Better wording alone could take it to ${seen.score.best}. New facts could take it further.` : seen.score.total < 100 ? "Only new facts from you can raise it." : "")),
+        bad.length > 0 && h("div.notice", null, h("b", null, "A parser would have trouble with this"), h("ul", null, bad.map(c => h("li", null, `${c.name}. ${c.note}`)))),
+        h("div", null, meters(seen.score)), todo(seen.score.todo),
+        h("div.row", null, h("button.gold", {onclick: () => run("Setting it up.", async () => { const {id} = await api(`/api/resumes/${encodeURIComponent(seen.name)}/finish`, {}); await refresh(); location.hash = "job/" + id; })}, "Finish this resume"), h("button.ghost", {onclick: () => { seen = null; draw(); }}, "Close"))),
+      h("p.quiet", null, samples ? "Add your own to replace the samples." : "Keep one for each kind of role you apply to. Selvedge starts from whichever is closest."),
       h("div.row", null, h("button", {onclick: () => file.click()}, "Add a resume"), h("span.quiet.small", null, "Word, PDF or LaTeX, in any layout"), file)];
     const name = h("input", {type: "text", id: "called", value: read.name, placeholder: "SWE", maxLength: 30, oninput: () => read.name = name.value});
     return [list, h("div.fresh", null, h("iframe", {title: "Your resume in Selvedge's layout", src: `/api/resumes/read.pdf?v=${read.id}#toolbar=0&navpanes=0&view=FitH`}), h("div.stack", null,
@@ -1477,7 +1508,7 @@ async function route() {
     if (where === "job") {
       if (under && under.job.id === id) { job = under.job; return progress(under.stage); }
       const j = await api("/api/jobs/" + id);
-      if (location.hash === "#job/" + id && !(under && under.job.id === id)) { if (!job || job.id !== id) { pane = "edits"; tab = "PDF"; } showJob(j); }
+      if (location.hash === "#job/" + id && !(under && under.job.id === id)) { if (!job || job.id !== id) [pane, tab] = j.general && !j.build.tailored ? ["recut", "Match"] : ["edits", "PDF"]; showJob(j); }
     }
     else if (where === "applications") applications();
     else if (where === "roles") { await refresh(); await roles(); }

@@ -39,6 +39,13 @@ def line(start):
     return next(l for l in LINES if e.plain(l.raw).startswith(start))
 
 
+def judge(lines, bullets, requirements, weak=(), shows=lambda text, q: False):
+    """Stands in for ai.judge. weak: words that make a line fail "so what?" and filler."""
+    good = lambda t: {**dict.fromkeys(e.CHECKS, True), **dict.fromkeys(("so_what", "filler"), not any(w in t for w in weak)), "note": ""}
+    return {"verdicts": [{"line": i, **good(lines[i])} for i in bullets],
+            "shows": [{"line": i, "requirements": [q["id"] for q in requirements if shows(t, q)]} for i, t in lines.items()]}
+
+
 def edit(l, new, cid="c1", kind="edit"):
     return {"id": cid, "kind": kind, "line": l.id, "section": l.section, "group": l.group, "new": new}
 
@@ -250,17 +257,59 @@ class Building(unittest.TestCase):
 
 
 class Score(unittest.TestCase):
+    JOB = {"requirements": [{"id": "r1", "text": "Ships safely", "need": "must", "shown_by": "one-click rollbacks"},
+                            {"id": "r2", "text": "Knows Rust", "need": "nice", "shown_by": ""}],
+           "keywords": [{"term": "continuous integration", "need": "must", "from": "job"}, {"term": "GitHub Actions", "need": "must", "from": "job"},
+                        {"term": "Haskell", "need": "must", "from": "job"}, {"term": "eBPF", "need": "nice", "from": "market"}]}
+
+    def rate(self, tex=TEX, job=JOB, pages=1, **fails):
+        """fails: {check: a word that makes a bullet fail it}"""
+        verdicts = {t: {c: not (c in fails and fails[c] in t) for c in e.CHECKS} for *_, t in e.proof(tex)}
+        shows = {t: ["r1"] for *_, t in e.proof(tex) if "rollbacks" in t}
+        return e.score(tex, verdicts, shows, pages, job, EVIDENCE)
+
     def test_adds_up(self):
-        lines = [(l.id, l.section, e.plain(l.raw)) for l in LINES]
-        good = {i: dict.fromkeys(e.CHECKS, True) for i, _, _ in lines}
-        comps = [{"name": "A", "lines": [lines[5][0]]}, {"name": "B", "lines": []}]
-        s = e.score(lines, good, comps, 1, 1)
-        self.assertEqual(s["groups"], {"Impact": 40, "Presentation": 30, "Competencies": 15})
-        self.assertEqual(s["total"], sum(s["groups"].values()))
+        s = self.rate(job={})
+        self.assertEqual((s["total"], s["best"], list(s["groups"]), sum(s["max"].values())), (100, 100, ["Impact", "Quick skim", "Writing"], 100))
+        s = self.rate()
+        self.assertEqual((sum(s["groups"].values()), s["max"]), (s["total"], {"Job match": 40, "Impact": 30, "Quick skim": 15, "Writing": 15}))
         for g, parts in s["parts"].items():
             self.assertAlmostEqual(sum(parts.values()), s["groups"][g], delta=0.6)
-        self.assertEqual(e.score(lines, good, comps, 2, 1)["groups"]["Presentation"], 25)
-        self.assertEqual(e.score(lines, {}, comps, 1, 1)["groups"]["Impact"], 0)
+        # GitHub Actions is used in a bullet, CI/CD is only listed as a skill, and nothing shows Haskell. Other postings' words don't count.
+        self.assertEqual(s["parts"]["Job match"], {"Requirements shown": 18.8, "Keywords in use": 7.5})
+        self.assertEqual({t["text"]: t["who"] for t in s["todo"] if t["kind"] == "ask"}, {"Knows Rust": "you", "Haskell": "you", "continuous integration": "you"})
+        self.assertEqual(s, self.rate())
+        self.assertEqual(self.rate(pages=2)["groups"]["Quick skim"], s["groups"]["Quick skim"] - 5)
+
+    def test_worse_resumes_score_lower(self):
+        s, proof = self.rate(), line("Automated warehouse")
+        self.assertLess(self.rate(so_what="a", specifics="a")["total"], s["total"])
+        dropped = self.rate(e.render(TEX, {"changes": [edit(proof, "Helped with various releases.")]}, ["c1"]))
+        self.assertLess(dropped["groups"]["Job match"], s["groups"]["Job match"])
+        # What the user really did but the resume leaves out is Selvedge's to fix, and part of what the score could reach.
+        self.assertIn(("Ships safely", "fix"), [(t["text"], t["who"]) for t in dropped["todo"]])
+        self.assertEqual(dropped["best"], s["best"])
+        # A word that's only loosely backed is the user's choice, and a quote that's already there and shows nothing isn't fixable.
+        near = {"requirements": [{**self.JOB["requirements"][0], "id": "r9", "shown_by": "tuning Elasticsearch"}],
+                "keywords": [{"term": "reliability", "need": "must", "from": "job", "quote": "allowing one-click rollbacks"}]}
+        self.assertEqual([(t["text"], t["who"]) for t in self.rate(job=near)["todo"]], [("Ships safely", "you"), ("reliability", "maybe")])
+        skills = next(l for l in LINES if l.section == "Technical Skills")
+        stuffed = e.render(TEX, {"changes": [edit(skills, skills.raw + ", GitHub Actions, GitHub Actions, CI/CD, continuous integration")]}, ["c1"])
+        self.assertEqual(self.rate(stuffed)["total"], s["total"])
+
+    def test_answers_count_before_theyre_on_the_resume(self):
+        job = {"requirements": [{"id": "r1", "text": "Mentors engineers", "need": "must", "shown_by": ""}], "keywords": []}
+        said = "Mentored 3 new engineers"
+        verdicts = {t: dict.fromkeys(e.CHECKS, True) for *_, t in e.proof(TEX)}
+        for about, who in ((line("Owned the").group, "fix"), ("", "maybe")):
+            s = e.score(TEX, verdicts, {said: ["r1"]}, 1, job, e.Evidence(BASES, [{"about": about, "text": said}]))
+            self.assertEqual(([t["who"] for t in s["todo"]], s["asks"], s["best"] - s["total"]), ([who], {"r1": 0}, 45))
+        self.assertEqual([t["who"] for t in e.score(TEX, verdicts, {}, 1, job, EVIDENCE)["todo"]], ["you"])
+
+    def test_same_skill_other_spelling(self):
+        self.assertTrue(e.mentions("continuous integration", "Set up CI/CD") and e.mentions("Golang", "Wrote Go") and e.mentions("Go", "Wrote Golang"))
+        self.assertFalse(e.mentions("Go", "go to market"))
+        self.assertIn("nothing here backs up", " ".join(e.check(line("Owned the"), line("Owned the").raw + " Used Golang.", [], ["Golang"], e.Evidence({}, [{"about": line("Owned the").scope, "text": "Wrote Go"}]), False)[1]))
 
 
 class Web(unittest.TestCase):
@@ -308,16 +357,13 @@ class Web(unittest.TestCase):
     def test_hem_flow(self):
         before = {p: hashlib.sha256(p.read_bytes()).digest() for p in e.BASE_DIR.glob("*.tex")}
         good, bad = line("Automated warehouse"), line("Reduced report")
-        verdict = {**dict.fromkeys(e.CHECKS, True), "note": ""}
         reply = {"base": "Master", "base_reason": "Closest.", "backed_keywords": [],
                  "edits": [{"line": good.id, "new": good.raw.replace("releases", "deployments"), "reason": "r",
                             "keywords": [{"term": "deployments", "quote": "Automated warehouse releases with \\tech{GitHub Actions}"}]},
                            {"line": bad.id, "new": bad.raw.replace("20", "95"), "keywords": [], "reason": "r"},
                            {"line": "L1", "new": "x", "keywords": [], "reason": "r"}],
-                 "verdicts": [{"line": l.id, **verdict} for l in LINES],
-                 "competencies": [{"name": "Delivery", "lines": [good.id]}],
                  "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}}
-        recheck = {"verdicts": [{"line": "n0", **verdict}], "competencies": [{"name": "Delivery", "lines": ["n0"]}]}
+        judged = lambda *a: judge(*a, shows=lambda t, q: q["id"] == "r1" and "rollbacks" in t)
         reply["requirements"] = [{"id": "r1", "quote": "one-click rollbacks"}, {"id": "r2", "quote": "ten years of Rust"}]
         found = {"company": "Acme", "role": "SWE", "level": "", "summary": "", "duties": [], "filters": [], "dropped": 0,
                  "requirements": [{"text": "Ship safely", "need": "must", "quote": "x"}, {"text": "Rust", "need": "must", "quote": "x"}],
@@ -326,7 +372,7 @@ class Web(unittest.TestCase):
                   "seen": {"Rust": ["https://a.example"]}, "terms": [{"term": "eBPF", "seen": ["https://a.example"]}]}
         with mock.patch.multiple(ai, read_job=mock.Mock(return_value=found), market=mock.Mock(return_value=trends),
                                  company=mock.Mock(side_effect=ai.AIError("offline")),
-                                 hem=mock.Mock(return_value=reply), recheck=mock.Mock(return_value=recheck)):
+                                 hem=mock.Mock(return_value=reply), judge=mock.Mock(side_effect=judged)):
             job = self.post("/api/jobs", {"jd": "x" * 300, "url": "https://boards.greenhouse.io/acme/jobs/1"}).json
             self.assertEqual(job["system"], "Greenhouse")
             # One half of the research can fail without losing the other, and neither is sent any resume text.
@@ -347,9 +393,11 @@ class Web(unittest.TestCase):
             self.assertIn("Automated warehouse deployments", job["ats"]["text"])
             job = self.post(f"/api/jobs/{job['id']}/research", {}).json  # researching again keeps the tailored result
             self.assertEqual({k["term"]: k["status"] for k in job["report"]}["deployments"], "added")
-            self.assertEqual(job["score_after"]["groups"]["Competencies"], 30)
+            self.assertEqual(job["score_after"]["parts"]["Job match"], {"Requirements shown": 12.5, "Keywords in use": 7.5})
+            self.assertGreater(job["score_after"]["total"], job["score_before"]["total"])
+            self.assertFalse(job["old_scale"])
             self.post(f"/api/jobs/{job['id']}/build", {"accepted": ["c1"]})
-            self.assertEqual(ai.recheck.call_count, 1)  # same text is never judged twice
+            self.assertEqual([len(c.args[0]) for c in ai.judge.call_args_list], [len(e.proof(TEX)), 1])  # same text is never judged twice
         pdf = self.web.get(f"/jobs/{job['id']}/resume.pdf?download", headers={"Host": "127.0.0.1:5050"})
         self.assertTrue(pdf.data.startswith(b"%PDF"))
         self.assertIn("Jordan_Sample_Resume_Acme.pdf", pdf.headers["Content-Disposition"])
@@ -358,12 +406,10 @@ class Web(unittest.TestCase):
     def test_versions_survive_a_redo(self):
         """Every build is kept, loading one brings its own edits back, and only the user changes which is final."""
         a, b = line("Automated warehouse"), line("Reduced report")
-        verdict = {**dict.fromkeys(e.CHECKS, True), "note": ""}
 
         def reply(l, old, new):
-            return {"base": "Master", "base_reason": "r", "backed_keywords": [], "requirements": [], "competencies": [],
+            return {"base": "Master", "base_reason": "r", "backed_keywords": [], "requirements": [],
                     "edits": [{"line": l.id, "new": l.raw.replace(old, new), "reason": "r", "keywords": []}],
-                    "verdicts": [{"line": x.id, **verdict} for x in LINES],
                     "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}}
 
         job_id = "0123456789ab"
@@ -371,20 +417,19 @@ class Web(unittest.TestCase):
                   "level": "", "jd": "", "requirements": [], "keywords": []})
         at = f"/api/jobs/{job_id}"
         final = lambda: app.final(job_id)
-        judged = {"verdicts": [{"line": "n0", **verdict}], "competencies": []}
 
-        def recheck(*_):  # marking final while a build is being scored must not be lost
+        def judged(*asked):  # marking final while a build is being scored must not be lost
             self.post(f"{at}/versions/1/final", {"final": True})
-            return judged
+            return judge(*asked)
 
-        with mock.patch.object(ai, "hem", return_value=reply(a, "releases", "deployments")), mock.patch.object(ai, "recheck", recheck):
+        with mock.patch.object(ai, "hem", return_value=reply(a, "releases", "deployments")), mock.patch.object(ai, "judge", judged):
             self.post(f"{at}/hem", {})
             first = self.post(f"{at}/build", {"accepted": ["c1"]}).json
             self.assertEqual((first["version"], first["final"], len(first["versions"])), (1, 1, 1))
             again = self.post(f"{at}/build", {"accepted": ["c1"]}).json
             self.assertEqual(len(again["versions"]), 1)  # the same resume isn't saved twice
         with mock.patch.object(ai, "hem", return_value=reply(b, "Reduced", "Cut")), \
-                mock.patch.object(ai, "recheck", side_effect=ai.AIError("limit")):
+                mock.patch.object(ai, "judge", side_effect=ai.AIError("limit")):
             redone = self.post(f"{at}/hem", {}).json
             self.assertEqual((redone["version"], len(redone["versions"])), (None, 1))
             second = self.post(f"{at}/build", {"accepted": ["c1"]}).json
@@ -659,10 +704,9 @@ class Web(unittest.TestCase):
     def test_your_own_lines(self):
         """What the user types prints as typed, outlives new suggestions, and Claude may only reword it."""
         a, b, last = line("Automated warehouse"), line("Reduced report"), line("Owned the")
-        verdict = {**dict.fromkeys(e.CHECKS, True), "note": ""}
-        hem = {"base": "Master", "base_reason": "r", "backed_keywords": [], "requirements": [], "competencies": [],
+        hem = {"base": "Master", "base_reason": "r", "backed_keywords": [], "requirements": [],
                "edits": [{"line": a.id, "new": a.raw.replace("releases", "deployments"), "reason": "r", "keywords": []}],
-               "verdicts": [], "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}}
+               "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}}
         app.save({"id": "0123456789ab", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "",
                   "jd": "", "requirements": [], "keywords": [], "questions": []})
         at = "/api/jobs/0123456789ab"
@@ -672,8 +716,7 @@ class Web(unittest.TestCase):
             return got.json
         texts = lambda job: [c["new_text"] for c in job["draft"]["changes"]]
         build = lambda accepted=(): self.post(f"{at}/build", {"accepted": list(accepted)}).json
-        judge = lambda job, todo, names: {"verdicts": [{"line": k, **verdict} for k in todo], "competencies": []}
-        with mock.patch.object(ai, "hem", return_value=hem), mock.patch.object(ai, "recheck", judge):
+        with mock.patch.object(ai, "hem", return_value=hem), mock.patch.object(ai, "judge", judge):
             self.post(f"{at}/hem", {})
             # Writing over a suggestion replaces it, writing again doesn't pile up, and undo brings the suggestion back.
             job = do("write", a.id, "Mine **once**")
@@ -723,6 +766,78 @@ class Web(unittest.TestCase):
         self.assertEqual(review("Kept it all **through**"), "Kept it all **through**")
         self.assertEqual(review("Kept 40 teams through it all"), "")
         self.assertEqual(review("Kept Kubernetes through it all"), "")
+
+    def test_finishing_a_resume(self):
+        """Rounds are kept only if they help, loose wording only if the user could defend it, and nothing is lost on the way."""
+        a, b = line("Automated warehouse"), line("Authored API")
+        headers = {"Host": "127.0.0.1:5050"}
+        judged = lambda *asked: judge(*asked, weak=("Authored", "guides", "weaker"))
+        quote = "trimming deploy time 35%"
+        bullet = lambda ref, new, source, *terms: {"line": ref, "new": new, "source": source, "reason": "r", "keywords": [{"term": t, "quote": quote} for t in terms]}
+        rebuilt = {"summary": {"new": ""}, "projects": [], "groups": [{"group": a.group, "bullets": [
+            bullet(a.id, "Automated warehouse deployments, release engineering included, " + quote.replace("%", "\\%") + ".", quote, "release engineering"),
+            bullet(b.id, "", ""), *(bullet(l.id, "", "") for l in LINES if l.group == a.group and l not in (a, b))]}]}
+        # The first draft's loosely backed word stays usable when a later round rewords its line.
+        better = [bullet(a.id, "Automated warehouse deployments and release engineering, " + quote.replace("%", "\\%") + ".", quote),
+                  bullet(b.id, "Wrote \\tech{REST}, \\tech{gRPC} and \\tech{Kafka 3.6} standards that order teams build on.", "for the teams running REST"),
+                  bullet(line("Accelerated order").id, "Automated 900 releases.", "tuning Elasticsearch")]  # invents a number
+        with mock.patch.multiple(ai, judge=mock.Mock(side_effect=judged), questions=mock.Mock(return_value=[]), recut=mock.Mock(return_value=rebuilt),
+                                 polish=mock.Mock(return_value=better), defend=mock.Mock(side_effect=lambda c: [{"id": c[0]["id"], "holds": True, "question": "How?", "quote": quote}])):
+            review = self.post("/api/resumes/Master/review", {}).json
+            self.assertEqual((list(review["score"]["groups"]), [c for c in review["checks"] if not c["ok"]]), (["Impact", "Quick skim", "Writing"], []))
+            self.assertEqual(self.post("/api/resumes/Nobody/review", {}).status_code, 404)
+            at = "/api/jobs/" + self.post("/api/resumes/Master/finish", {}).json["id"]
+            self.assertEqual(ai.judge.call_count, 1)  # it was all judged for the review
+            self.post(f"{at}/questions", {})
+            self.assertIn(e.plain(b.raw), str(ai.questions.call_args.args[1]))  # it asks for the result that's missing
+            job = self.post(f"{at}/finish", {"answers": []}).json
+            self.assertIn("deployments and release engineering", job["ats"]["text"])
+            self.assertEqual([c["defence"]["quote"] for c in job["draft"]["changes"] if c.get("defence")], [quote])
+            self.assertIn("standards that order teams build on", " ".join(job["ats"]["text"].split()))
+            self.assertNotIn("900", job["ats"]["text"])
+            self.assertTrue(job["ready"])
+            self.assertGreater(job["score_after"]["total"], job["score_before"]["total"])
+            best = job["score_after"]["total"]
+            # A second try that comes out worse, or that can't be defended, leaves the good one in place.
+            ai.defend.side_effect = ai.AIError("limit")
+            ai.recut.return_value = {**rebuilt, "groups": [{"group": a.group, "bullets": [bullet(a.id, "", ""), bullet(b.id, "A weaker line about the teams running REST.", "for the teams running REST")]}]}
+            again = self.post(f"{at}/finish", {"answers": []}).json
+            self.assertEqual((again["version"], again["score_after"]["total"], len(again["versions"])), (job["version"], best, len(job["versions"])))
+            with self.web.get(f"/jobs/{job['id']}/resume.pdf", headers=headers) as pdf, self.web.get(f"/jobs/{job['id']}/versions/{job['version']}/resume.pdf", headers=headers) as kept:
+                self.assertEqual(pdf.data, kept.data)
+            # Running out of plan in a later round keeps what's done.
+            ai.recut.return_value, ai.polish.side_effect = {**rebuilt, "groups": []}, ai.AIError("limit")
+            fresh = "/api/jobs/" + self.post("/api/resumes/Master/finish", {}).json["id"]
+            self.post(f"{fresh}/questions", {})
+            job = self.post(f"{fresh}/finish", {"answers": []}).json
+            self.assertIn("stopped early", job["score_error"])
+            self.assertEqual((job["ready"], job["build"]["tailored"]), (False, True))
+
+    def test_which_answers_count(self):
+        for text in ("No", "Rust? Never.", "Terraform. No.", "I know about Rust. I haven't used it.", "I’ve never used Rust, Kafka or Go.", "Worked with no Rust", "Rust. I have not written any.", "Kafka. I never did."):
+            self.assertEqual(app.claimed(text), "", text)
+        for text in ("Moved 220,000 records with no data lost.", "The no-show dashboard cut missed visits 12%.", "Shipped v1.2 with no downtime. Led 3 people."):
+            self.assertEqual(app.claimed(text), text)
+        self.assertEqual(app.claimed("I built 6 dashboards in Tableau. I never used Looker."), "I built 6 dashboards in Tableau.")
+
+    def test_skipped_bullets_and_old_scores(self):
+        """A bullet Claude leaves out is asked about again, never counted as a failure. Scores on the old scale say so."""
+        job = {"id": "0123456789ab", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "", "requirements": [], "keywords": []}
+        lazy = lambda *asked: {**judge(*asked), "verdicts": judge(*asked)["verdicts"][:3]}
+        with mock.patch.object(ai, "judge", side_effect=lazy) as asked:
+            with self.assertRaises(ai.AIError):
+                app.rate(job, TEX, 1)
+            self.assertEqual(asked.call_count, 2)
+        old = {"total": 80, "groups": {"Impact": 40}, "max": {"Impact": 40}, "parts": {"Impact": {}}, "bullets": {}}
+        n, built = 1, e.build_base(TEX)
+        app.save({**job, "base": "Master", "base_tex": TEX, "base_reason": "", "mode": "hem", "draft": {"changes": []}, "accepted": [], "score_before": old, "score_after": old, "report": [], "score_error": "",
+                  "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}, "build": {"pages": 1, "max_pages": 1, "tailored": True},
+                  "ats": {"checks": e.ats_checks(TEX, built), "text": built["text"]}, "verdicts": {}})
+        view = self.web.get("/api/jobs/0123456789ab", headers={"Host": "127.0.0.1:5050"}).json
+        self.assertEqual((view["old_scale"], view["ready"], view["recut_reasons"]), (True, False, []))
+        with mock.patch.object(ai, "judge", judge):
+            view = self.post("/api/jobs/0123456789ab/build", {"accepted": []}).json
+        self.assertEqual((view["old_scale"], view["score_before"]["total"], view["score_after"]["total"]), (False, 100, 100))
 
     def test_importing_a_resume(self):
         """A Word file with a header, table, link and bold. What's lost or added shows, and nothing is ever overwritten."""
@@ -1080,9 +1195,14 @@ class Jobs(unittest.TestCase):
                  "Reading order": "\n".join(rows[20:] + rows[:20]), "Contact details": good["text"].replace("@", " at "),
                  "Standard section names": good["text"].replace("EXPERIENCE", "MY JOURNEY"),
                  "Dates beside job titles": good["text"].replace("Feb 2023 – A", "\nFeb 2023 – A"),
-                 "Readable characters": good["text"] + "\ufffd"}
+                 "Readable characters": good["text"] + "\ufffd", "Names, employers and schools": good["text"].replace("Fernhill Freight", "Fern Freight")}
+        for swap in ("555.555.0142", "(555) 555-0142", ""):  # any way of writing a phone number, or none
+            other = TEX.replace("+1 (555) 555-0142", swap)
+            self.assertEqual([c for c in e.ats_checks(other, e.build_base(other)) if not c["ok"]], [], swap)
         for name, text in cases.items():
             self.assertIn(name, [c["name"] for c in e.ats_checks(TEX, {**good, "text": text}) if not c["ok"]])
+
+        self.assertIn("Same text by position", [c["name"] for c in e.ats_checks(TEX, {**good, "layout": good["layout"].replace("Automated warehouse", "Automated  X warehouse")}) if not c["ok"]])
 
     def test_layout_follows_the_draft(self):
         intern = line("Reduced report")

@@ -8,6 +8,7 @@ import unicodedata
 from calendar import month_name
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
@@ -77,6 +78,23 @@ def has(term, text):
     if len(term) > 3:
         term = re.sub(r"(?<=[^s])s$", "", term)  # LLMs and LLM are the same keyword
     return re.search(rf"(?<![A-Za-z0-9]){re.escape(term)}(?:s|es)?(?![A-Za-z0-9+#])", norm(text), flags) is not None
+
+
+# Other spellings of the same skill.
+ALIKE = {"Go": ["Golang"], "GCP": ["Google Cloud"], "AWS": ["Amazon Web Services"], "CI/CD": ["continuous integration"], "LLMs": ["large language models"],
+         "PostgreSQL": ["Postgres"], "NLP": ["natural language processing"], "Node.js": ["NodeJS"], "Kubernetes": ["K8s"], "React": ["React.js", "ReactJS"],
+         "REST": ["RESTful"], "A/B testing": ["A/B tests", "experimentation"]}
+
+
+def mentions(term, text):
+    """has(), also in another spelling. For counting only: an edit still needs evidence for the word it uses."""
+    alike = next((g for g in ([k, *v] for k, v in ALIKE.items()) if norm(term).lower() in [norm(w).lower() for w in g]), [])
+    return any(has(t, text) for t in [term, *alike])
+
+
+def bare(text):
+    """Letters and digits only. PDFs store some accents apart, and spacing differs between readers."""
+    return re.sub(r"[\W_]", "", unicodedata.normalize("NFKD", text)).lower()
 
 
 def quoted_in(quote, text, words=3):
@@ -200,6 +218,25 @@ def headings(tex):
     return out
 
 
+def proof(tex):
+    """[(section, "heading" or "line", text)], top to bottom: everything on a resume that can show something."""
+    rows, heads, out, section, org = tex.split("\n"), headings(tex), [], "Summary", ""
+    named, lines = titles(rows), {int(l.id[1:]) - 1: l for l in parse(tex)}
+    for i, row in enumerate(rows):
+        s = row.strip()
+        if s.startswith("\\section{"):
+            section = plain(brace_args(s)[0])
+        name = named.get(i) or (plain(brace_args(s)[0]) if s.startswith("\\project{") else "")
+        if name:
+            h = heads.get(name, {})
+            org = h.get("org", org)
+            parts = [h.get("title", name), h["tags"]] if "tags" in h else [h.get("title", name), org, h.get("dates") or h.get("org_dates")]
+            out.append((section, "heading", ", ".join(p for p in parts if p)))
+        elif i in lines:
+            out.append((lines[i].section, "line", plain(lines[i].raw)))
+    return out
+
+
 class Evidence:
     """Everything a resume may claim: all four bases, approved facts, and answers to Recut's questions.
 
@@ -207,12 +244,17 @@ class Evidence:
     """
 
     def __init__(self, base_texts, facts=()):
-        self.items = [(f["about"], f["text"]) for f in facts]
+        self.told = [(f["about"], f["text"]) for f in facts]  # said outside the resumes
+        self.items = list(self.told)
         for tex in base_texts.values():
             self.items += [(l.scope, plain(l.raw)) for l in parse(tex)]
             self.items += list(project_tags(tex).items())
         self.items = list(dict.fromkeys(self.items))
         self.all = "\n".join(t for _, t in self.items)
+        # What was done somewhere, as opposed to only listed as a skill.
+        places = {l.group for tex in base_texts.values() for l in parse(tex) if l.section in BULLET_SECTIONS}
+        self.done = "\n".join([*(t for about, t in self.items if about in places),
+                               *(t for tex in base_texts.values() for _, kind, t in proof(tex) if kind == "heading")])
 
     def scope(self, section, scope):
         """Bullets may only draw on their own role or project. Summary and skills may draw on everything."""
@@ -574,11 +616,12 @@ def build(tex, folder=None):
         _latex(tex, tmp)
         reader = pypdf.PdfReader(tmp / "resume.pdf")
         pages, images = [p.extract_text() for p in reader.pages], sum(len(p.images) for p in reader.pages)
+        layout = "\n".join(p.extract_text(extraction_mode="layout") for p in reader.pages)  # by position on the page
         size = (tmp / "resume.pdf").stat().st_size
         if folder:
             for name in ("resume.tex", "resume.pdf"):
                 shutil.copy(tmp / name, folder / name)
-    return {"pages": len(pages), "text": "\n".join(pages), "images": images, "size": size}
+    return {"pages": len(pages), "text": "\n".join(pages), "layout": layout, "images": images, "size": size}
 
 
 @lru_cache(maxsize=16)
@@ -613,10 +656,10 @@ def keyword_report(keywords, base_text, final_text, evidence):
     """matched: already there. added: these edits put it in. unused: backed up but not used. gap: no evidence."""
     out = []
     for k in keywords:
-        if has(k["term"], final_text):
-            status = "matched" if has(k["term"], base_text) else "added"
+        if mentions(k["term"], final_text):
+            status = "matched" if mentions(k["term"], base_text) else "added"
         else:
-            status = "unused" if backing(k["term"], k.get("quote", ""), evidence.all) else "gap"
+            status = "unused" if mentions(k["term"], evidence.all) or backing(k["term"], k.get("quote", ""), evidence.all) else "gap"
         out.append({**k, "status": status})
     return out
 
@@ -628,22 +671,37 @@ def ats_checks(tex, built):
     places = [text.find(norm(t).lower()) for t in lines]
     lost = [t for t, at in zip(lines, places) if at < 0]
     found = [at for at in places if at >= 0]
+    # Every printed fact outside the lines, looked for in both ways of reading the page.
+    top_tex = re.sub(r"\\fontsize\{[^{}]*\}\{[^{}]*\}|(?<!\\)%.*", "", tex.split("\\begin{center}", 1)[1].split("\\end{center}")[0])
+    fields = [p.strip() for row in re.split(r"\\\\\[[\d.]+pt\]", top_tex) for p in plain(row).replace("~", "").split("|")]
+    for title, h in headings(tex).items():
+        fields += [h.get("title", title), *h.get("org", "").split("|"), h.get("org_dates", ""), h.get("dates", ""), h.get("tags", "")]
+    readings = [bare(built["text"]), bare(built["layout"])]
+    unread = [f.strip() for f in fields if any(bare(f) not in reading for reading in readings)]
+    jumbled = [t for t in lines if bare(t) not in readings[1]]
     # The contact block is everything above the first section heading.
-    top = re.split(r"\n\s*(?:EDUCATION|EXPERIENCE)\s*\n", built["text"])[0]
-    contact = {"email": r"[\w.+-]+@[\w-]+\.\w+", "phone": r"\+?\d[\d ()-]{8,}\d", "LinkedIn": r"linkedin\.com/in/\w+"}
+    own = [plain(brace_args(r)[0]) for r in tex.split("\n") if r.strip().startswith("\\section{")]
+    top = re.split(rf"\n\s*(?:{'|'.join(re.escape(h.upper()) for h in own)})\s*\n", built["text"])[0] if own else built["text"]
+    contact = {"email": r"[\w.+-]+@[\w-]+\.\w+", "phone": r"\+?\(?\d[\d ().-]{8,}\d", "LinkedIn": r"linkedin\.com/in/\w+"}
+    printed = " | ".join(fields)  # not everyone gives a phone number or LinkedIn
+    contact = {name: pattern for name, pattern in contact.items() if name == "email" or re.search(pattern, printed)}
     absent = [name for name, pattern in contact.items() if not re.search(pattern, top)]
-    sections = [s for s in ("Education", "Experience", "Technical Skills") if s.lower() not in rows]
+    sections = [s for s in own if norm(s).lower() not in rows]
     dated = [(norm(h.get("title", t)).lower(), norm(h["dates"]).lower()) for t, h in headings(tex).items() if h.get("dates")]
     apart = [t for t, d in dated if not any(t in r and d in r for r in rows)]
     odd = sorted(set(re.findall(r"[\ufffd\ue000-\uf8ff]|\(cid:\d+\)", built["text"])))
     return [
         {"name": "Every line reads back", "ok": not lost,
          "note": f"{len(found)} of {len(lines)} lines come out word for word." + (f" Lost: {lost[0]}" if lost else "")},
+        {"name": "Names, employers and schools", "ok": not unread, "note": f"{len([f for f in fields if bare(f)])} details, such as titles, employers, "
+         "schools and dates, read back in both ways of reading the page." if not unread else "Couldn't read: " + ", ".join(unread[:5]) + "."},
+        {"name": "Same text by position", "ok": not jumbled, "note": "Reading by position on the page gives the same lines."
+         if not jumbled else f"Comes out jumbled when read by position: {jumbled[0]}"},
         {"name": "Reading order", "ok": found == sorted(found), "note": "Lines come out in the order they're printed, top to bottom."
          if found == sorted(found) else "Some lines come out in a different order from the page."},
-        {"name": "Contact details", "ok": not absent, "note": "Email, phone and LinkedIn are plain text at the top."
+        {"name": "Contact details", "ok": not absent, "note": "Read as plain text at the top: " + ", ".join(contact) + "."
          if not absent else "Couldn't read: " + ", ".join(absent) + "."},
-        {"name": "Standard section names", "ok": not sections, "note": "Education, Experience and Technical Skills are found as headings."
+        {"name": "Standard section names", "ok": not sections, "note": ", ".join(own) + " are found as headings."
          if not sections else "Couldn't find: " + ", ".join(sections) + "."},
         {"name": "Dates beside job titles", "ok": not apart, "note": f"{len(dated)} of {len(dated)} titles share a line with their dates."
          if not apart else "Separated from its dates: " + ", ".join(apart) + "."},
@@ -655,40 +713,122 @@ def ats_checks(tex, built):
 
 
 CHECKS = ("action", "active", "specifics", "so_what", "filler", "grammar")  # judged by Claude, per bullet
+RUBRIC = 2  # raise it when the criteria or the judging prompt change: scores with another number aren't comparable
+LISTED = ("Summary", "Technical Skills")  # naming something here says less than showing it
+FIXES = {"action": "start with an action", "active": "use the active voice", "filler": "cut filler words", "grammar": "fix the grammar or spelling",
+         "overused": "open with a different word", "length": "bring it to between 50 and 280 characters"}
+FACTS = {"specifics": "name the tools, scope or numbers", "so_what": "say what came of it"}
 
 
-def score(lines, verdicts, competencies, pages, max_pages):
-    """0-100: Impact 40, Presentation 30, Competencies 30.
+def score(tex, verdicts, shows, pages, job, evidence):
+    """0-100: Job match 40, Impact 30, Quick skim 15, Writing 15. Without a job, the other three are scaled up to 100.
 
-    lines: [(id, section, text)]. verdicts: {id: {check: bool}}. competencies: [{"name", "lines": [ids]}].
+    verdicts: {bullet text: {check: bool, "note"}}. shows: {text from proof() or evidence.told: [ids of requirements it shows]}.
+    Also returns "best", what the same resume could reach on what the evidence supports, and "todo", what costs points:
+    who is "fix" (wording Selvedge can improve), "maybe" (a nice-to-have, or a word only loosely backed) or "you" (needs a fact, or your decision).
     """
-    bullets = [(i, t) for i, s, t in lines if s in BULLET_SECTIONS]
-    openers = Counter(t.split()[0].lower() for _, t in bullets)
-    results = {}
-    for i, t in bullets:
-        v = verdicts.get(i, {})
-        results[i] = {c: bool(v.get(c)) for c in CHECKS}
-        results[i]["overused"] = openers[t.split()[0].lower()] <= 2
-        results[i]["length"] = 50 <= len(t) <= 280
+    items = proof(tex)
+    bullets = list(dict.fromkeys(t for s, kind, t in items if s in BULLET_SECTIONS and kind == "line"))
+    openers = Counter(t.split()[0].lower() for t in bullets)
+    results = {t: {**{c: bool(verdicts[t][c]) for c in CHECKS}, "overused": openers[t.split()[0].lower()] <= 2,
+                   "length": 50 <= len(t) <= 280, "note": verdicts[t].get("note", "")} for t in bullets}
+    share = lambda check: sum(r[check] for r in results.values()) / max(len(results), 1)
+    todo, parts, best = [], {}, {}
 
-    def share(check):
-        return sum(r[check] for r in results.values()) / max(len(results), 1)
+    # Job match. Each thing counts once: 1 if it's shown at work, half if it's only listed. now and could are {index: that}.
+    done, listed = ("\n".join(t for s, _, t in items if (s in LISTED) == flag) for flag in (False, True))
+    weigh = lambda q: 3 if q["need"] == "must" else 1
+    asks = job.get("requirements", [])
+    terms = [k for k in job.get("keywords", []) if k["from"] == "job"]
+    worth = {"Requirements shown": (25 if terms else 40, asks), "Keywords in use": (15 if asks else 40, terms)}
+    credit, reach, loose = {}, {}, set()
+    for q in asks:
+        at = {s in LISTED for s, _, t in items if q["id"] in shows.get(t, [])}
+        quote = q.get("shown_by", "")
+        credit[q["id"]] = 1 if False in at else 0.5 if at else 0
+        # A quote that's already on the resume and still doesn't show it can't be made to.
+        reach[q["id"]] = max(credit[q["id"]], 0 if not quote or quoted_in(quote, done, 1) else 1 if quoted_in(quote, evidence.done, 1) else 0.5)
+        told = [about for about, t in evidence.told if q["id"] in shows.get(t, [])]
+        if told and reach[q["id"]] < 1:
+            reach[q["id"]] = 1
+            if not any(told):  # without a role or project there's no line it can go on
+                loose.add(q["id"])
+    for k in terms:
+        credit[k["term"]] = 1 if mentions(k["term"], done) else 0.5 if mentions(k["term"], listed) else 0
+        said = mentions(k["term"], evidence.done)
+        if not said and backing(k["term"], k.get("quote", ""), evidence.done):
+            loose.add(k["term"])
+        reach[k["term"]] = max(credit[k["term"]], 1 if said or k["term"] in loose else 0.5 if mentions(k["term"], evidence.all) else 0)
+    name = lambda q: q["id"] if "id" in q else q["term"]
+    match = bool(asks or terms)
+    scale = 1 if match else 100 / 55
+    if match:
+        parts["Job match"], best["Job match"] = {}, {}
+        for part, (points, wanted) in worth.items():
+            each = points / max(sum(map(weigh, wanted)), 1)
+            if wanted:
+                parts["Job match"][part] = sum(each * weigh(q) * credit[name(q)] for q in wanted)
+                best["Job match"][part] = sum(each * weigh(q) * reach[name(q)] for q in wanted)
+            for q in wanted:
+                now, could, said = credit[name(q)], reach[name(q)], q.get("text") or q["term"]
+                if could > now:
+                    near = name(q) in loose
+                    todo.append({"who": "fix" if q["need"] == "must" and not near else "maybe", "kind": "ask", "points": each * weigh(q) * (could - now), "text": said,
+                                 "why": "You've told Selvedge this, but not where you did it." if near and "id" in q else "What you've said comes close to this. Use the word only if you could defend it." if near else
+                                 "You have this, but the resume only lists it." if now else "You have this, but the resume doesn't show it."})
+                if could < 1:
+                    todo.append({"who": "you", "kind": "ask", "points": each * weigh(q) * (1 - could), "text": said,
+                                 "why": "It's only listed. Nothing you've said shows you using it." if could else "Nothing you've said shows this."})
 
-    ids, sections = {i for i, _, _ in lines}, {s for _, s, _ in lines}
-    shown = [c["name"] for c in competencies if ids & set(c["lines"])]
-    parts = {
-        "Impact": {"Starts with an action": 10 * share("action"), "Active voice": 10 * share("active"),
-                   "Specifics": 10 * share("specifics"), "Answers \"so what?\"": 10 * share("so_what")},
-        "Presentation": {"Page length": 5 * (pages <= max_pages),
-                         "Standard sections": 5 * ({"Education", "Experience", "Technical Skills"} <= sections),
-                         "Bullet length": 5 * share("length"), "No filler words": 5 * share("filler"),
-                         "No overused openers": 5 * share("overused"),
-                         "Grammar and spelling": 5 * share("grammar")},
-        "Competencies": {c["name"]: 30 / len(competencies) * (c["name"] in shown) for c in competencies},
-    }
+    parts["Impact"] = {n: 10 * scale * share(c) for n, c in (("Starts with an action", "action"), ("Specifics", "specifics"), ("Answers \"so what?\"", "so_what"))}
+    best["Impact"] = {**parts["Impact"], "Starts with an action": 10 * scale}
+
+    heads = [h for h in headings(tex).values() if "tags" not in h]
+    dated = sum(bool(h.get("dates") or h.get("org_dates")) for h in heads) / max(len(heads), 1)
+    years = [int(y) for s, kind, t in items if s == "Experience" and kind == "heading" for y in re.findall(r"\b(?:19|20)\d\d\b", t)]
+    fits = 2 if years and date.today().year - min(years) >= 10 else 1
+    skim = {"Titles and dates": 5 * scale * dated, "Sensible length": 5 * scale * (pages <= fits)}
+    skim_best = dict(skim)
+    if match:
+        # Jobs run newest first, so some proof has to sit low. What counts is how much of it a reader meets in the first half.
+        first = {q["id"]: next((n for n, (_, _, t) in enumerate(items) if q["id"] in shows.get(t, [])), None) for q in asks}
+        first |= {k["term"]: next((n for n, (_, _, t) in enumerate(items) if mentions(k["term"], t)), None) for k in terms}
+        main = [q for q in asks + terms if q["need"] == "must"] or asks + terms
+        seen = [first[name(q)] for q in main if first[name(q)] is not None]
+        early = sum(n < len(items) / 2 for n in seen) / max(len(seen), 1)
+        skim["Best proof near the top"] = 5 * early
+        # Proof that isn't on the page at work yet could still be placed early.
+        able = [q for q in main if reach[name(q)] or first[name(q)] is not None]
+        skim_best["Best proof near the top"] = 5 * sum(reach[name(q)] > credit[name(q)] or first[name(q)] < len(items) / 2 for q in able) / max(len(able), 1)
+        if seen and early < 1:
+            todo.append({"who": "you", "kind": "page", "points": 5 * (1 - early), "text": "Some of your best proof is in the lower half",
+                         "why": "Jobs stay in date order, so this can be fine. Projects can be reordered."})
+    parts["Quick skim"], best["Quick skim"] = skim, skim_best
+    if dated < 1:
+        todo.append({"who": "you", "kind": "page", "points": 5 * scale * (1 - dated), "text": "A job or degree has no dates", "why": "Readers look for them first."})
+    if pages > fits:
+        todo.append({"who": "you", "kind": "page", "points": 5 * scale, "text": f"It runs to {pages} pages",
+                     "why": f"{'Two pages are' if fits == 2 else 'One page is'} usual for this much experience. Remove what matters least."})
+
+    writing = {"Grammar and spelling": ("grammar", 4), "Active voice": ("active", 3), "No filler words": ("filler", 3),
+               "Bullet length": ("length", 3), "No overused openers": ("overused", 2)}
+    parts["Writing"] = {n: p * scale * share(c) for n, (c, p) in writing.items()}
+    best["Writing"] = {n: p * scale * bool(results) for n, (_, p) in writing.items()}
+    costs = {"action": 10, "specifics": 10, "so_what": 10, **{c: p for c, p in writing.values()}}
+    for t, r in results.items():
+        for who, names in (("fix", FIXES), ("you", FACTS)):
+            bad = [c for c in names if not r[c]]
+            if bad:
+                todo.append({"who": who, "kind": "line", "points": sum(costs[c] for c in bad) * scale / len(results), "text": t,
+                             "why": ("; ".join(names[c] for c in bad)).capitalize() + "."})
+
+    full = {"Job match": 40, "Impact": 30, "Quick skim": 15 if match else 10, "Writing": 15}
     groups = {g: round(sum(p.values())) for g, p in parts.items()}
-    return {"total": sum(groups.values()), "groups": groups, "max": {"Impact": 40, "Presentation": 30, "Competencies": 30},
-            "parts": {g: {k: round(v, 1) for k, v in p.items()} for g, p in parts.items()}, "bullets": results}
+    total = sum(groups.values())
+    return {"rubric": RUBRIC, "asks": {q["id"]: credit[q["id"]] for q in asks}, "total": total, "best": max(total, sum(round(sum(p.values())) for p in best.values())),
+            "groups": groups, "max": {g: round(full[g] * scale) for g in parts},
+            "parts": {g: {k: round(v, 1) for k, v in p.items()} for g, p in parts.items()}, "bullets": results,
+            "todo": [{**t, "points": round(t["points"], 1)} for t in sorted(todo, key=lambda t: -t["points"])]}
 
 
 def final_lines(tex, draft, accepted):

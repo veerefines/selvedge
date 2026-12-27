@@ -4,7 +4,7 @@ from functools import lru_cache
 
 import engine
 import postings
-from engine import has, plain
+from engine import ALIKE, has, plain
 
 # Skills to look for besides the ones on your resumes, so what you're missing counts too.
 COMMON = """Python|Java|JavaScript|TypeScript|C++|C#|C|Go|Rust|Scala|Kotlin|Swift|Ruby|PHP|Perl|R|MATLAB|Objective-C|SQL|NoSQL|Bash|HTML|CSS
@@ -14,9 +14,6 @@ COMMON = """Python|Java|JavaScript|TypeScript|C++|C#|C|Go|Rust|Scala|Kotlin|Swif
 |reinforcement learning|deep learning|machine learning|MLOps|distributed systems|microservices|operating systems|networking|cryptography|threat modeling
 |penetration testing|embedded systems|firmware|RTOS|Verilog|FPGA|robotics|ROS|Android|iOS|Unity|Unreal|OpenGL|Tableau|Power BI|Excel|Figma
 |A/B testing|statistics|data structures|algorithms|compilers|observability|Prometheus|Grafana|Playwright|Selenium""".replace("\n", "").split("|")
-ALIKE = {"Go": ["Golang"], "GCP": ["Google Cloud"], "AWS": ["Amazon Web Services"], "CI/CD": ["continuous integration"], "LLMs": ["large language models"],
-         "PostgreSQL": ["Postgres"], "NLP": ["natural language processing"], "Node.js": ["NodeJS"], "Kubernetes": ["K8s"], "React": ["React.js", "ReactJS"],
-         "REST": ["RESTful"], "A/B testing": ["A/B tests", "experimentation"]}
 WORDS = {"C", "R", "Go", "Swift", "Spark", "Unity", "Ruby", "Rust", "Excel", "Flask", "Keras", "Git", "Rails", "REST", "Spring Boot"}  # also plain English
 SOFTWARE = re.compile(r"\b(software|swe|sde|engineer\w*|developer|ml|mle|ai|aiml|infrastructure|systems|data|security|research)\b", re.I)
 STRONG, PART = 0.6, 0.35

@@ -113,9 +113,9 @@ class Verdict(BaseModel):
     note: str
 
 
-class Competency(BaseModel):
-    name: str
-    lines: list[str]
+class Shows(BaseModel):
+    line: str
+    requirements: list[str]
 
 
 class Fit(BaseModel):
@@ -136,14 +136,12 @@ class Hem(BaseModel):
     backed_keywords: list[Backed]
     requirements: list[Shown]
     edits: list[Edit]
-    verdicts: list[Verdict]
-    competencies: list[Competency]
     fit: Fit
 
 
-class Recheck(BaseModel):
+class Judged(BaseModel):
     verdicts: list[Verdict]
-    competencies: list[Competency]
+    shows: list[Shows]
 
 
 class Question(BaseModel):
@@ -173,6 +171,21 @@ class Recut(BaseModel):
     summary: RecutBullet
     groups: list[RecutGroup]
     projects: list[str]
+
+
+class Polished(BaseModel):
+    lines: list[RecutBullet]
+
+
+class Defence(BaseModel):
+    id: str
+    holds: bool
+    question: str
+    quote: str
+
+
+class Defences(BaseModel):
+    items: list[Defence]
 
 
 class Fact(BaseModel):
@@ -597,15 +610,6 @@ Leave claims empty if none of the pages are about the right company.""",
 
 # ---------- 2. Hem ----------
 
-VERDICTS = """Verdicts, one per bullet, each true when the bullet passes:
-- action: starts with a strong action verb (or a result)
-- active: active voice throughout
-- specifics: names concrete tools, numbers or scope
-- so_what: says why it mattered, such as a result, a scale or a purpose
-- filler: free of filler words and empty claims
-- grammar: free of grammar and spelling mistakes
-- note: one short sentence on the most useful improvement, or empty if it passes everything"""
-
 LATEX = """Write LaTeX in the style of the original line: \\tech{} for tools, \\metric{} for numbers and outcomes, \
 \\textbf{} for other bold text, and no other new commands. Keep links exactly as they are. Write \\%, \\& and \\$."""
 
@@ -645,12 +649,6 @@ page. Stay within it, by swapping words or dropping weaker ones.
 - {LATEX}
 - {HONESTY}
 - reason: one short sentence, addressed to the candidate.
-
-verdicts: judge the base resume's original Experience and Projects bullets.
-{VERDICTS}
-
-competencies: the 5 or 6 competencies this job cares about most, each with the ids of base lines that demonstrate it, \
-or no ids if none do.
 
 fit: whether the candidate's level and job function match, and whether small edits are enough. If not, note says why \
 in one or two sentences.""",
@@ -700,13 +698,28 @@ about as long. Mark bold as **bold**, like the original, and keep any [text](lin
     return [r.model_dump() for r in out.lines]
 
 
-def recheck(job, bullets, competencies):
+def judge(lines, bullets, requirements):
+    """The one place bullets are judged, so scores can be compared. Raise engine.RUBRIC if this prompt changes.
+
+    lines: {id: text}. bullets: the ids to judge. requirements: the job's, to match lines against.
+    """
     out = _run(
         "You review resume bullets strictly and consistently. " + UNTRUSTED,
-        _data(role=job["role"], bullets=bullets, competencies=competencies)
-        + f"\n\nJudge every bullet.\n{VERDICTS}\n\ncompetencies: repeat the given names exactly, each with the ids of the "
-          "bullets above that demonstrate it.",
-        Recheck)
+        _data(lines=lines, judge_these=bullets, requirements=requirements) + """
+
+verdicts: one for each line in judge_these, on that line alone. Requirements never affect a verdict. Each is true when the bullet passes:
+- action: starts with a strong action verb (or a result)
+- active: active voice throughout
+- specifics: names concrete tools, numbers or scope. "Various tools" or "many users" isn't concrete
+- so_what: says why it mattered, such as a result, a scale or a purpose
+- filler: free of filler words and empty claims
+- grammar: free of grammar and spelling mistakes
+- note: one short sentence on the most useful improvement, or empty if it passes everything
+
+shows: every line, judged or not, that shows the candidate meets a requirement, with the ids of those requirements. Count only what \
+the line says, not what it hints at. Degrees, job titles and dates count, and for years of experience list each job whose \
+dates add up to them. Leave out lines that show none, and return none if there are no requirements.""",
+        Judged)
     return out.model_dump()
 
 
@@ -717,8 +730,8 @@ def questions(job, gaps, resumes, facts, groups):
         "You interview a candidate to find experience their resume leaves out. " + UNTRUSTED,
         _data(job=job, gaps=gaps, resumes=resumes, approved_facts=facts, groups=groups)
         + f"\n\n{RESEARCH}\n\nAsk up to 7 short questions whose answers would most improve this resume for this job. Put missing "
-          "must-have requirements first. Ask about one thing at a time and invite specifics: where, what, how much. "
-          "Don't ask what the material already answers. why: a few words on what the job wants. about: the role or "
+          "must-have requirements first, then bullets that need a result. Ask about one thing at a time and invite specifics: where, what, how much. "
+          "Don't ask what the material already answers, headings included. why: a few words on what the job wants. about: the role or "
           "project from groups that the question is tied to, copied exactly, or empty.",
         Questions, effort="high")
     return out.model_dump()["questions"]
@@ -750,6 +763,44 @@ About 125 characters fit on a line.
 - reason: one short sentence, addressed to the candidate.""",
         Recut, effort="high")
     return out.model_dump()
+
+
+def polish(job, lines, missing, resumes, facts):
+    """New wording for lines that still fail a check. app.py checks each one, and keeps them only if the score goes up."""
+    out = _run(
+        "You fix the last weak lines of a resume without inventing anything. " + UNTRUSTED,
+        _data(job=job, my_lines=lines, missing=missing, resumes=resumes, approved_facts=facts) + f"""
+
+my_lines is the finished resume. fix says what is still wrong with a line. missing lists what the job asks for and the \
+candidate has, but the resume doesn't show at work.
+
+lines: only the lines you change, each complete.
+- Rewrite every line that has something to fix, if the material allows it. Work missing items into the line about the role or \
+project where they were really done, and leave them out if there isn't one. Leave every other line alone.
+- line: its id from my_lines. new: the whole new line.
+- Missing results, tools or numbers may only come from the material about that same role or project. If there are none, fix only the wording.
+- Stay within the line's room: how many more characters fit before it wraps.
+- source: three or more words copied exactly from the material that the line rests on, about that same role or project.
+- Keep a leading label. Don't stuff keywords or repeat a verb that already opens two other lines.
+- {LATEX}
+- {HONESTY}
+- reason: one short sentence, addressed to the candidate.""",
+        Polished, effort="high")
+    return [l.model_dump() for l in out.lines]
+
+
+def defend(claims):
+    """Whether the candidate could answer an interviewer about wording their material only implies. app.py looks up each quote."""
+    out = _run(
+        "You decide, as a strict interviewer, whether a candidate could back up a claim on their resume. " + UNTRUSTED,
+        _data(claims=claims) + """
+
+Each claim is a resume line with a term the candidate never used themselves, and their_words: everything they've said about that work. For each id:
+- question: what an interviewer would ask about the term, in one sentence.
+- holds: true only if their_words alone would give an honest, specific answer to it. Something related or nearby isn't enough. If in doubt, false.
+- quote: the part of their_words that answers it, four or more words copied exactly, or empty if holds is false.""",
+        Defences)
+    return [d.model_dump() for d in out.items]
 
 
 # ---------- 4. application kit ----------

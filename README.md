@@ -23,7 +23,7 @@ Selvedge runs on your own computer, with your own Claude plan.
 
 ## It won't make things up
 
-Ask an AI to tailor your resume and it may well add skills you don't have. In Selvedge, ordinary code checks every suggestion before you see it. If nothing backs it up, it's blocked. If the match is loose, it's flagged and left off until you confirm it's true.
+Ask an AI to tailor your resume and it may well add skills you don't have. In Selvedge, ordinary code checks every suggestion before you see it. If nothing backs it up, it's blocked. If the match is loose, it's flagged and left off until you confirm it's true. **Finish it for me** settles loose matches itself: one goes in only if your own words about that work could defend it in an interview, and you're shown each one.
 
 Here Claude suggested a keyword the job asks for. Nothing under that role says it, so the edit was stopped:
 
@@ -40,10 +40,12 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Hem** | Small edits that bring out what the job asks for, starting from the closest of your resumes. |
 | **Recut** | A deeper rebuild. It asks what your resume leaves out, then reorders and rewrites around your answers. |
 | **Your own edits** | Click any line to reword or remove it, or add a new one. Claude then reviews what you wrote, and can only suggest wording that uses your own facts. |
-| **Score** | 0 to 100 for impact, presentation and competencies, before and after your edits. |
+| **Finish it for me** | One round of questions, then Selvedge rebuilds the resume, builds the PDF and fixes weak lines while the score goes up, three rounds at most. It ends as Ready, or with a list of what's left. |
+| **Score** | 0 to 100 for job match, impact, quick skim and writing, before and after your edits. It also shows the highest score your own experience could support, and what costs you the rest. |
+| **Review without a job** | Score any of your resumes by itself, then finish it as a general resume. |
 | **Fit check** | Before the longer work starts: what you match, what's missing, and rules such as sponsorship or graduation dates that could rule you out. |
 | **Research** | Company facts with sources, and keywords counted across similar postings. |
-| **ATS check** | Reads your finished PDF back as a parser would, and flags anything lost. |
+| **ATS check** | Reads your finished PDF back in two ways, compares every line, employer, title, school and date with the original, and flags anything lost. A resume that fails is never called Ready. |
 | **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
 | **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
 | **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
@@ -223,7 +225,16 @@ Selvedge is free. It uses your Claude plan and shares its limits. It ignores API
 
 <br>
 
-No score can promise that. This one is Selvedge's own: Impact 40, Presentation 30, Competencies 30. It's modelled on VMock's categories, won't match VMock's number, and doesn't predict how an employer's system ranks you. The ATS check only tests whether your PDF can be read.
+No score can promise that. Employers' systems keep their settings private, and this score doesn't predict how one ranks you. It's Selvedge's own:
+
+- **Job match, 40:** the job's requirements and keywords. Required ones count three times as much as nice-to-haves. Showing something at work or in a project counts in full, only listing it counts half, and repeating it adds nothing.
+- **Impact, 30:** bullets that start with an action, name specifics and say what came of it.
+- **Quick skim, 15:** your best proof in the first half, dates on every job, and a sensible length.
+- **Writing, 15:** grammar, active voice, filler, bullet length and repeated openers.
+
+Claude judges each bullet and which requirements it shows. Code does the counting. A line is judged once and keeps its marks, so the same resume gets the same score. Without a job, the last three are scaled up to 100. Resumes scored before this was introduced are marked "old scale".
+
+**Ready** means the PDF reads back correctly and there's nothing left that Selvedge can fix. It isn't a promise about any employer.
 
 </details>
 
