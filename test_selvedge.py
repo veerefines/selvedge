@@ -695,6 +695,17 @@ class Web(unittest.TestCase):
         self.assertIsNone(send(key="application:acme", how=None).json["done"])
         self.assertEqual((send(key="", how="sent").status_code, send(key="a", how="email it").status_code), (400, 400))
 
+    def test_applying_without_tailoring_is_remembered(self):
+        url, send = "https://example.com/jobs/1", lambda **body: self.post("/api/roles/applied", body)
+        sent = lambda: self.web.get("/api/state", headers={"Host": "127.0.0.1:5050"}).json["sent"]
+        self.assertEqual(send(url=url, applied=True).json["applied"], date.today().isoformat())
+        app.write(app.DATA / "applied_roles.json", {url: "2026-12-01"})
+        send(url=url, applied=True)
+        self.assertEqual(sent(), {url: "2026-12-01"})  # the first day stands
+        self.assertIn("applied_roles.json", zipfile.ZipFile(io.BytesIO(self.web.get("/backup.zip", headers={"Host": "127.0.0.1:5050"}).data)).namelist())
+        send(url=url, applied=False)
+        self.assertEqual((sent(), send(url="javascript:1", applied=True).status_code), ({}, 400))
+
     def test_fit_check(self):
         job = {"id": "fedcbafedcba", "created": "2026-12-01", "url": "", "company": "Acme", "role": "SWE", "level": "", "jd": "x", "keywords": [],
                "requirements": [{"id": f"r{n}", "text": f"R{n}", "need": "must", "quote": "q"} for n in (1, 2, 3)],

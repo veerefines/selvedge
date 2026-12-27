@@ -664,7 +664,7 @@ def brand(name="favicon.ico"):
 def state():
     jobs = [read(p) for p in (DATA / "jobs").glob("*/job.json")]
     jobs.sort(key=lambda j: j["created"], reverse=True)
-    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()),
+    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent=read(DATA / "applied_roles.json", {}),
                    jobs=[{"id": j["id"], "company": j["company"], "role": j["role"], "url": j["url"],
                           "final": final(j["id"]) is not None, "applied": applied(j["id"]), **shown_score(j)} for j in jobs])
 
@@ -685,6 +685,22 @@ def role_alerts():
     with LOCK:
         write(DATA / "role_alerts.json", prefs)
     return jsonify(prefs)
+
+
+@app.post("/api/roles/applied")
+def mark_role_applied():
+    """Remember that the user applied to a listing they haven't made a resume for, by its link."""
+    url = str(request.json.get("url", ""))[:2000]
+    if not re.match(r"https?://\S+$", url):
+        abort(400)
+    with LOCK:
+        sent = read(DATA / "applied_roles.json", {})
+        if request.json.get("applied"):
+            sent.setdefault(url, date.today().isoformat())
+        else:
+            sent.pop(url, None)
+        write(DATA / "applied_roles.json", sent)
+    return jsonify(applied=sent.get(url))
 
 
 @app.get("/api/applications")

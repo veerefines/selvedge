@@ -494,6 +494,7 @@ async function follow(id) {
 const isLink = t => /^https?:\/\/\S+$/.test(t.trim());
 const SYSTEMS = {"greenhouse.io": "Greenhouse", "lever.co": "Lever", "ashbyhq.com": "Ashby", "myworkdayjobs.com": "Workday", "oraclecloud.com": "Oracle", "amazon.jobs": "Amazon", "atoz.amazon": "Amazon", "apple.com": "Apple", "microsoft.com": "Microsoft"};
 let openings = null;  // {roles, checked, prefs}, as last fetched
+let asking = null;  // waiting for them to come back from an employer's site
 // Opens the listing over the page you're on, so you can read it before any resume is touched.
 const viewListing = url => run("Reading the listing.", async () => {
   const at = location.hash, r = openings?.roles.find(r => r.url === url);
@@ -501,11 +502,29 @@ const viewListing = url => run("Reading the listing.", async () => {
   try { p = await api("/api/posting", {url}); } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : e.message; }
   if (location.hash !== at) return;
   const box = h("dialog.ask.listing", {"aria-labelledby": "listing", onclose: () => box.remove()});
+  const role = p?.role || r?.title || "this job", on = appliedOn(url);
+  const mark = async applied => {  // not through run(): this has to work while a job is being tailored
+    const done = doneFor({url});
+    try { await api(done ? `/api/jobs/${done.id}/applied` : "/api/roles/applied", {url, applied}); await refresh(); }
+    catch (e) { box.querySelector(".row").before(h("p.notice.error", {role: "alert", style: "margin-bottom:14px"}, `That wasn't saved. ${e.message}`)); return; }
+    if (draftText.trim() === url) draftText = "";
+    box.close();
+    if (!working && location.hash === at) route();
+  };
+  // Asked once, when they're back from the employer's site.
+  const left = () => { const back = async () => {
+      if (document.hidden) return;
+      removeEventListener("focus", back); document.removeEventListener("visibilitychange", back);
+      if (box.isConnected && await sure("Did you apply?", `${role}${p?.company ? " at " + p.company : ""}. Yes marks it as applied today.`, "Yes", "No")) mark(true);
+    };
+    removeEventListener("focus", asking); document.removeEventListener("visibilitychange", asking); asking = back;
+    addEventListener("focus", back); document.addEventListener("visibilitychange", back); };
   const start = (text, now) => { box.close(); startJob(text, url, now); }, text = p && `${p.role}${p.company && " at " + p.company}\n\n${p.description}`;
   box.append(h("header", null, h("h2", {id: "listing"}, p?.role || r?.title || "Job listing"), h("p.quiet", null, [p?.company, r?.place, host(url)].filter(Boolean).join(", ")),
-      r?.fit && h("p.small", null, `${fits[r.fit]}: you have ${outOf(r)}.`, r.missing.length > 0 && ` Not on your resumes: ${r.missing.join(", ")}.`, r.base && ` Closest resume: ${r.base}.`)),
+      r?.fit && h("p.small", null, `${fits[r.fit]}: you have ${outOf(r)}.`, r.missing.length > 0 && ` Not on your resumes: ${r.missing.join(", ")}.`, r.base && ` Closest resume: ${r.base}.`),
+      on && h("p.small", null, h("span.badge.sent", null, `Applied ${onDay(on)}`), " ", h("button.text", {onclick: () => mark(false)}, "Remove applied mark"))),
     h("div.words", {tabIndex: 0, role: "region", "aria-label": "Job description"}, p ? p.description : h("p.notice", {role: "alert"}, why)),
-    h("div.row", null, p && h("button", {onclick: () => start(text, true)}, "Tailor my resume"), h("a.button.ghost", {href: url, target: "_blank", rel: "noreferrer"}, p ? `Apply on ${host(url)}` : "Open the posting"),
+    h("div.row", null, p && h("button", {onclick: () => start(text, true)}, "Tailor my resume"), h("a.button.ghost", {href: url, target: "_blank", rel: "noreferrer", onclick: () => on || left()}, p ? `Apply on ${host(url)}` : "Open the posting"),
       p ? !p.exact && h("button.text", {onclick: () => start(text, false)}, "Fix the text first") : !/closed or moved/.test(why) && h("button.text", {onclick: () => start("", false)}, "Paste the text instead"),
       h("button.text", {onclick: () => box.close()}, "Close")));
   document.body.append(box);
@@ -513,6 +532,7 @@ const viewListing = url => run("Reading the listing.", async () => {
 });
 const startJob = (text, url, now) => { if (working) { nagUntil = Date.now() + 5000; return; } draftUrl = url; draftText = text; fetchNow = now; if (/^#(new)?$/.test(location.hash || "#")) route(); else location.hash = "new"; };
 const doneFor = r => state.jobs.find(j => j.url === r.url);
+const appliedOn = url => state.sent?.[url] || doneFor({url})?.applied;
 const fits = {strong: "Strong match", part: "Partial match", weak: "Weak match", "": "Not rated"};
 const outOf = r => `${r.have.length} of ${r.have.length + r.missing.length} skills`;
 
@@ -565,7 +585,7 @@ function newJob(note) {
     h("div.slab", null, h("div.tape", {"aria-hidden": "true"}, tape), h("label.unseen", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, told, go)), under);
   // What else could be next: roles that fit, and jobs that were started but not sent.
   const later = () => {
-    const good = (openings ? openings.roles : []).filter(r => r.fit === "strong" && !doneFor(r)).slice(0, 4);
+    const good = (openings ? openings.roles : []).filter(r => r.fit === "strong" && !doneFor(r) && !appliedOn(r.url)).slice(0, 4);
     const open = state.jobs.filter(j => !j.applied).slice(0, 4);
     under.replaceChildren(...[
       good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => viewListing(r.url), title: `You have ${r.have.join(", ")}`},
@@ -594,7 +614,7 @@ async function roles() {
         r.fit ? h("p.small", null, r.have.length > 0 && ["You have ", h("b", null, r.have.join(", ")), ". "], r.missing.length > 0 && h("span.quiet", null, `Not on your resumes: ${r.missing.join(", ")}.`))
           : h("p.small.quiet", null, "The posting couldn't be read, or names too few skills to compare."),
         h("p.small", null, link(r.url, `Posting on ${host(r.url)}`), r.place && h("span.quiet", null, `, ${r.place}`), r.base && h("span.quiet", null, `. Closest resume: ${r.base}`))),
-      done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("button", {onclick: () => viewListing(r.url)}, "View listing")); };
+      done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("div.stack", null, h("button" + (appliedOn(r.url) ? ".ghost" : ""), {onclick: () => viewListing(r.url)}, "View listing"), appliedOn(r.url) && h("div", null, h("span.badge.sent", null, `Applied ${onDay(appliedOn(r.url))}`)))); };
   const draw = () => {
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
     const said = roles.filter(r => { const t = `${r.title} ${r.note} ${r.place}`.toLowerCase(); return parts.every(w => t.includes(w)); });
@@ -622,11 +642,11 @@ async function roles() {
 }
 
 // ---------- from job to first draft ----------
-// Resolves to true only if the person presses the named button. Escape and Cancel both mean no.
-function sure(title, text, yes) {
+// Resolves to true only if the person presses the named button. Escape and the other button both mean no.
+function sure(title, text, yes, no = "Cancel") {
   return new Promise(done => {
     const box = h("dialog.ask", {"aria-labelledby": "ask", onclose: () => { box.remove(); done(box.returnValue === "yes"); }}, h("form", {method: "dialog"},
-      h("h2", {id: "ask"}, title), h("p", null, text), h("div.row", null, h("button.ghost", {value: "no", autofocus: true}, "Cancel"), h("button.danger", {value: "yes"}, yes))));
+      h("h2", {id: "ask"}, title), h("p", null, text), h("div.row", null, h("button.ghost", {value: "no", autofocus: true}, no), h("button" + (no === "Cancel" ? ".danger" : ""), {value: "yes"}, yes))));
     document.body.append(box);
     box.showModal();
   });
