@@ -814,6 +814,19 @@ def repeats(texts, terms=""):
     return out
 
 
+def also_condition(q, job):
+    """Whether a requirement is also listed as a condition, such as citizenship, a degree or a place."""
+    return any(f["found"] and (quoted_in(q["quote"], f["quote"], 2) or quoted_in(f["quote"], q["quote"], 2)) for f in job.get("filters", []))
+
+
+PLACE = re.compile(r"\b(?:located|location|on-?\s?site|in[- ]office|in[- ]person|commut\w+|relocat\w+|resid(?:e|es|ing|ent)|transportation|within \d+ miles)\b", re.I)
+
+
+def about_place(q, job):
+    """Where someone lives and how they get to work is a condition no resume line can show, so it isn't scored."""
+    return bool(PLACE.search(q["text"])) and also_condition(q, job)
+
+
 def stilted(new, old, own):
     """What makes a rewritten line read as machine-written. Words the person or the job uses themselves are fine. old: the line it replaces."""
     out = [f"“{m[0]}” sounds written by a machine. Use a plain word" for m in STOCK.finditer(new) if not has(m[0], own)]
@@ -849,7 +862,7 @@ def score(tex, verdicts, shows, page, job, evidence):
     # Job match. Each thing counts once: 1 if it's shown at work, half if it's only listed. now and could are {index: that}.
     done, listed = ("\n".join(t for s, _, t in items if (s in LISTED) == flag) for flag in (False, True))
     weigh = lambda q: 3 if q["need"] == "must" else 1
-    asks = job.get("requirements", [])
+    asks = [q for q in job.get("requirements", []) if not about_place(q, job)]
     terms = [k for k in job.get("keywords", []) if k["from"] == "job"]
     worth = {"Requirements shown": (25 if terms else 40, asks), "Keywords in use": (15 if asks else 40, terms)}
     credit, reach, loose = {}, {}, set()

@@ -905,6 +905,7 @@ const views = {
   Match: () => {
     const now = job.score_after || job.score_before, names = {matched: "Already there", added: "Added", unused: "Yours, not used", gap: "Missing"};
     const met = q => now?.asks ? now.asks[q.id] > 0 : !!q.shown_by;
+    const unscored = q => now?.asks && !(q.id in now.asks);
     const loose = job.draft.changes.filter(c => c.defence && job.accepted.includes(c.id));
     const read = (job.postings || []).length, order = {gap: 0, unused: 1, added: 2, matched: 3};
     const rows = [...job.report].sort((a, b) => (a.from === "market") - (b.from === "market") || (b.need === "must") - (a.need === "must") || order[a.status] - order[b.status]);
@@ -917,7 +918,7 @@ const views = {
         h("ul", null, loose.map(c => h("li.claim", null, h("b", null, c.inferred.join(", ")), h("p.small", null, c.new_text), h("p.small", null, "Expect: ", h("q", null, c.defence.question)), h("p.quiet.small", null, "You said: ", h("q", null, c.defence.quote)))))),
       !job.general && h("section", null, h("h2", null, "What they ask for"), job.summary && h("p", null, job.summary),
         h("ul.list", null, job.requirements.map(q => h("li", null, h("span", {className: "mark" + (met(q) ? "" : " no")}), h("span", null, h("b", null, q.text), q.need === "must" && h("span.quiet.small", null, " required")),
-          h("span.small" + (met(q) ? ".quiet" : ".flag"), null, now?.asks?.[q.id] === 1 ? "Your resume shows this" : now?.asks?.[q.id] ? "Your resume only lists this" : q.shown_by ? `Closest thing you've said: “${q.shown_by}”` : "Nothing you've said shows this")))),
+          h("span.small" + (met(q) || unscored(q) ? ".quiet" : ".flag"), null, unscored(q) ? "Not scored. It's about where you'll be, which a resume can't show" : now?.asks?.[q.id] === 1 ? "Your resume shows this" : now?.asks?.[q.id] ? "Your resume only lists this" : q.shown_by ? `Closest thing you've said: “${q.shown_by}”` : "Nothing you've said shows this")))),
         job.dropped > 0 && h("p.quiet.small", null, `${count(job.dropped, "item")} left out because the description doesn't say it.`),
         job.duties.length > 0 && h("details", null, h("summary", null, "What you'd be doing"), h("ul", {style: "list-style:disc;padding:6px 0 0 18px"}, job.duties.map(d => h("li", null, d.text))))),
       job.general ? null : job.check?.conditions?.length ? [verdict(job.check), conditions(job.check)] : h("section", null, h("h2", null, "Check before you apply"), h("p.quiet.small", null, job.filters.length ? "Conditions in the posting that can rule someone out. Selvedge doesn't know whether you meet them." : "No conditions such as work authorization or graduation dates were found. Check the posting yourself."),

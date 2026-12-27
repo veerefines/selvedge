@@ -370,8 +370,7 @@ def fit_view(job):
     if not saved or "error" in saved:
         return saved
     # Citizenship or a degree can be listed as both. It's a condition then, and counts once.
-    also = lambda q: any(f["found"] and (engine.quoted_in(q["quote"], f["quote"], 2) or engine.quoted_in(f["quote"], q["quote"], 2)) for f in job["filters"])
-    asked = [{"text": q["text"], "need": q["need"], **saved["requirements"][q["id"]]} for q in job["requirements"] if not also(q)]
+    asked = [{"text": q["text"], "need": q["need"], **saved["requirements"][q["id"]]} for q in job["requirements"] if not engine.also_condition(q, job)]
     conditions = []
     for n, f in enumerate(job["filters"]):
         c = {**f, "asks": f["quote"], **saved["conditions"][str(n)], "said": saved["said"].get(str(n))}
@@ -1241,7 +1240,7 @@ def questions(job_id):
         raise ResumeError("Tailor this job first.")
     s = job.get("score_after") or job.get("score_before")
     if not current(s):
-        gaps = [(k["term"], 0) for k in job["report"] if k["status"] == "gap"] + [(q["text"], 0) for q in job["requirements"] if not q["shown_by"]]
+        gaps = [(k["term"], 0) for k in job["report"] if k["status"] == "gap"] + [(q["text"], 0) for q in job["requirements"] if not q["shown_by"] and not engine.about_place(q, job)]
     else:  # what the score found missing, so nothing already on the resume is asked for
         yours = [t for t in s["todo"] if t["who"] == "you"]
         gaps = [(t["text"], t["points"]) for t in yours if t["kind"] == "ask"]

@@ -341,6 +341,17 @@ class Score(unittest.TestCase):
         self.assertEqual(e.stilted(old, "", ""), [])
         self.assertEqual(e.stilted("Orchestrated 4 jobs", old, "I orchestrated 4 jobs"), [])  # their own word
 
+    def test_where_you_live_is_not_scored(self):
+        ask = lambda i, text, quote=None: {"id": i, "text": text, "need": "must", "quote": quote or text}
+        condition = lambda quote: {"text": quote, "quote": quote, "found": True}
+        skills = [ask("r1", "Go"), ask("r2", "Two years of college coursework"), ask("r3", "Experience with public transportation systems")]
+        places = [ask("r4", "Reliable transportation to the office", "with reliable transportation to our office"), ask("r5", "Able to work onsite in Springfield")]
+        filters = [condition("Must live nearby, with reliable transportation to our office."), condition("Able to work onsite in Springfield"), condition("Two years of college coursework")]
+        verdicts = {t: {**dict.fromkeys(e.CHECKS, True), "strengths": [], "typo": "", "note": ""} for _, _, t in e.proof(TEX)}
+        score = lambda asks: e.score(TEX, verdicts, {}, e.build_base(TEX), {"requirements": asks, "filters": filters}, EVIDENCE)
+        self.assertEqual(list(score(skills + places)["asks"]), ["r1", "r2", "r3"])  # a skill that sounds like one still counts
+        self.assertEqual(score(skills + places)["total"], score(skills)["total"])
+
     def test_same_skill_other_spelling(self):
         self.assertTrue(e.mentions("continuous integration", "Set up CI/CD") and e.mentions("Golang", "Wrote Go") and e.mentions("Go", "Wrote Golang"))
         self.assertFalse(e.mentions("Go", "go to market"))
