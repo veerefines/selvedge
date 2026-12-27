@@ -1,13 +1,25 @@
 """Job links: which hiring system they use, and the text of postings and other pages. No AI."""
+import contextlib
+import fcntl
 import html
 import http.client
 import ipaddress
 import json
+import os
 import re
+import select
+import shutil
+import signal
 import socket
+import socketserver
+import subprocess
+import tempfile
+import threading
+import time
 import urllib.error
 import urllib.request
 import zlib
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 SYSTEMS = {
@@ -15,6 +27,7 @@ SYSTEMS = {
     "myworkdaysite.com": "Workday", "icims.com": "iCIMS", "taleo.net": "Taleo", "smartrecruiters.com": "SmartRecruiters",
     "workable.com": "Workable", "jobvite.com": "Jobvite", "successfactors.com": "SuccessFactors",
     "successfactors.eu": "SuccessFactors", "oraclecloud.com": "Oracle Recruiting", "bamboohr.com": "BambooHR",
+    "eightfold.ai": "Eightfold", "rippling.com": "Rippling", "gem.com": "Gem", "ultipro.com": "UKG", "adp.com": "ADP",
 }
 
 # Only what the makers document themselves. Read on 2026-12-25.
@@ -76,8 +89,14 @@ def _without(markup, opening):
 
 def _get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=20) as res:
-        return json.loads(res.read(30_000_000))
+    for wait in (2, 6, 0):  # hiring systems turn requests away for a moment when they're busy
+        try:
+            with urllib.request.urlopen(req, timeout=20) as res:
+                return json.loads(res.read(30_000_000))
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 502, 503) or not wait:
+                raise
+            time.sleep(wait)
 
 
 def _greenhouse(board, job_id):
@@ -138,6 +157,38 @@ def _oracle(host, site, job_id):
     return "", j["Title"], j.get("PrimaryLocation"), body  # Oracle doesn't name the employer
 
 
+def _smartrecruiters(company, job_id):
+    j = _get(f"https://api.smartrecruiters.com/v1/companies/{company}/postings/{job_id}")
+    parts = [(p.get("title", ""), p["text"]) for p in (j["jobAd"]["sections"].get(k) for k in
+             ("jobDescription", "qualifications", "additionalInformation", "companyDescription")) if p and p.get("text")]
+    where = j.get("location") or {}
+    return j["company"]["name"], j["name"], ", ".join(filter(None, (where.get("city"), where.get("region")))), "\n\n".join(f"{name}\n{text(body)}".strip() for name, body in parts)
+
+
+def _workable(account, code):
+    j = _get(f"https://apply.workable.com/api/v2/accounts/{account}/jobs/{code}")
+    parts = [("", "description"), ("Requirements", "requirements"), ("Benefits", "benefits")]
+    where = j.get("location") or {}
+    return account.replace("-", " ").title(), j["title"], ", ".join(filter(None, (where.get("city"), where.get("region")))), "\n\n".join(
+        f"{name}\n{text(j[key])}".strip() for name, key in parts if j.get(key))
+
+
+def _eightfold(host, job_id, domain):
+    j = _get(f"https://{host}/api/apply/v2/jobs/{job_id}?domain={domain}")
+    return host.split(".")[0].title(), j["name"], j.get("location"), text(j["job_description"])
+
+
+def _named_board(url, markup):
+    """An employer's own page often loads the job from a hiring system, naming the board in its code and the job in the link."""
+    query = parse_qs(urlsplit(url).query)
+    number, code = query.get("gh_jid", [""])[0], query.get("ashby_jid", [""])[0]
+    if number.isdigit() and (board := re.search(r"greenhouse\.io/(?:embed/job_(?:board|app)(?:/js)?\?for=|(?:v1/)?boards/)?([\w-]+)", markup)):
+        return f"https://boards.greenhouse.io/{board[1]}/jobs/{number}"
+    if re.fullmatch(UUID, code) and (board := re.search(r"jobs\.ashbyhq\.com/([\w%-][\w.%-]*)", markup)):
+        return f"https://jobs.ashbyhq.com/{board[1]}/{code}"
+    return ""
+
+
 def _own_site(parts):
     """Many employers show Greenhouse postings on their own site. Its job numbers are unique, so a match is the right job."""
     number = parse_qs(parts.query).get("gh_jid", [""])[0] or next(iter(re.findall(r"(?<!\d)\d{7,10}(?!\d)", parts.path)), "")
@@ -153,6 +204,9 @@ BOARDS = {
     "jobs.lever.co": (rf"/{NAME}/{UUID}", _lever),
     "jobs.eu.lever.co": (rf"/{NAME}/{UUID}", lambda site, job_id: _lever(site, job_id, "eu.")),
     "jobs.ashbyhq.com": (rf"/{NAME}/{UUID}", _ashby),
+    "jobs.smartrecruiters.com": (rf"/{NAME}/(\d+)(?:-[^/]*)?", _smartrecruiters),
+    "careers.smartrecruiters.com": (rf"/{NAME}/(\d+)(?:-[^/]*)?", _smartrecruiters),
+    "apply.workable.com": (rf"/{NAME}/j/([0-9A-F]{{8,12}})", _workable),
     "atoz.amazon": (r"/[\w-]+/jobs/job/(\d+)", _amazon),
     "atoz.amazon.work": (r"/[\w-]+/jobs/job/(\d+)", _amazon),
     "www.amazon.jobs": (r"(?:/[\w-]+)?/jobs/(\d+)", _amazon),
@@ -179,6 +233,12 @@ def feed(url):
         pattern, fetch = r"/hcmUI/CandidateExperience/[\w-]+/sites/([\w-]+)/(?:job|requisitions/preview)/(\d+)", lambda *a: _oracle(host, *a)
     found = fetch and re.match(pattern + r"(?:/|$)", parts.path)
     args, guess = found.groups() if found else None, False
+    if re.fullmatch(r"[\w-]+\.eightfold\.ai", host):
+        query = parse_qs(parts.query)
+        number = next(iter(query.get("pid", []) or re.findall(r"/job/(\d+)", parts.path)), "")
+        domain = query.get("domain", [host.split(".")[0] + ".com"])[0]
+        if number.isdigit() and re.fullmatch(r"[\w.-]+", domain):
+            found, args, fetch, guess = True, (host, number, domain), _eightfold, True
     if not found:
         args, fetch, guess = _own_site(parts), _greenhouse, True
     if not args:
@@ -271,8 +331,179 @@ def _job_data(markup):
     return ""
 
 
-def page(url):
-    """{"title", "text"} of a public page. If it can't be read, {"title": "", "text": "", "why": closed|blocked|busy|unread}."""
+def _public_socket(host, port):
+    """A connection to a public address. It goes to the very address that was checked, so a second lookup can't answer differently."""
+    if port not in (80, 443):
+        raise ValueError("not a public web link")
+    found = [a[4][0].split("%")[0] for a in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)]
+    for a in map(ipaddress.ip_address, found):
+        if not (getattr(a, "ipv4_mapped", None) or a).is_global:
+            raise ValueError("not a public web link")
+    for n, address in enumerate(found):
+        try:
+            return socket.create_connection((address, port), timeout=15)
+        except OSError:
+            if n == len(found) - 1:
+                raise
+    raise OSError("no address")
+
+
+class _Filter(socketserver.StreamRequestHandler):
+    """The only way out for the browser: a proxy that refuses this Mac and its network, whatever name a page uses for them."""
+    timeout = 30
+
+    def handle(self):
+        try:
+            method, target, _ = self.rfile.readline(65536).decode("latin-1").split()
+            headers = []
+            while (line := self.rfile.readline(65536)) not in (b"\r\n", b"\n", b""):
+                headers.append(line)
+            tunnel = method == "CONNECT"
+            parts = urlsplit("//" + target if tunnel else target)
+            if not tunnel and parts.scheme != "http":
+                raise ValueError("not a public web link")
+            there = _public_socket(parts.hostname, parts.port or 80)
+        except (OSError, ValueError):
+            with contextlib.suppress(OSError):
+                self.wfile.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            return
+        with there, contextlib.suppress(OSError):
+            if tunnel:
+                self.wfile.write(b"HTTP/1.1 200 OK\r\n\r\n")
+            else:  # one request per connection, so the next one is checked too
+                kept = [h for h in headers if not re.match(rb"(?:proxy-)?connection:", h, re.I)]
+                path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+                there.sendall(f"{method} {path} HTTP/1.1\r\n".encode("latin-1") + b"".join(kept) + b"Connection: close\r\n\r\n")
+            if early := self.rfile.peek() if select.select([self.connection], [], [], 0)[0] else b"":
+                there.sendall(self.rfile.read1(len(early)))
+            ways = {self.connection: there, there: self.connection}
+            while ready := select.select(list(ways), [], [], 30)[0]:
+                for one in ready:
+                    if not (data := one.recv(65536)):
+                        return
+                    ways[one].sendall(data)
+
+
+class _Proxy(socketserver.ThreadingTCPServer):
+    daemon_threads, block_on_close = True, False
+
+
+def _browser():
+    """An installed browser that can open a page without a window, or ""."""
+    apps = [f"/Applications/{a}.app/Contents/MacOS/{a}" for a in ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")]
+    return next((a for a in apps if Path(a).exists()), "") or next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser"))), "")
+
+
+def _rendered(url):
+    """The page after its scripts have run, for career sites that are empty without them. It's opened with an empty profile, so nothing of
+    the user's is sent, and says it's an automated browser. Only for pages that let us in: a site that refuses is left alone."""
+    exe = _browser()
+    if not exe:
+        return ""
+    _check_public(url)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile, _Proxy(("127.0.0.1", 0), _Filter) as proxy:
+        threading.Thread(target=proxy.serve_forever, daemon=True).start()
+        # The browser takes commands on file 3 and answers on file 4. Numbers from 10 up keep ours clear of those.
+        pipes = []
+        for fd in (*os.pipe(), *os.pipe()):
+            pipes.append(fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10))
+            os.close(fd)
+        theirs_in, ours_out, ours_in, theirs_out = pipes
+        run = subprocess.Popen(["/bin/sh", "-c", f'exec "$@" 3<&{theirs_in} 4>&{theirs_out}', "sh", exe, "--headless=new", "--disable-gpu", "--no-first-run", "--mute-audio",
+                                "--disable-extensions", f"--user-data-dir={profile}", f"--proxy-server=http://127.0.0.1:{proxy.server_address[1]}", "--proxy-bypass-list=<-loopback>",
+                                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                                "--remote-debugging-pipe", "about:blank"], pass_fds=(theirs_in, theirs_out), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        for fd in (theirs_in, theirs_out):  # so a browser that stops is noticed at once
+            os.close(fd)
+        end, waiting, asked = time.monotonic() + 30, b"", 0
+
+        def ask(method, session=None, **params):
+            nonlocal waiting, asked
+            asked += 1
+            os.write(ours_out, json.dumps({"id": asked, "method": method, "params": params, **({"sessionId": session} if session else {})}).encode() + b"\0")
+            while True:
+                while b"\0" in waiting:
+                    said, _, waiting = waiting.partition(b"\0")
+                    if (said := json.loads(said)).get("id") == asked:
+                        return said.get("result", {})
+                if not select.select([ours_in], [], [], max(0, end - time.monotonic()))[0] or not (more := os.read(ours_in, 1 << 20)):
+                    raise TimeoutError
+                waiting += more
+        page, same = "", 0
+        try:
+            tab = ask("Target.createTarget", url=url)["targetId"]
+            session = ask("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
+            while time.monotonic() < end and same < 6:  # done when the job is there and settled, or nothing has changed for a while
+                time.sleep(1)
+                now = ask("Runtime.evaluate", session, expression="document.documentElement.outerHTML", returnByValue=True).get("result", {}).get("value", "")[:20_000_000]
+                same, page = same + 1 if len(now) == len(page) else 0, now or page
+                if same and _full(_read(page, url)["text"]):
+                    break
+        except (OSError, KeyError, ValueError):  # keep what was read so far
+            pass
+        finally:
+            with contextlib.suppress(ProcessLookupError, PermissionError):
+                os.killpg(run.pid, signal.SIGKILL)  # and the helpers it started
+            run.wait()
+            proxy.shutdown()
+            for fd in (ours_out, ours_in):
+                os.close(fd)
+    return page
+
+
+ABOUT_WORK = re.compile(r"qualification|requirement|responsibilit|what you.ll|you will|who you are|we.re looking for|experience (?:with|in)|about the (?:role|job)", re.I)
+
+
+def _full(words):
+    """Whether this reads like a whole posting, not a menu or an empty shell."""
+    return len(words) > 1200 and len(set(m.lower() for m in ABOUT_WORK.findall(words))) > 1
+
+
+def _script_text(markup):
+    """Job text that a page keeps in its data for scripts to show."""
+    out = []
+
+    def walk(value):
+        if isinstance(value, dict):
+            value = list(value.values())
+        if isinstance(value, list):
+            for v in value:
+                walk(v)
+        elif isinstance(value, str) and len(value) > 300 and ABOUT_WORK.search(value) and (words := text(html.unescape(value))) not in out:
+            out.append(words)
+    for _, start, end, _ in _blocks(markup, r"<(script)[^<>]{0,1000}application/json[^<>]{0,1000}>"):
+        try:
+            walk(json.loads(markup[start:end], strict=False))
+        except (ValueError, RecursionError):
+            continue
+    return "\n\n".join(out)[:60_000]
+
+
+def _read(markup, url):
+    title = next((markup[start:end] for _, start, end, _ in _blocks(markup, r"<(title)[^<>]*>")), "")
+    body = _without(markup, r"<!--|<(script|style|svg|noscript|head|title|template)\b")
+    body = text(re.sub(r"</(td|th|section|article|header|dt|dd)>", "\n", body))
+    body = re.sub(r"(?m)^\s*[\[{][\"{].*$", "", body)  # settings some sites leave in the page as JSON
+    return {"title": text(title) if title else url, "text": f"{_job_data(markup)}\n\n{body}".strip()}
+
+
+def rendered(url):
+    """page(), read with a browser. {"title": "", "text": ""} if that isn't possible."""
+    try:
+        markup = _rendered(url)
+    except (OSError, ValueError):
+        markup = ""
+    return _read(markup, url) if markup else {"title": "", "text": ""}
+
+
+def page(url, browser=False):
+    """{"title", "text"} of a public page. If it can't be read, {"title": "", "text": "", "why": closed|blocked|busy|down|unread}.
+    browser: open it in a browser too if it looks empty without one."""
+    url = re.sub(r"(\.csod\.com/ux/ats/careersite/\d+)/requisition/(\d+)/application", r"\1/home/requisition/\2", url)
+    if job := re.fullmatch(r"(https?://[^/?#]+/[^?#]*\d[^?#]*)/(?:apply|application)/?((?:[?#].*)?)", url):  # the form's link, one step past the job
+        found = page(job[1] + job[2], browser)
+        if found["text"] or found["why"] != "unread":
+            return found
     post, gone = feed(url)
     if post:
         return {"title": f"{post['role']} at {post['company']}", "text": post["description"], "exact": post}
@@ -282,14 +513,21 @@ def page(url):
             markup = _html(url)
             break
         except urllib.error.HTTPError as e:
-            return {"title": "", "text": "", "why": "closed" if e.code in (404, 410) else "busy" if e.code == 429 else "blocked" if e.code in (401, 403) else why}
+            return {"title": "", "text": "", "why": "closed" if gone or e.code in (404, 410) else "busy" if e.code == 429 else "down" if e.code >= 500 else "blocked" if e.code in (401, 403) else why}
         except (http.client.IncompleteRead, TimeoutError, ConnectionError):  # dropped partway, usually fine the second time
             if attempt == 2:
-                return {"title": "", "text": "", "why": why}
+                return {"title": "", "text": "", "why": "closed" if gone else "down"}
+        except urllib.error.URLError:  # no such address, or nothing answers there
+            return {"title": "", "text": "", "why": "closed" if gone else "down"}
+        except socket.gaierror:
+            return {"title": "", "text": "", "why": "closed" if gone else "down"}
         except (OSError, ValueError, LookupError, http.client.HTTPException):
             return {"title": "", "text": "", "why": why}
-    title = next((markup[start:end] for _, start, end, _ in _blocks(markup, r"<(title)[^<>]*>")), "")
-    body = _without(markup, r"<!--|<(script|style|svg|noscript|head|title|template)\b")
-    body = text(re.sub(r"</(td|th|section|article|header|dt|dd)>", "\n", body))
-    body = re.sub(r"(?m)^\s*[\[{][\"{].*$", "", body)  # settings some sites leave in the page as JSON
-    return {"title": text(title) if title else url, "text": f"{_job_data(markup)}\n\n{body}".strip(), "why": why}
+    if (board := _named_board(url, markup)) and (post := feed(board)[0]):
+        return {"title": f"{post['role']} at {post['company']}", "text": post["description"], "exact": post}
+    found = _read(markup, url)
+    if not _full(found["text"]) and (inside := _script_text(markup)):
+        found["text"] += "\n\n" + inside
+    if browser and not gone and not _full(found["text"]) and len(better := rendered(url)["text"]) > len(found["text"]):
+        found["text"] = better
+    return {**found, "why": why}

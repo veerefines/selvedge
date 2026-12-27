@@ -543,15 +543,15 @@ async function roles() {
       h("ul", null, shown.filter(r => r.date === d).sort((a, b) => rank(b) - rank(a)).map(card)))) : [h("p.part.quiet", null, roles.length ? "Nothing matches that. Try fewer words, or choose All." : "No roles yet.")]));
   };
   const pick = h("div.switch", {role: "group", "aria-label": "Which roles to show"}, Object.keys(kinds).map(k => h("button", {onclick: () => { only = k; kept("roleFit", k); draw(); }})));
-  const find = h("input", {type: "text", value: words, placeholder: "Role, place or company", "aria-label": "Filter by role, place or company", oninput: () => { words = find.value; kept("roleWords", words); draw(); }});
+  const find = h("input", {type: "text", value: words, placeholder: "Role, place, company or internship", "aria-label": "Filter by role, place or company", oninput: () => { words = find.value; kept("roleWords", words); draw(); }});
   const must = h("input", {type: "text", id: "must", value: prefs.only, placeholder: "intern, new grad, remote"}), never = h("input", {type: "text", id: "never", value: prefs.never, placeholder: "design, a company name"});
   const every = h("input", {type: "checkbox", id: "every", checked: prefs.all}), saved = h("span.quiet.small", {role: "status"});
   main.className = "panel plain";
   main.replaceChildren(h("h1", null, "New roles"),
-    h("p.quiet", null, "From the ", link("https://directconsideration.com", "Direct Consideration"), " newsletter, compared with the skills on your resumes. ", checked ? `Last checked ${new Date(checked).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}.` : "Not checking yet. Run watch.py install, as described in README.md."),
+    h("p.quiet", null, "From the ", link("https://directconsideration.com", "Direct Consideration"), " newsletter and the ", link("https://github.com/SimplifyJobs/Summer2027-Internships", "SimplifyJobs"), " and ", link("https://github.com/speedyapply/2027-SWE-College-Jobs", "SpeedyApply"), " job lists, compared with the skills on your resumes. Newest are rated first. ", checked ? `Last checked ${new Date(checked).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}.` : "Not checking yet. Run watch.py install, as described in README.md."),
     h("div.errors"), h("div.row.rolebar", null, pick, find),
     h("details.alerts", null, h("summary", null, "Choose what you're notified about"), h("div.stack", null,
-      h("p.small.quiet", null, "You hear about strong matches, and about software roles that match partly or couldn't be rated. Weak matches only appear here."),
+      h("p.small.quiet", null, "You hear about strong matches. For the newsletter, that includes software roles that match partly or couldn't be rated. Everything else only appears here."),
       h("div", null, h("label.field", {htmlFor: "must"}, "Only if it mentions one of these"), must), h("div", null, h("label.field", {htmlFor: "never"}, "Never if it mentions one of these"), never),
       h("label.use", {htmlFor: "every"}, every, "Notify me about every role, whatever the match"),
       h("div.row", null, h("button", {onclick: () => run("Saving.", async () => { await api("/api/openings", {only: must.value, never: never.value, all: every.checked}); saved.textContent = "Saved."; })}, "Save"), saved))),

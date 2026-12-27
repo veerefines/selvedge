@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import http.client
+import http.server
 import json
 import io
 import os
@@ -9,11 +10,12 @@ import re
 import socket
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
 import zipfile
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -1271,11 +1273,139 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
 """)
             fake.chmod(0o755)
             read = {ai._key(u): {"title": "Page", "text": t + " " * 300} for u, t in pages}
-            with mock.patch.object(ai.shutil, "which", return_value=str(fake)), mock.patch.object(postings, "page", lambda u: read.get(u, {"title": "", "text": "", "why": "unread"})):
+            with mock.patch.object(ai.shutil, "which", return_value=str(fake)), mock.patch.object(postings, "page", lambda u, **_: read.get(u, {"title": "", "text": "", "why": "unread"})):
                 try:
                     return call()
                 finally:
                     self.sent = [json.loads(x) for x in log.read_text().splitlines()] if log.exists() else []
+
+    def test_job_links_on_any_site(self):
+        """More hiring systems, employers' own pages that load a job from one, and pages that are empty until their scripts run."""
+        long = "<p>" + "Responsibilities: build it. Requirements: Python. You will ship. " * 30 + "</p>"
+        sent = []
+        def answer(url):
+            sent.append(url)
+            if "smartrecruiters" in url:
+                return {"company": {"name": "Acme"}, "name": "SWE", "location": {"city": "Austin", "region": "TX"}, "jobAd": {"sections": {"jobDescription": {"title": "Job", "text": long}}}}
+            if "workable" in url:
+                return {"title": "SWE", "location": {"city": "Lansing"}, "description": long, "requirements": "<p>Go</p>"}
+            if "eightfold" in url:
+                return {"name": "SWE", "location": "Redmond", "job_description": long}
+            return {"title": "SWE", "content": long, "company_name": "Acme"}
+        gone = postings.urllib.error.HTTPError("", 404, "", {}, None)
+        with mock.patch.object(postings, "_get", side_effect=answer), mock.patch.object(postings, "_html", return_value='<script src="https://boards.greenhouse.io/embed/job_board/js?for=acmeinc"></script>'):
+            for url, asked in (("https://jobs.smartrecruiters.com/Acme/744000163139699-swe-intern?oga=true", "companies/Acme/postings/744000163139699"),
+                               ("https://apply.workable.com/acme/j/FA0B644142/apply/?src=x", "accounts/acme/jobs/FA0B644142"),
+                               ("https://acme.eightfold.ai/careers?pid=1340075550820", "jobs/1340075550820?domain=acme.com")):
+                self.assertIn("Requirements", postings.page(url)["exact"]["description"], url)
+                self.assertIn(asked, sent[-1])
+            with mock.patch.object(postings, "_own_site", return_value=None):
+                self.assertEqual(postings.page("https://acme.ai/careers?gh_jid=6271352004")["exact"]["role"], "SWE")
+            self.assertIn("boards/acmeinc/jobs/6271352004", sent[-1])
+        with mock.patch.object(postings, "_html", return_value="<div id=app></div>") as plain, mock.patch.object(postings, "_rendered", return_value=long) as shown:
+            self.assertIn("build it", postings.page("https://careers.acme.com/jobs/12345/swe/apply?x=1", browser=True)["text"])
+            self.assertEqual(plain.call_args.args[0], "https://careers.acme.com/jobs/12345/swe?x=1")
+            self.assertEqual(postings.page("https://careers.acme.com/jobs/12345")["text"], "")
+            plain.return_value = '<script type="application/json">' + json.dumps({"a": [{"body": long}, {"menu": "Home"}]}) + "</script>"
+            self.assertIn("build it", postings.page("https://careers.acme.com/jobs/12345")["text"])  # no browser needed
+            plain.side_effect = postings.urllib.error.HTTPError("", 403, "", {}, None)  # a site that refuses isn't opened another way
+            self.assertEqual((postings.page("https://careers.acme.com/jobs/12345", browser=True)["why"], shown.call_count), ("blocked", 1))
+            plain.side_effect = postings.urllib.error.HTTPError("", 429, "", {}, None)
+            with mock.patch.object(postings, "_get", side_effect=gone):  # the hiring system's word on a closed job wins
+                self.assertEqual(postings.page("https://boards.greenhouse.io/acme/jobs/12345")["why"], "closed")
+            plain.side_effect = postings.urllib.error.URLError("no such host")
+            self.assertEqual(postings.page("https://careers.acme.com/jobs/12345")["why"], "down")
+        with self.assertRaises(ValueError):
+            with mock.patch.object(postings, "_browser", return_value="/bin/echo"):
+                postings._rendered("http://127.0.0.1:5050/")
+
+    def test_pages_that_need_a_browser(self):
+        """A stand-in browser, whose page is empty at first. The words are read once they appear, and nothing is left running."""
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "browser"
+            fake.write_text(f"""#!{sys.executable}
+import json, os
+Path = {str(Path(d) / "pid")!r}
+open(Path, "w").write(str(os.getpid()))
+buffer, looks = b"", 0
+while more := os.read(3, 65536):
+    buffer += more
+    while b"\\0" in buffer:
+        said, _, buffer = buffer.partition(b"\\0")
+        said = json.loads(said)
+        looks += said["method"] == "Runtime.evaluate"
+        page = "<p>" + "Responsibilities and requirements. " * 50 + "</p>" if looks > 1 else "<div id=app></div>"
+        result = {{"targetId": "t", "sessionId": "s", "result": {{"value": page}}}}
+        os.write(4, json.dumps({{"method": "Noise"}}).encode() + b"\\0" + json.dumps({{"id": said["id"], "result": result}}).encode() + b"\\0")
+""")
+            fake.chmod(0o755)
+            with mock.patch.object(postings, "_browser", return_value=str(fake)), mock.patch.object(postings, "_check_public"):
+                self.assertIn("Responsibilities", postings.rendered("https://acme.example/jobs/1")["text"])
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int((Path(d) / "pid").read_text()), 0)
+            fake.write_text("#!/bin/sh\nexit 1\n")  # a browser that won't start
+            with mock.patch.object(postings, "_browser", return_value=str(fake)), mock.patch.object(postings, "_check_public"):
+                self.assertEqual(postings.rendered("https://acme.example/jobs/1")["text"], "")
+
+    def test_the_browser_cannot_reach_this_network(self):
+        """Whatever a page calls it: by address, by a public-looking name that points here, or on another port."""
+        hits = []
+
+        class Local(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                hits.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Local) as local, postings._Proxy(("127.0.0.1", 0), postings._Filter) as proxy:
+            for server in (local, proxy):
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+
+            def ask(line):
+                with socket.create_connection(proxy.server_address, timeout=5) as s:
+                    s.sendall(f"{line} HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+                    return s.recv(100).split()[1]
+            port = local.server_address[1]
+            for line in (f"CONNECT 127.0.0.1:{port}", "CONNECT 127.0.0.1:443", "CONNECT [::1]:443", "CONNECT [::ffff:127.0.0.1]:443", "GET http://192.168.1.1/", f"GET http://localhost:{port}/", "GET file:///etc/passwd"):
+                self.assertEqual(ask(line), b"403", line)
+            for inside in ("127.0.0.1", "10.0.0.5", "169.254.169.254", "::ffff:10.0.0.5"):
+                both = [(0, 0, 0, "", ("93.184.216.34", 443)), (0, 0, 0, "", (inside, 443))]
+                with mock.patch.object(postings.socket, "getaddrinfo", return_value=both), self.assertRaises(ValueError):
+                    postings._public_socket("jobs.acme.example", 443)
+            with mock.patch.object(postings, "_public_socket", side_effect=lambda *_: socket.create_connection(local.server_address)):
+                self.assertEqual(ask("GET http://acme.example/jobs?id=1"), b"200")  # what's allowed still gets through
+            self.assertEqual(hits, ["/jobs?id=1"])
+            local.shutdown()
+            proxy.shutdown()
+
+    def test_job_lists(self):
+        now = datetime(2026, 12, 26, 12)
+        job = {"active": True, "is_visible": True, "category": "Software", "company_name": "Acme", "title": "SWE Intern", "url": "https://acme.com/jobs/1?utm_source=Simplify", "locations": ["Austin, TX"],
+               "terms": ["Summer 2027"], "date_posted": datetime(2026, 12, 25, 12).timestamp()}
+        rows = [job, {**job, "active": False, "url": "https://acme.com/jobs/2"}, {**job, "locations": ["Paris, France"], "url": "https://acme.com/jobs/3"}, {**job, "category": "Hardware", "url": "https://acme.com/jobs/4"},
+                {**job, "date_posted": datetime(2026, 11, 1).timestamp(), "url": "https://acme.com/jobs/5"}]
+        table = ('| <a href="https://b.com"><strong>Bolt</strong></a> | ML Engineer | Dallas, TX | $90/hr | <a href="https://b.com/jobs/7/apply"><img src="x" alt="Apply"/></a> | 2d |\n'
+                 '| <a href="https://acme.com"><strong>Acme</strong></a> | SWE Intern | Austin, TX | <a href="https://acme.com/jobs/1/apply"><img src="x" alt="Apply"/></a> | 1d |\n'
+                 '| <a href="https://b.com"><strong>Bolt</strong></a> | Old one | Dallas, TX | <a href="https://b.com/jobs/8"><img src="x" alt="Apply"/></a> | 90d |')
+        pages = lambda url: json.dumps(rows) if "SimplifyJobs" in url else table
+        pings = []
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(watch, STORE=Path(d) / "o.json", PREFS=Path(d) / "p.json", get=mock.Mock(side_effect=pages), notify=lambda *a: pings.append(a),
+                                                                    look=lambda r: r.update(look={"asked": ["Python", "Java", "Go"], "place": ""})):
+            kept = lambda: [(r["title"], r["date"]) for r in app.read(watch.STORE)["roles"]]
+            app.write(watch.STORE, {"issues": ["x"], "roles": [{"title": "From the newsletter", "note": "", "url": "https://n.com/1", "date": "2026-11-01"}]})
+            watch.check_lists(now)
+            self.assertEqual(kept(), [("Acme: SWE Intern", "2026-12-25"), ("Bolt: ML Engineer", "2026-12-24"), ("From the newsletter", "2026-11-01")])
+            self.assertEqual(pings, [])  # the first read is quiet
+            rows.append({**job, "title": "Backend Intern", "url": "https://acme.com/jobs/9"})
+            watch.check_lists(now + timedelta(minutes=30))
+            self.assertEqual(watch.get.call_count, 4)  # not again so soon
+            with mock.patch.object(match, "rate", return_value={"fit": "strong", "have": ["Go"], "missing": []}):
+                watch.check_lists(now + timedelta(hours=3))
+            self.assertEqual(pings, [("1 new role for you", "Acme: Backend Intern (1 of 1 skills)")])
+            rows[0]["active"] = False  # filled, but the other list still has it
+            watch.get.side_effect = lambda url: (_ for _ in ()).throw(OSError("down")) if "speedyapply" in url else pages(url)
+            watch.check_lists(now + timedelta(hours=6))
+            self.assertIn(("Bolt: ML Engineer", "2026-12-24"), kept())  # a list that's down keeps its roles
+            self.assertNotIn(("Acme: SWE Intern", "2026-12-25"), kept())
 
     def test_only_the_plan_is_ever_used(self):
         jd = lambda: ai.chat_facts(["hi"], [])
@@ -1329,7 +1459,7 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
         with mock.patch.object(postings, "_html", return_value=site):
             self.assertEqual(postings.page("https://acme.example/1")["text"],
                              "SWE\nAcme\n\nLocation:\nLA\n\nKnow Go\n\nQualifications:\n2028 graduate\n\nWe use Rust, daily.")
-        for code, why in ((404, "closed"), (403, "blocked"), (429, "busy"), (500, "unread")):
+        for code, why in ((404, "closed"), (403, "blocked"), (429, "busy"), (500, "down")):
             with mock.patch.object(postings, "_html", side_effect=urllib.error.HTTPError("", code, "", {}, None)):
                 self.assertEqual(postings.page("https://acme.example/1")["why"], why)
         with mock.patch.object(postings, "_html", side_effect=[http.client.IncompleteRead(b""), site]):

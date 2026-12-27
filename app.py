@@ -601,9 +601,9 @@ def state():
 @app.get("/api/openings")
 def openings():
     """Roles found by watch.py, rated against the resumes as they are now."""
-    kept = read(DATA / "openings.json", {"roles": [], "checked": ""})
+    kept, own = read(DATA / "openings.json", {"roles": [], "checked": ""}), tuple(engine.bases().items())
     return jsonify(checked=kept.get("checked", ""), prefs={"only": "", "never": "", "all": False, **read(DATA / "role_alerts.json", {})},
-                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), **match.rate(r)}
+                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), **match.rate(r, own)}
                           for r in kept["roles"]])
 
 

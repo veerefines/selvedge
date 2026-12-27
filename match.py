@@ -54,8 +54,8 @@ def asked(text):
 
 def look(role):
     """Read a new role's posting. Returns what to keep about it, or None to try again later."""
-    page = postings.page(role["url"])
-    if page.get("why") == "busy" and not page.get("exact"):
+    page = postings.page(role["url"], browser=True)
+    if page.get("why") in ("busy", "down") and not page.get("exact"):
         return None
     exact = page.get("exact")
     body = exact["description"] if exact else page["text"]
@@ -64,10 +64,17 @@ def look(role):
     return {"asked": found, "place": place[1][:120] if exact and place else ""}
 
 
-def rate(role):
-    """{"fit": strong|part|weak|"" when there's too little to go on, "have", "missing", "base"} for a role that's been looked at."""
-    terms, texts = (role.get("look") or {}).get("asked", []), mine()[0]
-    by_base = {b: [t for t in terms if names(t, body) or has(t, body)] for b, body in texts.items()}
+@lru_cache(maxsize=2000)
+def _on(term, texts):
+    """The resumes that show a skill. The same few hundred skills come up in every posting."""
+    return [b for b, body in _mine(texts)[0].items() if names(term, body) or has(term, body)]
+
+
+def rate(role, own=None):
+    """{"fit": strong|part|weak|"" when there's too little to go on, "have", "missing", "base"} for a role that's been looked at.
+    own: the resumes, when rating many roles, so they're read from disk once."""
+    terms, own = (role.get("look") or {}).get("asked", []), own or tuple(engine.bases().items())
+    by_base = {b: [t for t in terms if b in _on(t, own)] for b, _ in own}
     have = [t for t in terms if any(t in own for own in by_base.values())]
     if len(terms) < 3:
         return {"fit": "", "have": [], "missing": [], "base": ""}

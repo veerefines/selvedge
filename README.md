@@ -54,7 +54,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **New roles** | Roles from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Tailor for one in a click. |
+| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Tailor for one in a click. |
 | **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
@@ -187,7 +187,7 @@ In Claude, go to Settings, Privacy, Export data. Unzip the export into a folder 
 
 You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
-A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. Some postings can't be read, and those go by their title. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
+A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
 
 Anything missed while your Mac is asleep is picked up when it wakes.
 
@@ -266,7 +266,9 @@ Reddit, LeetCode and Glassdoor don't allow automated reading, and Selvedge doesn
 
 <br>
 
-Greenhouse, Lever, Ashby, Workday, Oracle, Amazon, Microsoft and Apple postings are read from their public feeds. Other pages are downloaded and read directly. If a page needs a sign-in or blocks downloads, use the browser extension or paste the description.
+Most of them, including employers' own career sites. Greenhouse, Lever, Ashby, Workday, SmartRecruiters, Workable, Eightfold, Oracle, Amazon, Microsoft and Apple postings are read from their public feeds. Other pages are downloaded. If one is empty until its scripts run, Selvedge opens it in the background with Chrome, Edge or Brave, using an empty profile without your sign-ins.
+
+Some sites need a sign-in, such as Handshake, or refuse automated readers, such as Tesla and Rippling. Selvedge doesn't try to get around that. Open the job yourself and use the browser extension, or paste the description.
 
 </details>
 

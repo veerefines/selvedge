@@ -1,19 +1,25 @@
-"""Sends Mac notifications: new roles in the Direct Consideration newsletter, and assessments and interviews coming up in your sheet.
+"""Sends Mac notifications: new roles in the Direct Consideration newsletter and on public SWE job lists, and assessments and interviews coming up in your sheet.
 
 python watch.py            check once (launchd runs this every 10 minutes)
 python watch.py install    start checking in the background, also after a restart
 python watch.py uninstall  stop
 """
+import gzip
+import io
+import json
 import os
 import plistlib
 import re
 import subprocess
 import sys
+import time
 import traceback
+import urllib.error
 import urllib.request
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import match
 import tracker
@@ -30,10 +36,32 @@ AGENT = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 PREFS = DATA / "role_alerts.json"  # {"only", "never": words separated by commas, "all": ping about every role}
 
 
+RAW = "https://raw.githubusercontent.com"
+LISTS = {  # public lists on GitHub that are kept up daily. {address: (whose, what kind of role)}
+    f"{RAW}/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json": ("SimplifyJobs", "Internship"),
+    f"{RAW}/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json": ("SimplifyJobs", "New grad"),
+    f"{RAW}/speedyapply/2027-SWE-College-Jobs/main/README.md": ("SpeedyApply", "Internship"),
+    f"{RAW}/speedyapply/2027-SWE-College-Jobs/main/NEW_GRAD_USA.md": ("SpeedyApply", "New grad"),
+}
+RECENT, EVERY = 14, timedelta(hours=2)  # days a listed role is shown, and how often the lists are read
+FIELDS = re.compile(r"Software|AI|Data|Quant")
+USA = re.compile(r", [A-Z]{2}$|\bUSA?\b|United States|^(?:NYC|SF|LA|DC|Remote)$")  # shortcut: US roles only, add places here for others
+
+
 def get(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=30) as res:
-        return res.read(5_000_000).decode("utf-8", "replace")
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Encoding": "gzip"})
+    for wait in (3, 10, 0):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as res:
+                data = res.read(30_000_000)
+                if data[:2] == b"\x1f\x8b":
+                    with gzip.open(io.BytesIO(data)) as f:
+                        data = f.read(60_000_000)
+                return data.decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code < 500 and e.code != 429 or not wait:
+                raise
+            time.sleep(wait)
 
 
 def roles(page):
@@ -49,6 +77,78 @@ def roles(page):
     return out
 
 
+def listed(body, whose, kind, today):
+    """The recent US software roles on one list: [{"title", "note", "url", "date", "list"}]."""
+    out, since = [], (today - timedelta(days=RECENT)).isoformat()
+    if body.lstrip().startswith("["):
+        for x in json.loads(body):
+            day = date.fromtimestamp(x["date_posted"]).isoformat()
+            if x["active"] and x.get("is_visible", True) and day >= since and FIELDS.match(x.get("category") or "") and any(map(USA.search, x["locations"])):
+                terms = ", ".join(t for t in x.get("terms") or [] if t != "N/A")
+                out.append((x["company_name"], x["title"], "; ".join(x["locations"][:3]) + (f" +{len(x['locations']) - 3}" if len(x["locations"]) > 3 else ""), x["url"], day, terms))
+    else:  # a table: company, role, place, sometimes pay, link, age
+        for row in body.split("\n"):
+            cells = [c.strip() for c in row.strip().strip("|").split(" | ")]
+            links = re.findall(r'href="(https?://[^"]+)"', row)
+            if len(cells) >= 5 and len(links) > 1 and (age := re.fullmatch(r"(\d+)d", cells[-1])) and int(age[1]) <= RECENT:
+                out.append((text(cells[0]), text(cells[1]), text(cells[2]), text(links[-1]), (today - timedelta(days=int(age[1]))).isoformat(), ""))
+    return [{"title": f"{who.strip()}: {role.strip()}", "note": f"{kind}{', ' + terms if terms else ''}. {place}", "url": url, "date": day, "list": whose}
+            for who, role, place, url, day, terms in out if url.startswith("https://")]
+
+
+def same(url):
+    """One job's address, without the tracking added to it."""
+    parts = urlsplit(url)
+    ids = [f"{k}={v[0]}" for k, v in sorted(parse_qs(parts.query).items()) if re.search(r"jid|pid|(?:job|req|opportunity|posting)_?id|^(?:id|job|gni|jk)$", k, re.I)]
+    return re.sub(r"^www\.", "", parts.netloc.lower()) + re.sub(r"/(?:apply|application)?/?$", "", parts.path) + "?" + "&".join(ids)
+
+
+def check_lists(now=None):
+    """Bring the listed roles up to date. New ones are looked at straight away, and only strong matches ping: these lists add dozens a day."""
+    now, known = now or datetime.now(), read(STORE, {"issues": [], "roles": []})
+    if known.get("listed") and now - datetime.fromisoformat(known["listed"]) < EVERY:
+        return
+    had = {same(r["url"]): r for r in known["roles"]}
+    old = [r for r in known["roles"] if r.get("list")]
+    names, found, failed = set(), {}, set()
+    for url, (whose, kind) in LISTS.items():
+        try:
+            rows = listed(get(url), whose, kind, now.date())
+            if not rows:
+                raise ValueError("no roles")
+        except (OSError, ValueError, KeyError, TypeError) as e:  # one list being down or changed doesn't lose what it had
+            print(f"{now:%Y-%m-%d %H:%M} couldn't read {url}: {e!r}")
+            failed.add((whose, kind))
+            continue
+        for r in rows:
+            key, name = same(r["url"]), r["title"].casefold()
+            if key in found or (name, r["note"].partition(". ")[2][:12]) in names or key in had and not had[key].get("list"):
+                continue
+            names.add((name, r["note"].partition(". ")[2][:12]))
+            found[key] = {**r, **{k: had[key][k] for k in ("look", "tries") if key in had and k in had[key]}}
+    since = (now.date() - timedelta(days=RECENT)).isoformat()
+    for r in old:
+        if (r["list"], r["note"].partition(",")[0].partition(".")[0]) in failed and r["date"] >= since:
+            found.setdefault(same(r["url"]), r)
+    if len(failed) == len(LISTS):
+        return
+    fresh = [r for key, r in found.items() if key not in had]
+    known["roles"] = sorted([r for r in known["roles"] if not r.get("list")] + list(found.values()), key=lambda r: r["date"], reverse=True)
+    first, known["listed"] = not known.get("listed"), now.isoformat(timespec="seconds")
+    write(STORE, known)
+    if first:
+        return
+    for r in fresh[:40]:
+        look(r)
+    write(STORE, known)
+    prefs = read(PREFS, {})
+    rated = [(r, match.rate(r)) for r in fresh]
+    good = [(r, m) for r, m in rated if match.wanted(r, m, prefs) and (m["fit"] == "strong" or prefs.get("all"))]
+    if good:
+        more = f"; and {len(good) - 3} more" if len(good) > 3 else ""
+        notify(f"{len(good)} new role{'s' * (len(good) != 1)} for you", "; ".join(f"{r['title']} ({len(m['have'])} of {len(m['have']) + len(m['missing'])} skills)" if m["fit"] else r["title"] for r, m in good[:3]) + more)
+
+
 def notify(title, body):
     script = 'on run argv\ndisplay notification (item 1 of argv) with title (item 2 of argv) sound name "Glass"\nend run'
     # The "-" ends osascript's options, so a heading that starts with "-e" is shown, not run.
@@ -57,6 +157,8 @@ def notify(title, body):
 
 def look(role):
     """Read a role's posting to see how well it fits. A posting that can't be read now is tried twice more later."""
+    if "myworkdayjobs" in role["url"]:
+        time.sleep(3)  # Workday turns away anyone who asks too fast
     try:
         role["look"] = match.look(role)
     except Exception:  # one odd page mustn't cost anyone the alert
@@ -93,7 +195,7 @@ def check():
                 r["title"] + (f" ({len(m['have'])} of {len(m['have']) + len(m['missing'])} skills)" if m["fit"] else "") for r, m in good))
         elif not new:
             notify("New Direct Consideration issue", "No apply links could be read from it. Open it yourself: " + url)
-    for r in [r for r in known["roles"] if not r.get("look")][:10]:  # older ones, and any that couldn't be read
+    for r in [r for r in known["roles"] if not r.get("look")][:60]:  # older ones, and any that couldn't be read
         look(r)
     write(STORE, {**known, "checked": datetime.now().isoformat(timespec="seconds")})
 
@@ -133,7 +235,7 @@ def deadlines(now=None):
 
 
 def run():
-    for job in (deadlines, check):  # one failing doesn't stop the other
+    for job in (deadlines, check, check_lists):  # one failing doesn't stop the other
         try:
             job()
         except Exception:
