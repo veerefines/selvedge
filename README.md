@@ -54,7 +54,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Read a listing in Selvedge, then apply on the employer's site or tailor your resume for it. When you come back from applying, Selvedge asks whether you did and marks it. |
+| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. When you come back from applying, Selvedge asks whether you did and marks it. |
 | **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
@@ -329,6 +329,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `backup.py` | Makes and restores backups. No AI. |
 | `watch.py` | Finds new roles and upcoming dates, and sends the alerts. No AI. |
 | `importer.py` | Moves a Word, PDF or LaTeX resume into Selvedge's layout, and lists what was lost or added. |
+| `details.py` | Pulls pay, dates, visa rules and sections out of a posting. No AI. |
 | `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `extension/` | The Chrome side panel. |

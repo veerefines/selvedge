@@ -695,6 +695,49 @@ class Web(unittest.TestCase):
         self.assertIsNone(send(key="application:acme", how=None).json["done"])
         self.assertEqual((send(key="", how="sent").status_code, send(key="a", how="email it").status_code), (400, 400))
 
+    def test_listing_facts_are_the_postings_own(self):
+        import details
+        got = lambda text, title="", given=None: {f["name"]: f["value"] for f in details.facts(text, title, given)}
+        for line, pay in (("We've raised more than $500M in funding", None), ("- Pay: $100k life insurance at no cost", None), ("Up to $350/day for travel, on top of pay", None),
+                          ("The base salary for this role is $92,143.", "$92,143"), ("Tempe, AZ, USA - 63,155.00 USD Annually", "63,155.00 USD Annually"), ("- $25 - 40/hr", "$25 - 40/hr"),
+                          ("Salary Range: $91200.00 - $169400.00", "$91200.00 - $169400.00"), ("We serve 129,000 customers", None), ("Annual flex stipend - $1000 annually", None)):
+            self.assertEqual(got(line).get("Pay"), pay, line)
+        for line, mode in (("- Access to on-site fitness center", None), ("Deploy across cloud, on-prem, or hybrid environments.", None), ("This role is not offered remote or hybrid", None),
+                           ("This is a full-time, hybrid role", "Hybrid"), ("#LI-Remote", "Remote"), ("This is a fully onsite position", "On-site"), ("#LI-Remote\n#LI-Hybrid", None)):
+            self.assertEqual(got(line).get("Where you work"), mode, line)
+        for line, years in (("- Are 18 years of age or older", None), ("Nearly 30 years later, experience still drives us", None), ("Our team members have more than 10 years of experience", None),
+                            ("- 0–2 years of software experience", "0–2 years"), ("A 1 year targeted, fast-track programme designed to give you depth and breadth of experience", None)):
+            self.assertEqual(got(line).get("Experience"), years, line)
+        for line, kept in (("All applicants are considered regardless of race, citizenship status or authorization to work", False), ("We take part in E-Verify and check you're authorized to work", False),
+                           ("- Company sponsored events and work trips", False), ("We serve the U.S. personal injury market", False), ("We can't sponsor work visas for this role.", True), ("Must be a U.S. citizen.", True)):
+            self.assertEqual("Work authorization" in got(line), kept, line)
+        dates = got("Graduating June 2028 or later.\nInternship starts in May 2027.\nWork under tight deadlines\nApplication Deadline:\nFebruary 1, 2027", "SWE Intern", {"mode": "Hybrid", "posted": "2026-12-20"})
+        self.assertEqual(dates, {"Where you work": "Hybrid", "Type": "Internship", "Starts": "May 2027", "Graduation": "Graduating June 2028 or later.", "Apply by": "February 1, 2027", "Posted": "2026-12-20"})
+        text = "We make boats.\n\nWhat you’ll do:\n- Build\n\nBasic Qualifications\n- Go\n\nNice to have\n- Rust\n\nWe are an equal opportunity employer.\nOur perks club\n- Boats"
+        parts = details.sections(text)
+        self.assertEqual([(s["title"], len([l for l in s["lines"] if l])) for s in parts], [("What you'll do", 2), ("Required", 2), ("Preferred", 2), ("Rest of the posting", 4)])
+        self.assertEqual(sorted(l for s in parts for l in s["lines"] if l), sorted(l for l in text.split("\n") if l))
+        self.assertEqual(details.sections("Just a paragraph.\nRequirements\n- Go"), [])
+
+    def test_listing_details_and_a_company_looked_up_once(self):
+        url, jd = "https://example.com/jobs/7", "Requirements\n- Python, Go and SQL\n" + "Build boats. " * 30
+        with mock.patch.object(ai, "fetch_posting", return_value={"company": "acme-x", "role": "SWE", "description": jd}):
+            got = self.post("/api/posting", {"url": url, "title": "Acme: SWE Intern"}).json
+            self.assertEqual((got["facts"][0]["value"], got["about"], "Python" in got["skills"]["have"] + got["skills"]["missing"]), ("Internship", None, True))
+            found = {"claims": [{"kind": "basics", "text": "t", "quote": "q", "url": "https://a.example", "title": "T"}], "dropped": 0, "angles": [], "opened": 1}
+            with mock.patch.object(ai, "company", return_value=found) as call, mock.patch.object(ai, "market", return_value={"postings": [], "seen": {}, "terms": []}):
+                self.assertEqual(self.post("/api/posting/company", {"url": url, "company": "Acme", "role": "SWE", "text": jd}).json["about"], found)
+                self.assertEqual(self.post("/api/posting", {"url": url}).json["about"], found)
+                app.save({"id": "abcabcabcabc", "created": "2026-12-01", "url": url, "company": "Acme", "role": "SWE", "level": "", "jd": jd, "summary": "", "duties": [], "filters": [],
+                          "dropped": 0, "requirements": [], "keywords": []})
+                self.assertEqual(self.post("/api/jobs/abcabcabcabc/research", {}).json["research"], found)
+                self.assertEqual(call.call_count, 1)
+                self.post("/api/jobs/abcabcabcabc/research", {})  # asked again on purpose
+                self.assertEqual(call.call_count, 2)
+        self.assertFalse(app.stale())
+        with mock.patch.object(app, "STARTED", 0):
+            self.assertTrue(app.stale())
+
     def test_applying_without_tailoring_is_remembered(self):
         url, send = "https://example.com/jobs/1", lambda **body: self.post("/api/roles/applied", body)
         sent = lambda: self.web.get("/api/state", headers={"Host": "127.0.0.1:5050"}).json["sent"]
@@ -1283,7 +1326,7 @@ class Jobs(unittest.TestCase):
             f"https://api.lever.co/v0/postings/acme/{uid}": {
                 "text": "SWE", "categories": {}, "descriptionPlain": "Hi", "additionalPlain": "",
                 "lists": [{"text": "Skills:", "content": "<li>Go</li><li>Rust</li>"}]},
-            "https://api.ashbyhq.com/posting-api/job-board/acme": {
+            "https://api.ashbyhq.com/posting-api/job-board/acme?includeCompensation=true": {
                 "jobs": [{"id": "x", "title": "No"}, {"id": uid, "title": "SWE", "descriptionPlain": "Build it"}]}}
         with mock.patch.object(postings, "_get", side_effect=feeds.__getitem__) as get:
             self.assertEqual(from_board("https://job-boards.greenhouse.io/acme/jobs/12?src=x"),

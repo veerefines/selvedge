@@ -7,6 +7,7 @@ import secrets
 import shutil
 import tempfile
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from functools import lru_cache, wraps
@@ -16,6 +17,7 @@ from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 import ai
 import backup
+import details
 import engine
 import importer
 import match
@@ -24,6 +26,7 @@ import tracker
 from engine import ROOT, Evidence, Line, ResumeError, plain
 
 PORT = 5050
+STARTED = time.time()
 DATA = ROOT / "data"
 EXPORT = ROOT / "Claude Export"
 RECUT_GAP = 10  # offer Recut when the score is this far under what the evidence supports
@@ -660,11 +663,16 @@ def brand(name="favicon.ico"):
     return send_from_directory(ROOT / "brand", name)
 
 
+def stale():
+    """Whether Selvedge's own code has changed since this copy started. The page is read fresh each time, but the code isn't."""
+    return any(p.stat().st_mtime > STARTED for p in ROOT.glob("*.py") if not p.name.startswith("test_"))
+
+
 @app.get("/api/state")
 def state():
     jobs = [read(p) for p in (DATA / "jobs").glob("*/job.json")]
     jobs.sort(key=lambda j: j["created"], reverse=True)
-    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent=read(DATA / "applied_roles.json", {}),
+    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent=read(DATA / "applied_roles.json", {}), stale=stale(),
                    jobs=[{"id": j["id"], "company": j["company"], "role": j["role"], "url": j["url"],
                           "final": final(j["id"]) is not None, "applied": applied(j["id"]), **shown_score(j)} for j in jobs])
 
@@ -785,7 +793,23 @@ def posting():
     url = str(request.json.get("url", "")).strip()
     if not re.match(r"https?://\S+$", url):
         raise ResumeError("Enter a full link that starts with https://")
-    return jsonify(ai.fetch_posting(url, str(request.json.get("text", ""))[:200_000]))
+    post = ai.fetch_posting(url, str(request.json.get("text", ""))[:200_000])
+    title = str(request.json.get("title", ""))[:300]  # what the job list calls it, which can say more
+    return jsonify({**post, "facts": details.facts(post["description"], f"{post['role']} {title}", post.get("given")), "sections": details.sections(post["description"]),
+                    "skills": match.rate({"look": {"asked": match.asked(post["description"])}}), "about": read(DATA / "companies.json", {}).get(url)})
+
+
+@app.post("/api/posting/company")
+def posting_company():
+    """Look up the employer before deciding. Kept by link, so tailoring for the same job doesn't look it up again."""
+    url, name, role, jd = (str(request.json.get(k, "")).strip() for k in ("url", "company", "role", "text"))
+    if not name or not jd:
+        abort(400)
+    found = ai.company(name[:200], role[:300], jd[:60_000])
+    if found["claims"]:
+        with LOCK:
+            write(DATA / "companies.json", {**read(DATA / "companies.json", {}), url: found})
+    return jsonify(about=found)
 
 
 @app.post("/api/jobs")
@@ -875,7 +899,8 @@ def research(job_id):
             return None, str(e)
 
     with ThreadPoolExecutor() as pool:
-        about = pool.submit(attempt, ai.company, job["company"], job["role"], job["jd"])
+        known = None if job.get("research") else read(DATA / "companies.json", {}).get(job["url"])  # looked up from the listing. Asking again looks again
+        about = pool.submit(lambda: (known, "")) if known else pool.submit(attempt, ai.company, job["company"], job["role"], job["jd"])
         trends = pool.submit(attempt, ai.market, job["company"], job["role"], job["level"], own)
     (company, company_error), (market, market_error) = about.result(), trends.result()
 

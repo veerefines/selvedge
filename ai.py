@@ -79,7 +79,7 @@ class Market(BaseModel):
 
 
 class Claim(BaseModel):
-    kind: Literal["builds", "stack", "values", "news"]
+    kind: Literal["basics", "builds", "stack", "values", "news"]
     text: str
     url: str
     quote: str
@@ -595,7 +595,7 @@ def company(name, role, jd):
         f"Today is {date.today().isoformat()}.\n" + _data(company=name, role=role, job_description=jd[:3000]) + """
 
 Find up to 10 pages that tell an applicant about this company. Most should be its own: product, engineering blog, careers \
-and values pages. Add one or two recent news stories. Use the job description to be sure it's the right company. Search at \
+and values pages. Add one or two recent news stories, and one page with the company's basic facts. Use the job description to be sure it's the right company. Search at \
 most 6 times. Copy each URL exactly from the search results. role can be empty.""", Found, search=True)
     pages = _open(found.pages, 15000)
     if not pages:
@@ -608,6 +608,7 @@ Tell an applicant what to emphasise, using only these pages. Skip pages about a 
 
 claims: up to 14 facts, each from one of the pages, with that page's exact URL and a quote of 5 to 30 words copied word \
 for word from it. text is one plain sentence and says no more than the quote supports. kind is one of:
+- basics: when it was founded, how many people it has, where it's based, who owns or funds it, and whether it has sponsored work visas
 - builds: what they make and who uses it
 - stack: languages, tools, infrastructure and engineering practices
 - values: what they say they look for in people, and how they work

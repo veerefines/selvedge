@@ -20,6 +20,7 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from datetime import date
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -61,7 +62,7 @@ def text(markup):
     # Each pattern takes one pass. Looser ones took hours on a page made of nothing but spaces or "<".
     t = re.sub(r"(?:(?<!\s)\s+)?<li[^<>]*>\s*", "\n- ", markup)
     t = re.sub(r"<(br|/p|/div|/h\d|/ul|/ol)[^<>]*>", "\n", t)
-    t = html.unescape(re.sub(r"<[^<>]+>", "", t)).replace("\xa0", " ")
+    t = html.unescape(re.sub(r"<[^<>]+>", "", t)).replace("\xa0", " ").replace("&#xa;", "\n")
     return re.sub(r"\s+", lambda m: "\n\n" if m[0].count("\n") > 1 else m[0], t).strip()
 
 
@@ -100,26 +101,37 @@ def _get(url):
             time.sleep(wait)
 
 
+# Each reads one hiring system: company, role, place, the text, and whatever it states outright (see details.facts).
 def _greenhouse(board, job_id):
     j = _get(f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{job_id}")
-    return j.get("company_name") or board, j["title"], (j.get("location") or {}).get("name"), text(html.unescape(j["content"]))
+    return j.get("company_name") or board, j["title"], (j.get("location") or {}).get("name"), text(html.unescape(j["content"])), {
+        "posted": (j.get("first_published") or "")[:10], "closes": (j.get("application_deadline") or "")[:10]}
 
 
 def _lever(site, job_id, region=""):
     j = _get(f"https://api.{region}lever.co/v0/postings/{site}/{job_id}")
     lists = [f"{part['text']}\n{text(part['content'])}" for part in j.get("lists", [])]
     body = [j.get("descriptionPlain", ""), *lists, j.get("additionalPlain", "")]
-    return site, j["text"], j.get("categories", {}).get("location"), "\n\n".join(b.strip() for b in body if b.strip())
+    pay, mode = j.get("salaryRange") or {}, {"onsite": "On-site", "hybrid": "Hybrid", "remote": "Remote"}
+    per = {"per-year-salary": " a year", "per-hour-wage": " an hour"}.get(pay.get("interval"))
+    given = {"type": j.get("categories", {}).get("commitment"), "mode": mode.get(j.get("workplaceType")),
+             "pay": f"{pay['min']:,} to {pay['max']:,} {pay.get('currency', '')}{per}" if per and pay.get("min") and pay.get("max") else "",
+             "posted": date.fromtimestamp(j["createdAt"] / 1000).isoformat() if j.get("createdAt") else ""}
+    return site, j["text"], j.get("categories", {}).get("location"), "\n\n".join(b.strip() for b in body if b.strip()), given
 
 
 def _ashby(board, job_id):
-    j = next(j for j in _get(f"https://api.ashbyhq.com/posting-api/job-board/{board}")["jobs"] if j["id"] == job_id)
-    return board, j["title"], j.get("location"), j["descriptionPlain"]
+    j = next(j for j in _get(f"https://api.ashbyhq.com/posting-api/job-board/{board}?includeCompensation=true")["jobs"] if j["id"] == job_id)
+    given = {"type": re.sub(r"(?<=[a-z])(?=[A-Z])", "-", j.get("employmentType") or "").capitalize(),
+             "mode": {"OnSite": "On-site"}.get(j.get("workplaceType"), j.get("workplaceType")),
+             "pay": (j.get("compensation") or {}).get("scrapeableCompensationSalarySummary"), "posted": (j.get("publishedAt") or "")[:10]}
+    return board, j["title"], j.get("location"), j["descriptionPlain"], given
 
 
 def _workday(host, site, path):
     j = _get(f"https://{host}/wday/cxs/{host.split('.')[0]}/{site}/{path}")["jobPostingInfo"]
-    return host.split(".")[0], j["title"], j.get("location"), text(j["jobDescription"])
+    return host.split(".")[0], j["title"], j.get("location"), text(j["jobDescription"]), {
+        "type": j.get("timeType"), "mode": j.get("remoteType"), "posted": j.get("startDate"), "closes": j.get("endDate")}
 
 
 def _amazon(job_id):
@@ -163,7 +175,9 @@ def _smartrecruiters(company, job_id):
     parts = [(p.get("title", ""), p["text"]) for p in (j["jobAd"]["sections"].get(k) for k in
              ("jobDescription", "qualifications", "additionalInformation", "companyDescription")) if p and p.get("text")]
     where = j.get("location") or {}
-    return j["company"]["name"], j["name"], ", ".join(filter(None, (where.get("city"), where.get("region")))), "\n\n".join(f"{name}\n{text(body)}".strip() for name, body in parts)
+    return j["company"]["name"], j["name"], ", ".join(filter(None, (where.get("city"), where.get("region")))), "\n\n".join(f"{name}\n{text(body)}".strip() for name, body in parts), {
+        "type": (j.get("typeOfEmployment") or {}).get("label"), "mode": "Remote" if where.get("remote") else "Hybrid" if where.get("hybrid") else "",
+        "posted": (j.get("releasedDate") or "")[:10]}
 
 
 def _workable(account, code):
@@ -210,6 +224,7 @@ NAME, UUID = r"([\w%-][\w.%-]*)", r"([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}
 BOARDS = {
     "boards.greenhouse.io": (rf"/{NAME}/jobs/(\d+)", _greenhouse),
     "job-boards.greenhouse.io": (rf"/{NAME}/jobs/(\d+)", _greenhouse),
+    "job-boards.eu.greenhouse.io": (rf"/{NAME}/jobs/(\d+)", _greenhouse),
     "jobs.lever.co": (rf"/{NAME}/{UUID}", _lever),
     "jobs.eu.lever.co": (rf"/{NAME}/{UUID}", lambda site, job_id: _lever(site, job_id, "eu.")),
     "jobs.ashbyhq.com": (rf"/{NAME}/{UUID}", _ashby),
@@ -248,12 +263,13 @@ def feed(url):
     if not args:
         return None, False
     try:
-        company, role, place, body = fetch(*args)
+        company, role, place, body, *given = fetch(*args)
     except (OSError, ValueError, KeyError, TypeError, StopIteration) as e:  # try the page itself instead
         # Workday answers 403 with code S22 for a job that's been taken down.
         closed = getattr(e, "code", 0) in (404, 410) or getattr(e, "code", 0) == 403 and b'"S22"' in e.read(2000)
         return None, not guess and (closed or isinstance(e, StopIteration))
-    return {"company": company, "role": role, "description": (f"Location: {place}\n\n" if place else "") + body}, False
+    given = {k: v for k, v in (given[0] if given else {}).items() if v}
+    return {"company": company, "role": role, "description": (f"Location: {place}\n\n" if place else "") + body, **({"given": given} if given else {})}, False
 
 
 def _check_public(url):

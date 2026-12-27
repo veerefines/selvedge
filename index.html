@@ -317,7 +317,12 @@ summary::marker { color: var(--soft); }
 .ask { border: 0; border-radius: 18px; padding: 28px 30px 26px; width: min(440px, calc(100vw - 32px)); color: var(--ink); box-shadow: 0 30px 80px -20px #0a1040; } .ask::backdrop { background: #131c56b3; }
 .ask p { margin: 10px 0 24px; } .ask .row { justify-content: flex-end; } .danger { background: var(--thread); } .danger:hover { background: #a30e2f; }
 .listing { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); } .listing[open] { display: flex; flex-direction: column; } .listing p { margin: 6px 0 0; } .listing .row { justify-content: flex-start; flex: none; }
-.words { flex: 1; min-height: 0; overflow: auto; margin: 18px 0; padding: 14px 8px; border-block: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
+.words { flex: 1; min-height: 0; overflow: auto; margin: 18px 0; padding: 14px 8px; border-block: 1px solid var(--line); overflow-wrap: anywhere; } .listing h2:focus-visible { outline: none; box-shadow: none; }
+.words section { margin-top: 26px; } .words h3 { margin-bottom: 6px; } .words h4 { margin: 14px 0 2px; } .words section > ul:not(.chips) { list-style: disc; padding-left: 20px; } .words section > ul:not(.chips) li:not(.claim) { margin-top: 5px; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 28px; } .facts .wide { grid-column: 1 / -1; } .facts dt { font-size: 13px; color: var(--soft); } .facts dd { margin: 0; font-weight: 600; } .facts .wide dd { font-weight: 400; } .facts q { display: block; font-weight: 400; font-size: 13px; color: var(--soft); margin-top: 2px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; } .chips li { background: var(--mist); border-radius: 6px; padding: 2px 10px; font-size: 14px; } .chips .have { background: var(--mint); color: var(--good); font-weight: 600; }
+@media (max-width: 560px) { .facts { grid-template-columns: 1fr; } }
+.busy.old { top: 14px; bottom: auto; } .busy.old::before { animation: none; }
 .actions { margin-top: 10px; gap: 8px 16px; } .actions .ghost { padding: 6px 14px; }
 .side [aria-current] .badge { color: #fff; }
 
@@ -385,6 +390,7 @@ summary::marker { color: var(--soft); }
 </nav>
 <main id="main"></main>
 <div class="busy" id="busy" role="status" hidden></div>
+<div class="busy old" id="old" role="alert" hidden></div>
 <script>
 "use strict";
 const $ = id => document.getElementById(id), main = $("main");
@@ -426,10 +432,11 @@ const link = (url, text) => /^https?:\/\//.test(url) ? h("a", {href: url, target
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
+const RESTART = "Selvedge has been updated. To finish, press Control-C in its Terminal window, run .venv/bin/python app.py, then reload this page.";
 async function api(path, body) {
   const res = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || "Something broke in the app. The Terminal window running it shows the details.");
+  if (!res.ok) throw new Error(data.error || ([404, 405].includes(res.status) && state.bases && state.stale !== false ? RESTART : "Something broke in the app. The Terminal window running it shows the details."));
   return data;
 }
 // What's being done to a resume right now, so its page can be covered: {id, message, start, step}.
@@ -494,14 +501,17 @@ async function follow(id) {
 const isLink = t => /^https?:\/\/\S+$/.test(t.trim());
 const SYSTEMS = {"greenhouse.io": "Greenhouse", "lever.co": "Lever", "ashbyhq.com": "Ashby", "myworkdayjobs.com": "Workday", "oraclecloud.com": "Oracle", "amazon.jobs": "Amazon", "atoz.amazon": "Amazon", "apple.com": "Apple", "microsoft.com": "Microsoft"};
 let openings = null;  // {roles, checked, prefs}, as last fetched
+const read_listings = new Map();  // by link, so opening one again is instant and never asks Claude twice
 let asking = null;  // waiting for them to come back from an employer's site
 // Opens the listing over the page you're on, so you can read it before any resume is touched.
 const viewListing = url => run("Reading the listing.", async () => {
   const at = location.hash, r = openings?.roles.find(r => r.url === url);
-  let p = null, why = "";
-  try { p = await api("/api/posting", {url}); } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : e.message; }
+  let p = read_listings.get(url) || null, why = "";
+  try { if (!p) { p = await api("/api/posting", {url, title: r?.title || ""}); read_listings.set(url, p); } } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : e.message; }
   if (location.hash !== at) return;
   const box = h("dialog.ask.listing", {"aria-labelledby": "listing", onclose: () => box.remove()});
+  // The job lists write "Company: Role". A hiring system often only knows the company by a code.
+  const name = r?.title.includes(": ") ? r.title.split(": ")[0] : p?.company || "", fit = p?.skills || r;
   const role = p?.role || r?.title || "this job", on = appliedOn(url);
   const mark = async applied => {  // not through run(): this has to work while a job is being tailored
     const done = doneFor({url});
@@ -515,15 +525,15 @@ const viewListing = url => run("Reading the listing.", async () => {
   const left = () => { const back = async () => {
       if (document.hidden) return;
       removeEventListener("focus", back); document.removeEventListener("visibilitychange", back);
-      if (box.isConnected && await sure("Did you apply?", `${role}${p?.company ? " at " + p.company : ""}. Yes marks it as applied today.`, "Yes", "No")) mark(true);
+      if (box.isConnected && await sure("Did you apply?", `${role}${name ? " at " + name : ""}. Yes marks it as applied today.`, "Yes", "No")) mark(true);
     };
     removeEventListener("focus", asking); document.removeEventListener("visibilitychange", asking); asking = back;
     addEventListener("focus", back); document.addEventListener("visibilitychange", back); };
-  const start = (text, now) => { box.close(); startJob(text, url, now); }, text = p && `${p.role}${p.company && " at " + p.company}\n\n${p.description}`;
-  box.append(h("header", null, h("h2", {id: "listing"}, p?.role || r?.title || "Job listing"), h("p.quiet", null, [p?.company, r?.place, host(url)].filter(Boolean).join(", ")),
-      r?.fit && h("p.small", null, `${fits[r.fit]}: you have ${outOf(r)}.`, r.missing.length > 0 && ` Not on your resumes: ${r.missing.join(", ")}.`, r.base && ` Closest resume: ${r.base}.`),
+  const start = (text, now) => { box.close(); startJob(text, url, now); }, text = p && `${p.role}${name && " at " + name}\n\n${p.description}`;
+  box.append(h("header", null, h("h2", {id: "listing", tabIndex: -1, autofocus: true}, p?.role || r?.title || "Job listing"), h("p.quiet", null, [name, p?.description.match(/^Location: (.+)/)?.[1] || r?.place, host(url)].filter(Boolean).map(t => t.replace(/\s+,/g, ",").trim()).join(" · ")),
+      fit?.fit && h("p.small", null, h("b", null, fits[fit.fit]), `, ${outOf(fit)}`),
       on && h("p.small", null, h("span.badge.sent", null, `Applied ${onDay(on)}`), " ", h("button.text", {onclick: () => mark(false)}, "Remove applied mark"))),
-    h("div.words", {tabIndex: 0, role: "region", "aria-label": "Job description"}, p ? p.description : h("p.notice", {role: "alert"}, why)),
+    h("div.words", {tabIndex: 0, role: "region", "aria-label": "Job description"}, p?.facts ? listingBody(p, url, name) : p ? h("p", {style: "white-space:pre-wrap"}, p.description) : h("p.notice", {role: "alert"}, why)),
     h("div.row", null, p && h("button", {onclick: () => start(text, true)}, "Tailor my resume"), h("a.button.ghost", {href: url, target: "_blank", rel: "noreferrer", onclick: () => on || left()}, p ? `Apply on ${host(url)}` : "Open the posting"),
       p ? !p.exact && h("button.text", {onclick: () => start(text, false)}, "Fix the text first") : !/closed or moved/.test(why) && h("button.text", {onclick: () => start("", false)}, "Paste the text instead"),
       h("button.text", {onclick: () => box.close()}, "Close")));
@@ -531,6 +541,29 @@ const viewListing = url => run("Reading the listing.", async () => {
   box.showModal();
 });
 const startJob = (text, url, now) => { if (working) { nagUntil = Date.now() + 5000; return; } draftUrl = url; draftText = text; fetchNow = now; if (/^#(new)?$/.test(location.hash || "#")) route(); else location.hash = "new"; };
+const claims = (r, level) => Object.entries({basics: "The basics", builds: "What they build", stack: "How they build it", values: "Who they look for", news: "Recent news"}).map(([kind, title]) => {
+  const own = r.claims.filter(c => c.kind === kind);
+  return own.length > 0 && h("section", null, h(level, null, title), h("ul", null, own.map(c => h("li.claim", null, c.text, h("br"), h("q", null, c.quote), " ", link(c.url, host(c.url)))))); });
+// Everything known about a listing: facts with the line they come from, skills, the posting in sections, and the company.
+function listingBody(p, url, name) {
+  const s = p.skills, silent = !p.facts.some(f => f.name === "Work authorization"), day = v => /^\d{4}-\d\d-\d\d$/.test(v) ? onDay(v, {month: "long", day: "numeric", year: "numeric"}) : v;
+  const lines = all => { const out = []; for (const l of all) { if (!l.trim()) continue;
+    if (/^\s*[-•*·▪●]\s*/.test(l)) { if (out.at(-1)?.tagName !== "UL") out.push(h("ul")); out.at(-1).append(h("li", null, l.replace(/^\s*[-•*·▪●]\s*/, ""))); }
+    else out.push(h("p", null, l.length < 60 && !/[.,;]$/.test(l.trim()) ? h("b", null, l) : l)); } return out; };
+  const about = h("section", {"aria-live": "polite"}), draw = (found, error) => about.replaceChildren(...[h("h3", null, name ? `About ${name}` : "About the company"), error && h("p.notice", null, error),
+    found?.claims.length ? h("div", null, h("p.quiet.small", null, "Each fact links to the page it was found on."), claims(found, "h4"))
+      : found ? h("p", null, "Nothing about this company could be confirmed from its pages.")
+      : h("div", null, h("p.quiet.small", null, "What they build, their size, visa history and news, with links. This uses some of your Claude plan and takes a minute or two. If you tailor for this job, it won't be looked up twice."),
+        h("button.ghost", {style: "margin-top:10px", disabled: !name, onclick: async e => { e.target.disabled = true; e.target.textContent = "Looking up the company…";
+          try { draw((await api("/api/posting/company", {url, company: name, role: p.role, text: p.description})).about); } catch (x) { draw(null, x.message); } }}, "Look up the company"))].filter(Boolean));
+  draw(p.about);
+  return [h("dl.facts", null, p.facts.map(f => h("div" + (f.value.length > 60 ? ".wide" : ""), null, h("dt", null, f.name), h("dd", null, day(f.value), f.line && f.line !== f.value && !f.value.includes(f.line) && h("q", null, f.line)))),
+      silent && h("div.wide", null, h("dt", null, "Work authorization"), h("dd", null, "The posting doesn't mention visas or sponsorship."))),
+    s.have.length + s.missing.length > 0 && h("section", null, h("h3", null, `You have ${outOf(s)}`), h("ul.chips", null, s.have.map(t => h("li.have", null, t, h("span.unseen", null, ", on your resumes"))), s.missing.map(t => h("li", null, t, h("span.unseen", null, ", not on your resumes")))),
+      h("p.quiet.small", null, "Green ones are on your resumes.", s.base && ` Your ${s.base} resume is the closest.`)),
+    p.sections.length ? p.sections.map(x => h("section", null, h("h3", null, x.title), lines(x.title === "Rest of the posting" ? x.lines : x.lines.slice(1)))) : h("section", null, h("h3", null, "The posting"), lines(p.description.split("\n"))),
+    about].flat().filter(Boolean);
+}
 const doneFor = r => state.jobs.find(j => j.url === r.url);
 const appliedOn = url => state.sent?.[url] || doneFor({url})?.applied;
 const fits = {strong: "Strong match", part: "Partial match", weak: "Weak match", "": "Not rated"};
@@ -974,7 +1007,7 @@ const views = {
   },
 
   Company: () => {
-    const r = job.research, kinds = {builds: "What they build", stack: "How they build it", values: "Who they look for", news: "Recent news"};
+    const r = job.research;
     if (!r || !r.claims.length) return h("section", null, h("h2", null, job.company),
       h("p", null, job.company_error ? `The research didn't finish. ${job.company_error}` : r?.opened ? `Opened ${count(r.opened, "page")}, but nothing on them could be confirmed as being about this company.` : "Couldn't open any pages about this company."),
       again());
@@ -982,9 +1015,7 @@ const views = {
       h("section", null, h("h2", null, job.company), job.company_error && h("p.notice", null, `The latest try failed, so this is from before. ${job.company_error}`),
         h("p.quiet.small", null, `Every quote below was found word for word on the page it links to.${r.dropped ? ` ${count(r.dropped, "claim")} left out because the quote couldn't be found.` : ""}`),
         r.angles.length > 0 && h("div.angles", null, h("h3", null, "Suggested emphasis for this role"), h("ul", null, r.angles.map(a => h("li", null, a))))),
-      Object.entries(kinds).map(([kind, title]) => { const own = r.claims.filter(c => c.kind === kind);
-        return own.length > 0 && h("section", null, h("h2", null, title), h("ul", null, own.map(c => h("li.claim", null, c.text, h("br"), h("q", null, c.quote), " ", link(c.url, host(c.url)))))); }),
-      h("section", null, again())];
+      claims(r, "h2"), h("section", null, again())];
   },
 
   Kit: () => {
@@ -1599,6 +1630,7 @@ async function backup() {
 
 async function refresh() {
   state = await api("/api/state");
+  $("old").hidden = state.stale === false; $("old").textContent = RESTART;
   $("jobs").replaceChildren(...state.jobs.map(j => h("a", {href: "#job/" + j.id}, h("b", null, j.company), h("span", null, j.role), (j.final || j.applied) && h("div.marks", null, j.final && h("em.badge", null, "Final"), j.applied && h("em.badge.sent", null, "Applied")), j.score != null && h("b.num", {title: "Tailored score"}, String(j.score)))));
   $("facts").textContent = state.facts || "";
   here();
