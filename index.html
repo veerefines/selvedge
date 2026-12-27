@@ -316,6 +316,8 @@ summary::marker { color: var(--soft); }
 .badge.sent, .jobs .badge.sent, .side [aria-current] .badge.sent { background: var(--mint); color: var(--good); }
 .ask { border: 0; border-radius: 18px; padding: 28px 30px 26px; width: min(440px, calc(100vw - 32px)); color: var(--ink); box-shadow: 0 30px 80px -20px #0a1040; } .ask::backdrop { background: #131c56b3; }
 .ask p { margin: 10px 0 24px; } .ask .row { justify-content: flex-end; } .danger { background: var(--thread); } .danger:hover { background: #a30e2f; }
+.listing { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); } .listing[open] { display: flex; flex-direction: column; } .listing p { margin: 6px 0 0; } .listing .row { justify-content: flex-start; flex: none; }
+.words { flex: 1; min-height: 0; overflow: auto; margin: 18px 0; padding: 14px 8px; border-block: 1px solid var(--line); white-space: pre-wrap; overflow-wrap: anywhere; }
 .actions { margin-top: 10px; gap: 8px 16px; } .actions .ghost { padding: 6px 14px; }
 .side [aria-current] .badge { color: #fff; }
 
@@ -492,7 +494,24 @@ async function follow(id) {
 const isLink = t => /^https?:\/\/\S+$/.test(t.trim());
 const SYSTEMS = {"greenhouse.io": "Greenhouse", "lever.co": "Lever", "ashbyhq.com": "Ashby", "myworkdayjobs.com": "Workday", "oraclecloud.com": "Oracle", "amazon.jobs": "Amazon", "atoz.amazon": "Amazon", "apple.com": "Apple", "microsoft.com": "Microsoft"};
 let openings = null;  // {roles, checked, prefs}, as last fetched
-const tailorFor = url => { if (working) { nagUntil = Date.now() + 5000; return; } draftUrl = ""; draftText = url; fetchNow = true; if (/^#(new)?$/.test(location.hash || "#")) route(); else location.hash = "new"; };
+// Opens the listing over the page you're on, so you can read it before any resume is touched.
+const viewListing = url => run("Reading the listing.", async () => {
+  const at = location.hash, r = openings?.roles.find(r => r.url === url);
+  let p = null, why = "";
+  try { p = await api("/api/posting", {url}); } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : e.message; }
+  if (location.hash !== at) return;
+  const box = h("dialog.ask.listing", {"aria-labelledby": "listing", onclose: () => box.remove()});
+  const start = (text, now) => { box.close(); startJob(text, url, now); }, text = p && `${p.role}${p.company && " at " + p.company}\n\n${p.description}`;
+  box.append(h("header", null, h("h2", {id: "listing"}, p?.role || r?.title || "Job listing"), h("p.quiet", null, [p?.company, r?.place, host(url)].filter(Boolean).join(", ")),
+      r?.fit && h("p.small", null, `${fits[r.fit]}: you have ${outOf(r)}.`, r.missing.length > 0 && ` Not on your resumes: ${r.missing.join(", ")}.`, r.base && ` Closest resume: ${r.base}.`)),
+    h("div.words", {tabIndex: 0, role: "region", "aria-label": "Job description"}, p ? p.description : h("p.notice", {role: "alert"}, why)),
+    h("div.row", null, p && h("button", {onclick: () => start(text, true)}, "Tailor my resume"), h("a.button.ghost", {href: url, target: "_blank", rel: "noreferrer"}, p ? `Apply on ${host(url)}` : "Open the posting"),
+      p ? !p.exact && h("button.text", {onclick: () => start(text, false)}, "Fix the text first") : !/closed or moved/.test(why) && h("button.text", {onclick: () => start("", false)}, "Paste the text instead"),
+      h("button.text", {onclick: () => box.close()}, "Close")));
+  document.body.append(box);
+  box.showModal();
+});
+const startJob = (text, url, now) => { if (working) { nagUntil = Date.now() + 5000; return; } draftUrl = url; draftText = text; fetchNow = now; if (/^#(new)?$/.test(location.hash || "#")) route(); else location.hash = "new"; };
 const doneFor = r => state.jobs.find(j => j.url === r.url);
 const fits = {strong: "Strong match", part: "Partial match", weak: "Weak match", "": "Not rated"};
 const outOf = r => `${r.have.length} of ${r.have.length + r.missing.length} skills`;
@@ -517,10 +536,11 @@ function newJob(note) {
   function submit() {
     const text = box.value.trim();
     if (!text) return;
+    if (isLink(text) && copied?.url !== text) return viewListing(text);
     if (isLink(text)) return run("Reading the job page.", async () => {
       draftUrl = text;  // kept if the page can't be read, so a pasted description still has its link
       let p;
-      try { p = await api("/api/posting", {url: text, text: copied && copied.url === text ? copied.text : ""}); }
+      try { p = await api("/api/posting", {url: text, text: copied.text}); }
       catch (e) { if (!/closed or moved/.test(e.message)) { draftText = box.value = ""; } else draftUrl = ""; label(); throw e; }
       draftText = `${p.role}${p.company && " at " + p.company}\n\n${p.description}`;
       if (!/^#(new)?$/.test(location.hash || "#")) return;
@@ -548,8 +568,8 @@ function newJob(note) {
     const good = (openings ? openings.roles : []).filter(r => r.fit === "strong" && !doneFor(r)).slice(0, 4);
     const open = state.jobs.filter(j => !j.applied).slice(0, 4);
     under.replaceChildren(...[
-      good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => tailorFor(r.url), title: `You have ${r.have.join(", ")}`},
-        h("b", null, r.title), h("span", null, [r.place, outOf(r)].filter(Boolean).join(", ")), h("em", null, "Tailor"))))), h("a", {href: "#roles"}, "See all new roles")),
+      good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => viewListing(r.url), title: `You have ${r.have.join(", ")}`},
+        h("b", null, r.title), h("span", null, [r.place, outOf(r)].filter(Boolean).join(", ")), h("em", null, "View"))))), h("a", {href: "#roles"}, "See all new roles")),
       open.length > 0 && h("section", null, h("h2", null, "Pick up where you left off"), h("ul", null, open.map(j => h("li", null, h("a", {href: "#job/" + j.id},
         h("b", null, j.company), h("span", null, j.role), h("em", null, j.final ? "Ready to send" : j.score != null ? `Score ${j.score}${j.old_scale ? ", old scale" : ""}` : "Started"))))))].filter(Boolean));
   };
@@ -574,7 +594,7 @@ async function roles() {
         r.fit ? h("p.small", null, r.have.length > 0 && ["You have ", h("b", null, r.have.join(", ")), ". "], r.missing.length > 0 && h("span.quiet", null, `Not on your resumes: ${r.missing.join(", ")}.`))
           : h("p.small.quiet", null, "The posting couldn't be read, or names too few skills to compare."),
         h("p.small", null, link(r.url, `Posting on ${host(r.url)}`), r.place && h("span.quiet", null, `, ${r.place}`), r.base && h("span.quiet", null, `. Closest resume: ${r.base}`))),
-      done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("button", {onclick: () => tailorFor(r.url)}, "Tailor this")); };
+      done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("button", {onclick: () => viewListing(r.url)}, "View listing")); };
   const draw = () => {
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean);
     const said = roles.filter(r => { const t = `${r.title} ${r.note} ${r.place}`.toLowerCase(); return parts.every(w => t.includes(w)); });

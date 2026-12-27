@@ -54,12 +54,12 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Tailor for one in a click. |
+| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Read a listing in Selvedge, then apply on the employer's site or tailor your resume for it. |
 | **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
 
-1. **Read the job.** It pulls out the requirements, the keywords, and anything that could rule you out.
+1. **Read the job.** A link opens the listing first, so you can apply as you are or tailor your resume. If you tailor, it pulls out the requirements, the keywords, and anything that could rule you out.
 2. **Check the fit.** It compares the job with your resumes and says whether it's worth applying, a stretch or one to skip. Clear matches carry on by themselves. Otherwise it waits for you.
 3. **Research.** It looks up the company and similar postings. Company facts need a quote found on the page they link to.
 4. **Suggest edits.** Claude proposes changes to the closest of your resumes.
