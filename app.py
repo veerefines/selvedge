@@ -2,9 +2,12 @@
 import copy
 import hashlib
 import json
+import os
 import re
 import secrets
 import shutil
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -39,6 +42,7 @@ OLD = ("verdicts", "competencies", "rechecks")  # how scores were kept before en
 SNAPSHOT = (*OLD, "mode", "base", "base_tex", "base_reason", "fit", "draft", "accepted", "answers",
             "score_before", "score_after", "score_error", "build", "ats")
 LOCK = threading.Lock()
+RUNNING = set()  # requests that change something and haven't finished
 STEPS = {}  # {job id: what's being done to it right now}
 EXTENSION = "chrome-extension://aofpchklnbkoooecegijolokhcbfekjp"  # fixed by "key" in extension/manifest.json
 
@@ -61,6 +65,13 @@ def only_this_page():
                                                      ("/api/documents", "application/octet-stream"))
         if not (request.is_json or a_file) or (origin and origin.removeprefix("http://") not in here):
             abort(403)
+        request.environ["selvedge.ticket"] = ticket = object()
+        RUNNING.add(ticket)
+
+
+@app.teardown_request
+def finished(_):
+    RUNNING.discard(request.environ.get("selvedge.ticket"))
 
 
 @app.after_request
@@ -672,7 +683,7 @@ def stale():
 def state():
     jobs = [read(p) for p in (DATA / "jobs").glob("*/job.json")]
     jobs.sort(key=lambda j: j["created"], reverse=True)
-    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent=read(DATA / "applied_roles.json", {}), stale=stale(),
+    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent=read(DATA / "applied_roles.json", {}), stale=stale(), started=STARTED,
                    jobs=[{"id": j["id"], "company": j["company"], "role": j["role"], "url": j["url"],
                           "final": final(j["id"]) is not None, "applied": applied(j["id"]), **shown_score(j)} for j in jobs])
 
@@ -1928,6 +1939,25 @@ def keep_resume():
             backup.clear_samples(engine.BASE_DIR, ROOT / "Sample Resumes", {path.name})
         shutil.rmtree(made)
     return resumes()
+
+
+def start_again():
+    os.set_inheritable(int(os.environ["WERKZEUG_SERVER_FD"]), False)  # the web server's socket, which would keep the address in use
+    os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
+
+
+@app.post("/api/restart")
+def restart():
+    """Start again with the code as it is now, in the same process, so a Terminal window running it keeps working."""
+    if RUNNING - {request.environ["selvedge.ticket"]}:
+        raise ResumeError("Selvedge is still working on something. Wait for it to finish, then restart.")
+    try:  # code that can't start would leave nothing running
+        subprocess.run([sys.executable, "-B", "-c", "import app"], cwd=ROOT, check=True, capture_output=True, timeout=60)
+    except subprocess.SubprocessError as e:
+        print((getattr(e, "stderr", None) or b"").decode(errors="replace"))
+        raise ResumeError("The updated code doesn't start, so this copy was left running. The Terminal window or log shows why.")
+    threading.Timer(0.5, start_again).start()  # after this answer is sent
+    return jsonify(started=STARTED)
 
 
 @app.post("/api/restore")

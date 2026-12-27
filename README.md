@@ -290,7 +290,7 @@ Yes. Add it under **Background**. PDF and other LaTeX templates work too. The re
 
 <br>
 
-Open **Backup** in Selvedge, choose **Back up now**, and copy the file across. Set Selvedge up on the new computer, open **Backup** there and choose the file. Your own resumes replace the samples. Chat exports aren't included, but the facts you approved from them are.
+Open **Settings** in Selvedge, choose **Back up now**, and copy the file across. Set Selvedge up on the new computer, open **Settings** there and choose the file. Your own resumes replace the samples. Chat exports aren't included, but the facts you approved from them are.
 
 The file isn't encrypted and holds your contact details, so keep it private.
 

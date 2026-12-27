@@ -1,19 +1,22 @@
 """Run: .venv/bin/python -m unittest   (needs LaTeX, not Claude)"""
 import base64
+import contextlib
 import hashlib
 import http.client
 import http.server
-import json
 import io
+import json
 import os
 import re
 import socket
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
 import urllib.error
+import urllib.request
 import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -737,6 +740,49 @@ class Web(unittest.TestCase):
         self.assertFalse(app.stale())
         with mock.patch.object(app, "STARTED", 0):
             self.assertTrue(app.stale())
+
+    def test_restart_waits_for_work_and_for_code_that_starts(self):
+        with mock.patch.object(app.threading, "Timer") as timer, mock.patch.object(app.subprocess, "run") as run:
+            with mock.patch.object(app, "RUNNING", {"a resume"}):
+                self.assertIn("still working", self.post("/api/restart", {}).json["error"])
+            run.side_effect = app.subprocess.CalledProcessError(1, "python", stderr=b"SyntaxError")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertIn("doesn't start", self.post("/api/restart", {}).json["error"])
+            timer.assert_not_called()
+            run.side_effect = None
+            self.assertEqual(self.post("/api/restart", {}).json["started"], app.STARTED)
+            timer.return_value.start.assert_called_once()
+        self.assertEqual(app.RUNNING, set())
+
+    def test_restart_comes_back_on_the_same_address(self):
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        code = f"import app, pathlib; app.PORT = {port}; app.DATA = pathlib.Path({str(self.tmp)!r}); app.app.run(host='127.0.0.1', port={port}, threaded=True)"
+        server = subprocess.Popen([sys.executable, "-B", "-c", code], cwd=e.ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def ask(path, body=None):
+            req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", body, {"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=70) as res:
+                return json.load(res)["started"]
+
+        def wait(ready):
+            for _ in range(150):
+                with contextlib.suppress(OSError):
+                    if ready(ask("/api/state")):
+                        return True
+                time.sleep(0.2)
+        try:
+            self.assertTrue(wait(lambda now: now))
+            if sys.platform == "darwin":  # asking for the system's proxies opens connections that macOS won't let a program close
+                with contextlib.suppress(OSError):
+                    urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/api/posting", b'{"url": "http://nowhere.invalid/x"}', {"Content-Type": "application/json"}), timeout=70)
+            first = ask("/api/restart", b"{}")
+            self.assertTrue(wait(lambda now: now > first))
+            self.assertIsNone(server.poll())  # still the same process
+        finally:
+            server.kill()
+            server.wait()
 
     def test_applying_without_tailoring_is_remembered(self):
         url, send = "https://example.com/jobs/1", lambda **body: self.post("/api/roles/applied", body)
