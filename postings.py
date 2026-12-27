@@ -226,11 +226,6 @@ BOARDS = {
 }
 
 
-def from_board(url):
-    """The employer's exact text from the board's public feed, or None."""
-    return feed(url)[0]
-
-
 def feed(url):
     """(posting or None, whether the feed says it's gone). Only the addresses above are ever requested."""
     parts = urlsplit(url)

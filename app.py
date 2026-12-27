@@ -1,5 +1,6 @@
 """Selvedge: tailor a resume to one job. Runs on this Mac only: python app.py"""
 import copy
+import hashlib
 import json
 import re
 import secrets
@@ -428,7 +429,7 @@ def brief(job):
 
 
 def report(job, final_text):
-    return engine.keyword_report(job["keywords"], engine.build_base(job["base_tex"])["text"], final_text, evidence_for(job))
+    return engine.keyword_report(job["keywords"], engine.build(job["base_tex"])["text"], final_text, evidence_for(job))
 
 
 def claimed(answer):
@@ -594,7 +595,7 @@ def ready(job):
 
 def most(tex):
     """How many pages a version may take: as many as the base, or what suits the experience once Selvedge has laid it out."""
-    return engine.fits(tex) if engine.tidy(tex) == tex else engine.build_base(tex)["pages"]
+    return engine.fits(tex) if engine.tidy(tex) == tex else engine.build(tex)["pages"]
 
 
 def start_draft(job, mode, draft):
@@ -827,6 +828,7 @@ def check_fit(job_id):
 
 
 @app.post("/api/jobs/<job_id>/fit/answer")
+@busy("Saving your answer.")
 def answer_condition(job_id):
     """The user says whether they meet a condition, or takes it back with null."""
     job, n, meets = load(job_id), request.json.get("n"), request.json.get("meets")
@@ -928,7 +930,6 @@ def make_version(job, accepted):
     tex, draft = job["base_tex"], job["draft"]
     done_tex = engine.render(tex, draft, accepted)
     n, built = build_version(job, done_tex)
-    base = engine.build_base(tex)
     job.pop("picked", None)
     job.update(accepted=accepted, version=n, build={"pages": built["pages"], "max_pages": most(tex), "tailored": True},
                report=report(job, built["text"]), ats={"checks": engine.ats_checks(done_tex, built), "text": built["text"]})
@@ -936,7 +937,7 @@ def make_version(job, accepted):
         save_version({**job, "score_after": None, "score_error": "This version wasn't scored."}, n)
     try:
         if not current(job.get("score_before")):  # scored on the old scale, or not at all
-            job["score_before"] = rate(job, tex, base)
+            job["score_before"] = rate(job, tex, engine.build(tex))
         job.update(score_after=rate(job, done_tex, built), score_error="")
         save_version(job, n)
     except ai.AIError as e:
@@ -1202,18 +1203,23 @@ def prepare(job_id):
 
 def sum_up(job, p):
     """Read every page again, so a pattern counts all the pages that mention it. Saved even if that fails."""
-    path = folder(job["id"]) / "prep.json"
-    write(path, p)
-    if p["pages"]:
-        try:
-            out = ai.reports(job["company"], job["role"], p["pages"])
-        except ai.AIError as e:
-            write(folder(job["id"]) / "prep.json", {**p, "error": str(e)})
-            return
-        for url, about in out["threads"].items():
-            p["pages"][url].update(about)
-        p["findings"] = out["findings"]
     write(folder(job["id"]) / "prep.json", p)
+    if not p["pages"]:
+        return
+    try:
+        out, error = ai.reports(job["company"], job["role"], p["pages"]), ""
+    except ai.AIError as e:
+        out, error = None, str(e)
+    with LOCK:
+        now = prep(job["id"]) or p  # as it is now, not minutes ago
+        if now["pages"].keys() == p["pages"].keys():  # if pages were added meanwhile, whoever added them is reading them all
+            if out:
+                for url, about in out["threads"].items():
+                    now["pages"][url].update(about)
+                now.update(findings=out["findings"], stale=True)
+            else:
+                now["error"] = error
+            write(folder(job["id"]) / "prep.json", now)
 
 
 @app.post("/api/jobs/<job_id>/prep/page")
@@ -1348,7 +1354,7 @@ def rebuild(job, given, small):
     add_line_counts(tex, list(small.values()))  # the layout may have changed since they were made
     lines, evidence = {l.id: l for l in engine.parse(tex)}, evidence_for(job)
     size = [(l, m) for l, m in measured(tex) if l.section != "Education"]
-    over = sum(engine.build_base(tex)["rows"][most(tex):])  # what has to go for the resume to fit
+    over = sum(engine.build(tex)["rows"][most(tex):])  # what has to go for the resume to fit
     wide = sum(len(engine.plain(l.raw)) + m["room"] for l, m in size) // max(sum(m["lines"] for _, m in size), 1)
     s = job.get("score_after") or job.get("score_before")
     resumes = resumes_for_claude(job)
@@ -1644,7 +1650,7 @@ def finish(job_id):
 def review_resume(name):
     """Score a base resume by itself, without a job."""
     tex = engine.bases().get(name) or abort(404)
-    built = engine.build_base(tex)
+    built = engine.build(tex)
     return jsonify(score=rate({}, tex, built), checks=engine.ats_checks(tex, built))
 
 
@@ -1728,28 +1734,32 @@ def read_document():
 
 def suggest(found, source, title, chat_id=""):
     """Add facts for the user to approve, leaving out any whose quote isn't in the source. Returns how many were new."""
-    known, kept = groups(), profile()
+    known = groups()
     found = [f for f in found if engine.quoted_in(f["quote"], source)]
-    have = {f["text"].lower() for f in kept}
-    new = [{"id": secrets.token_hex(6), "text": f["text"], "about": f["about"] if f["about"] in known else "",
-            "quote": f["quote"], "chat": title, "chat_id": chat_id, "approved": False}
-           for f in found if f["text"].lower() not in have]
-    write(DATA / "profile.json", kept + new)
+    with LOCK:
+        kept = profile()
+        have = {f["text"].lower() for f in kept}
+        new = [{"id": secrets.token_hex(6), "text": f["text"], "about": f["about"] if f["about"] in known else "",
+                "quote": f["quote"], "chat": title, "chat_id": chat_id, "approved": False}
+               for f in found if f["text"].lower() not in have]
+        write(DATA / "profile.json", kept + new)
     return len(new)
 
 
 @app.post("/api/profile")
 def save_profile():
     """Save edits, approvals, deletions and facts the user typed in. Facts the page didn't mention are kept."""
-    known, before, out = groups(), {f["id"]: f for f in profile()}, []
-    sent = {f.get("id") for f in request.json["facts"]} | set(request.json.get("deleted", []))
-    for f in request.json["facts"]:
-        text = str(f.get("text", "")).strip()
-        if text:
-            old = before.get(f.get("id"), {"id": secrets.token_hex(6), "quote": "", "chat": "", "chat_id": ""})
-            out.append({**old, "text": text, "about": f["about"] if f.get("about") in known else "",
-                        "approved": bool(f.get("approved"))})
-    write(DATA / "profile.json", out + [f for i, f in before.items() if i not in sent])
+    known, given, out = groups(), request.json["facts"], []
+    sent = {f.get("id") for f in given} | set(request.json.get("deleted", []))
+    with LOCK:
+        before = {f["id"]: f for f in profile()}
+        for f in given:
+            text = str(f.get("text", "")).strip()
+            if text:
+                old = before.get(f.get("id"), {"id": secrets.token_hex(6), "quote": "", "chat": "", "chat_id": ""})
+                out.append({**old, "text": text, "about": f["about"] if f.get("about") in known else "",
+                            "approved": bool(f.get("approved"))})
+        write(DATA / "profile.json", out + [f for i, f in before.items() if i not in sent])
     return get_profile()
 
 
@@ -1787,9 +1797,60 @@ def read_resume():
     lost, new = importer.compare(source, tex, name.rsplit(".", 1)[-1].lower())
     if not any(l.section in engine.BULLET_SECTIONS for l in engine.parse(tex)):
         raise ResumeError("No bullet points were found under a job or project, so there would be nothing to tailor.")
+    return preview(tex, lost, new)
+
+
+def preview(tex, lost=(), new=()):
+    """Build a resume the user hasn't said yes to yet. keep_resume() is what saves it."""
     (DATA / "import").mkdir(parents=True, exist_ok=True)
     built = engine.build(tex, DATA / "import")
     return jsonify(lost=lost, new=new, pages=built["pages"], person=engine.person(tex), id=str((DATA / "import/resume.pdf").stat().st_mtime_ns))
+
+
+def stamp(tex):
+    """Changes when the resume does, so edits can't land on a different text."""
+    return hashlib.sha256(tex.encode()).hexdigest()
+
+
+@app.get("/api/resumes/<name>/lines")
+def resume_lines(name):
+    """A base resume's lines, to edit by hand. Titles, employers and dates only change with a new file."""
+    tex = engine.bases().get(name) or abort(404)
+    typed = {l.id: engine.to_text(l.raw) for l in engine.parse(tex)}
+    return jsonify(stamp=stamp(tex), groups=[{"group": b["group"], "section": b["section"], "more": b["section"] != "Summary" and in_one_place(tex, b["group"]),
+                                              "lines": [{"id": l["id"], "text": typed[l["id"]]} for l in b["lines"]]} for b in engine.layout(tex, {"changes": []})])
+
+
+@app.post("/api/resumes/<name>/lines")
+def edit_resume(name):
+    """{"stamp", "lines": {id: text, empty to remove it}, "add": {group: one new line per row}}. Shows the result; nothing is saved yet."""
+    tex, sent = engine.bases().get(name) or abort(404), request.json
+    if sent.get("stamp") != stamp(tex):
+        raise ResumeError("This resume has changed since you opened it. Close it and open it again.")
+    draft, lines = {"changes": []}, engine.parse(tex)
+
+    def change(kind, line, text=""):
+        cid = f"m{len(draft['changes'])}"
+        draft["changes"].append({"id": cid, "kind": kind, "line": line.id, "group": line.group, "new": engine.to_tex(text) if text else ""})
+        return cid
+    for line in lines:
+        text = " ".join(str(sent.get("lines", {}).get(line.id, engine.to_text(line.raw))).split())
+        if text == " ".join(engine.to_text(line.raw).split()):
+            continue
+        if not text and (line.section == "Summary" or not in_one_place(tex, line.group)):
+            raise ResumeError(f"The line under \"{line.group}\" can't be removed, but you can rewrite it.")
+        change("edit" if text else "remove", line, text)
+        if not text:
+            place(draft, tex, line.group)
+    for group, text in sent.get("add", {}).items():
+        line = next((l for l in lines if l.group == group and l.section != "Summary"), None)
+        for row in filter(str.strip, str(text).split("\n")):
+            if not line or not in_one_place(tex, group):
+                abort(400)
+            place(draft, tex, group, change("add", line, row))
+    if not draft["changes"]:
+        raise ResumeError("Nothing has changed yet.")
+    return preview(engine.render(tex, draft, [c["id"] for c in draft["changes"]]))
 
 
 @app.get("/api/resumes/read.pdf")
@@ -1800,8 +1861,8 @@ def read_resume_pdf():
 
 @app.post("/api/resumes")
 def keep_resume():
-    """Add the resume that was just read to the base resumes, under a new name."""
-    made = DATA / "import"
+    """Add the resume that was just read to the base resumes under a new name, or put it in place of the one called `replace`."""
+    made, replace = DATA / "import", request.json.get("replace")
     with LOCK:
         if not (made / "resume.pdf").exists() or str((made / "resume.pdf").stat().st_mtime_ns) != request.json.get("id"):
             raise ResumeError("Another resume was read since. Choose the file again.")
@@ -1809,13 +1870,21 @@ def keep_resume():
         engine.BASE_DIR.mkdir(exist_ok=True)
         samples = {p.read_bytes() for p in (ROOT / "Sample Resumes").glob("*.tex")}
         taken = [p.stem.rsplit("_", 1)[-1] for p in engine.BASE_DIR.glob("*.tex") if p.read_bytes() not in samples]
-        name = importer.label(str(request.json.get("name", "")), taken)
+        old = next((p for p in sorted(engine.BASE_DIR.glob("*.tex")) if p.stem.rsplit("_", 1)[-1] == replace), None) if replace else None
+        if replace and not old:
+            raise ResumeError(f"There's no resume called {replace} any more.")
+        name = replace or importer.label(str(request.json.get("name", "")), taken)
         person = re.sub(r"[^A-Za-z0-9]+", "_", engine.person(tex).title()).strip("_") or "My"
-        path = engine.BASE_DIR / f"{person}_Resume_{name}.tex"
-        if path.exists():
+        new_person = not old or engine.person(tex) != engine.person(old.read_text())
+        path = engine.BASE_DIR / f"{person}_Resume_{name}.tex" if new_person else old  # downloads are named after the file
+        if path.exists() and path != old:
             raise ResumeError(f"{path.name} already exists. Choose another name.")
+        if old:  # the old one is moved aside, never lost
+            (DATA / "replaced").mkdir(exist_ok=True)
+            old.rename(DATA / "replaced" / f"{old.stem} {datetime.now():%Y-%m-%d %H.%M.%S.%f}.tex")
         path.write_text(tex)
-        backup.clear_samples(engine.BASE_DIR, ROOT / "Sample Resumes", {path.name})
+        if new_person:
+            backup.clear_samples(engine.BASE_DIR, ROOT / "Sample Resumes", {path.name})
         shutil.rmtree(made)
     return resumes()
 

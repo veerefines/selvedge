@@ -13,6 +13,7 @@ done
 
 say "Installing the Python packages"
 [ -x .venv/bin/python ] || "$python" -m venv .venv || { say "On Debian or Ubuntu, run: sudo apt install python3-venv"; exit 1; }
+.venv/bin/python -m pip --version >/dev/null 2>&1 || .venv/bin/python -m ensurepip >/dev/null  # some tools make a .venv without it
 .venv/bin/python -m pip install --quiet --disable-pip-version-check -r requirements.txt
 
 if ! ls "BASE Resumes"/*.tex >/dev/null 2>&1; then

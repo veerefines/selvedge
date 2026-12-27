@@ -370,7 +370,7 @@ def _claude(*args, **options):
     try:
         return subprocess.Popen([program, *args], stdout=subprocess.PIPE, text=True, env=env, cwd=tempfile.gettempdir(), **options)
     except OSError:
-        raise AIError("Claude Code isn't installed on this Mac. See \"Set up\" in README.md.")
+        raise AIError("Claude Code isn't installed on this Mac. See \"Get started\" in README.md.")
 
 
 def _on_plan():

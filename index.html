@@ -1389,39 +1389,56 @@ function applications() {
 
 // ---------- background ----------
 async function background() {
-  let data = await api("/api/profile"), own = (await api("/api/resumes")).resumes, read = null, seen = null;
+  let data = await api("/api/profile"), own = (await api("/api/resumes")).resumes, read = null, seen = null, editing = null, into = "", swapped = "";
   const ticked = new Set(), gone = [];
   let line = Promise.resolve();
   const here = () => location.hash === "#background";
   // Bringing in a resume: read it, show it beside what changed, and add it only when the user says so.
-  const file = h("input", {type: "file", accept: ".docx,.pdf,.tex", hidden: true, onchange: () => { const f = file.files[0]; file.value = ""; if (f) bring(f); }});
-  const bring = f => run("Moving your resume into Selvedge's layout.", async () => {
+  const file = h("input", {type: "file", accept: ".docx,.pdf,.tex", hidden: true, onchange: () => { const f = file.files[0]; file.value = ""; if (f) bring(f, into); }});
+  const choose = name => { into = name; file.click(); };  // into: the resume the file takes the place of, or ""
+  const bring = (f, replace = "") => run("Moving your resume into Selvedge's layout.", async () => {
     const res = await fetch("/api/resumes/read?name=" + encodeURIComponent(f.name.split(".").pop() === f.name ? f.name : "resume." + f.name.split(".").pop()), {method: "POST", headers: {"Content-Type": "application/octet-stream"}, body: f});
     const got = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(got.error || "That file couldn't be read.");
-    read = {...got, name: ""}; draw();
+    read = {...got, name: "", replace}; editing = null; swapped = ""; draw();
     main.querySelector(".fresh")?.scrollIntoView({block: "start"});
   });
   function mine() {
     const samples = own.some(r => r.sample);
     const list = h("ul.owned", null, own.map(r => h("li", null, h("b", null, r.name), h("span.quiet.small", null, r.sample ? "Sample, an invented person" : r.person),
-      h("button.text", {onclick: () => run(`Reviewing your ${r.name} resume.`, async () => { const got = await api(`/api/resumes/${encodeURIComponent(r.name)}/review`, {}); seen = {...got, name: r.name}; if (here()) { draw(); main.querySelector(".reviewed")?.scrollIntoView({block: "nearest"}); } }), "aria-label": `Review ${r.name}`}, "Review"))));
+      h("button.text", {onclick: () => run(`Reviewing your ${r.name} resume.`, async () => { const got = await api(`/api/resumes/${encodeURIComponent(r.name)}/review`, {}); seen = {...got, name: r.name}; if (here()) { draw(); main.querySelector(".reviewed")?.scrollIntoView({block: "nearest"}); } }), "aria-label": `Review ${r.name}`}, "Review"),
+      h("button.text", {onclick: () => run("Opening the resume.", async () => { const got = await api(`/api/resumes/${encodeURIComponent(r.name)}/lines`); editing = {...got, name: r.name, lines: {}, add: {}}; seen = read = null; swapped = ""; if (here()) { draw(); main.querySelector(".editing")?.scrollIntoView({block: "start"}); } }), "aria-label": `Edit ${r.name}`}, "Edit"),
+      h("button.text", {onclick: () => choose(r.name), "aria-label": `Replace ${r.name} with a file`}, "Replace"))));
+    if (editing && !read) return [list, editor(), file];
     const bad = seen && seen.checks.filter(c => !c.ok);
-    if (!read) return [list, seen && h("div.reviewed.stack", null, h("h3", null, `${seen.name}: ${seen.score.total} out of 100`),
+    if (!read) return [list, swapped && h("p.small", {role: "status"}, swapped), seen && h("div.reviewed.stack", null, h("h3", null, `${seen.name}: ${seen.score.total} out of 100`),
         h("p.quiet.small", null, "Judged by itself, without a job. " + (seen.score.best > seen.score.total ? `Better wording alone could take it to ${seen.score.best}. New facts could take it further.` : seen.score.total < 100 ? "Only new facts from you can raise it." : "")),
         bad.length > 0 && h("div.notice", null, h("b", null, "A parser would have trouble with this"), h("ul", null, bad.map(c => h("li", null, `${c.name}. ${c.note}`)))),
         h("div", null, meters(seen.score)), todo(seen.score.todo),
         h("div.row", null, h("button.gold", {onclick: () => run("Setting it up.", async () => { const {id} = await api(`/api/resumes/${encodeURIComponent(seen.name)}/finish`, {}); await refresh(); location.hash = "job/" + id; })}, "Finish this resume"), h("button.ghost", {onclick: () => { seen = null; draw(); }}, "Close"))),
       h("p.quiet", null, samples ? "Add your own to replace the samples." : "Keep one for each kind of role you apply to. Selvedge starts from whichever is closest."),
-      h("div.row", null, h("button", {onclick: () => file.click()}, "Add a resume"), h("span.quiet.small", null, "Word, PDF or LaTeX, in any layout"), file)];
+      h("div.row", null, h("button", {onclick: () => choose("")}, "Add a resume"), h("span.quiet.small", null, "Word, PDF or LaTeX, in any layout"), file)];
     const name = h("input", {type: "text", id: "called", value: read.name, placeholder: "SWE", maxLength: 30, oninput: () => read.name = name.value});
     return [list, h("div.fresh", null, h("iframe", {title: "Your resume in Selvedge's layout", src: `/api/resumes/read.pdf?v=${read.id}#toolbar=0&navpanes=0&view=FitH`}), h("div.stack", null,
-      h("h3", null, "Check it before you add it"),
+      h("h3", null, read.replace ? `Check it before it replaces ${read.replace}` : "Check it before you add it"),
       h("p.small", null, `Your words, in Selvedge's own look, on ${count(read.pages, "page")}. Read it through: every resume you tailor will start from this.`),
-      read.lost.length > 0 ? h("div.notice", null, h("b", null, "Check these lines. Some of their words are missing"), h("ul", null, read.lost.slice(0, 12).map(t => h("li", null, t))), read.lost.length > 12 && h("p", null, `And ${read.lost.length - 12} more.`)) : h("p.small", null, h("b", null, "Every word arrived. "), "Make sure each line sits under the right job."),
+      editing ? "" : read.lost.length > 0 ? h("div.notice", null, h("b", null, "Check these lines. Some of their words are missing"), h("ul", null, read.lost.slice(0, 12).map(t => h("li", null, t))), read.lost.length > 12 && h("p", null, `And ${read.lost.length - 12} more.`)) : h("p.small", null, h("b", null, "Every word arrived. "), "Make sure each line sits under the right job."),
       read.new.length > 0 && h("p.notice", null, h("b", null, "Not in your file: "), read.new.slice(0, 30).join(", ")),
-      h("form.stack", {onsubmit: e => { e.preventDefault(); run("Adding your resume.", async () => { own = (await api("/api/resumes", {id: read.id, name: name.value})).resumes; read = null; await refresh(); draw(); }); }},
-        h("div", null, h("label.field", {htmlFor: "called"}, "What should it be called?"), name), h("div.row", null, h("button", null, "Add to my resumes"), h("button.ghost", {type: "button", onclick: () => { read = null; draw(); }}, "Don't add it")))))];
+      h("form.stack", {onsubmit: e => { e.preventDefault(); run("Adding your resume.", async () => { own = (await api("/api/resumes", {id: read.id, name: name.value, replace: read.replace})).resumes;
+          swapped = read.replace && `${read.replace} is updated. The old one is kept in data/replaced.`; read = editing = seen = null; await refresh(); draw(); }); }},
+        read.replace ? h("p.small.quiet", null, "New jobs will start from this. Jobs you've already tailored keep the version they were written from.") : h("div", null, h("label.field", {htmlFor: "called"}, "What should it be called?"), name),
+        h("div.row", null, h("button", null, read.replace ? `Replace ${read.replace}` : "Add to my resumes"), h("button.ghost", {type: "button", onclick: () => { read = null; draw(); }}, editing ? "Keep editing" : read.replace ? "Don't replace it" : "Don't add it")))), read.replace && file)];
+  }
+  // Every line of one resume as text. What's typed lives on `editing`, so drawing the page again loses nothing.
+  function editor() {
+    const ed = editing, box = (value, label, keep, placeholder = "") => h("textarea", {rows: 2, value, placeholder, "aria-label": label, style: "field-sizing:content;min-height:0", oninput: e => keep(e.target.value)});
+    return h("form.share.stack.editing", {style: "scroll-margin-top:16px", onsubmit: e => { e.preventDefault(); run("Building your resume.", async () => {
+        read = {...await api(`/api/resumes/${encodeURIComponent(ed.name)}/lines`, {stamp: ed.stamp, lines: ed.lines, add: ed.add}), name: "", replace: ed.name}; draw(); main.querySelector(".fresh")?.scrollIntoView({block: "start"}); }); }},
+      h("h3", null, `Edit ${ed.name}`), h("p.small.quiet", null, "Change any line, or empty it to remove it. Use **two stars** for bold. To change your name, contact details, job titles, employers or dates, replace the file instead."),
+      ed.groups.map(g => h("div.stack", null, h("b", null, g.group === g.section ? g.group : `${g.section}: ${g.group}`),
+        g.lines.map((l, i) => box(ed.lines[l.id] ?? l.text, `${g.group}, line ${i + 1}`, v => ed.lines[l.id] = v)),
+        g.more && box(ed.add[g.group] || "", `New lines for ${g.group}`, v => ed.add[g.group] = v, "Add a line. Press Enter for another"))),
+      h("div.row", null, h("button", null, "Preview changes"), h("button.ghost", {type: "button", onclick: () => { editing = null; draw(); }}, "Cancel")));
   }
   // Anything else about you: files or a pasted note. Claude suggests facts from them, and you approve each one.
   let told = "", note = "";

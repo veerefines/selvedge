@@ -41,6 +41,10 @@ def line(start):
     return next(l for l in LINES if e.plain(l.raw).startswith(start))
 
 
+def from_board(url):
+    return postings.feed(url)[0]
+
+
 def judge(lines, bullets, requirements, weak=(), shows=lambda text, q: False):
     """Stands in for ai.judge. weak: words that make a line fail "so what?" and filler."""
     good = lambda t: {**dict.fromkeys(e.CHECKS, True), **dict.fromkeys(("so_what", "filler"), not any(w in t for w in weak)), "note": ""}
@@ -200,7 +204,7 @@ class Building(unittest.TestCase):
     def test_bases_build_unchanged_on_one_page(self):
         for name, tex in [*BASES.items(), *OWN.items()]:
             self.assertEqual(e.render(tex, {"changes": []}, []), tex, name)
-            self.assertEqual(e.build_base(tex)["pages"], 1, name)
+            self.assertEqual(e.build(tex)["pages"], 1, name)
 
     def test_edit_touches_one_line_and_reaches_the_pdf(self):
         l = line("Automated warehouse")
@@ -242,6 +246,18 @@ class Building(unittest.TestCase):
             with self.assertRaises(e.ResumeError):
                 e.build(TEX.replace("\\section{Projects}", "\\nosuchcommand"), Path(tmp))
             self.assertEqual((Path(tmp) / "resume.pdf").read_bytes(), good)
+
+    def test_the_same_resume_is_built_once(self):
+        """A second build of the same text still writes its files, and nothing done to one result reaches the next. Failures aren't remembered."""
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(e, "_latex", side_effect=e._latex) as latex:
+            tex, broken = TEX + "% once\n", TEX.replace("\\section{Projects}", "\\nosuchcommand") + "% once\n"
+            e.build(tex)["pages"] = 9
+            self.assertEqual((e.build(tex, Path(tmp))["pages"], latex.call_count), (1, 1))
+            self.assertEqual(((Path(tmp) / "resume.tex").read_text(), (Path(tmp) / "resume.pdf").read_bytes()[:4]), (tex, b"%PDF"))
+            for _ in range(2):
+                with self.assertRaises(e.ResumeError):
+                    e.build(broken)
+            self.assertEqual(latex.call_count, 3)
 
     def test_recut_reorders_adds_and_removes(self):
         intern, first = line("Reduced report"), line("Automated warehouse")
@@ -348,7 +364,7 @@ class Score(unittest.TestCase):
         places = [ask("r4", "Reliable transportation to the office", "with reliable transportation to our office"), ask("r5", "Able to work onsite in Springfield")]
         filters = [condition("Must live nearby, with reliable transportation to our office."), condition("Able to work onsite in Springfield"), condition("Two years of college coursework")]
         verdicts = {t: {**dict.fromkeys(e.CHECKS, True), "strengths": [], "typo": "", "note": ""} for _, _, t in e.proof(TEX)}
-        score = lambda asks: e.score(TEX, verdicts, {}, e.build_base(TEX), {"requirements": asks, "filters": filters}, EVIDENCE)
+        score = lambda asks: e.score(TEX, verdicts, {}, e.build(TEX), {"requirements": asks, "filters": filters}, EVIDENCE)
         self.assertEqual(list(score(skills + places)["asks"]), ["r1", "r2", "r3"])  # a skill that sounds like one still counts
         self.assertEqual(score(skills + places)["total"], score(skills)["total"])
 
@@ -579,6 +595,17 @@ class Web(unittest.TestCase):
             ai.threads.side_effect = ai.AIError("offline")
             got = self.post(f"{at}/prep", {"search": True}).json["prep"]
             self.assertEqual((got["read"], got["error"], len(got["findings"]), got["plan"] is None), (2, "offline", 1, False))
+            # A thread added from another tab while this one is being read isn't lost, and its own reading is the one that counts.
+            newer = {**found, "findings": [{**found["findings"][0], "text": "Counts every page."}]}
+
+            def meanwhile(*_):
+                ai.reports.side_effect = None
+                ai.reports.return_value = newer
+                self.post(f"{at}/prep/page", {"url": "https://d.example/", "text": "word " * 60})
+                return found
+            ai.reports.side_effect = meanwhile
+            got = self.post(f"{at}/prep/page", {"url": "https://c.example/", "text": "word " * 60}).json["prep"]
+            self.assertEqual((got["read"], [f["text"] for f in got["findings"]], got["stale"]), (4, ["Counts every page."], True))
 
     def test_backup_brings_everything_back_and_overwrites_nothing(self):
         headers, zipped = {"Host": "127.0.0.1:5050"}, {"Host": "127.0.0.1:5050", "Content-Type": "application/zip"}
@@ -925,18 +952,19 @@ class Web(unittest.TestCase):
         def slow(*_):
             seen.append(self.web.get(f"{at}/step", headers={"Host": "127.0.0.1:5050"}).json["step"])
             seen.append(self.post(f"{at}/build", {"accepted": []}).json["error"])
+            seen.append(self.post(f"{at}/fit/answer", {"n": 0, "meets": True}).json["error"])  # it would be undone when this finishes
             raise ai.AIError("limit")
         with mock.patch.object(ai, "hem", side_effect=slow):
             self.assertEqual(self.post(f"{at}/hem", {}).json["error"], "limit")
         self.assertEqual(seen[0], "Matching your resumes to the job.")
-        self.assertIn("still working", seen[1])
+        self.assertTrue(all("still working" in s for s in seen[1:]))
         self.assertEqual(self.web.get(f"{at}/step", headers={"Host": "127.0.0.1:5050"}).json["step"], "")
 
     def test_a_long_resume_is_cut_to_a_page(self):
         long = TEX.replace("bottom=1.5in", "bottom=2.2in")
         job = {"id": "0123456789ab", "base": "Master", "base_tex": long, "keywords": [], "draft": {"changes": []}}
         kept = app.trimmed(job, [])
-        self.assertEqual((e.build_base(long)["pages"], e.build(e.render(long, job["draft"], kept))["pages"]), (2, 1))
+        self.assertEqual((e.build(long)["pages"], e.build(e.render(long, job["draft"], kept))["pages"]), (2, 1))
         self.assertEqual({(c["kind"], c["reason"], c["extra_lines"] < 0) for c in job["draft"]["changes"]}, {("remove", "Left out so the resume fits the page.", True)})
         self.assertEqual({l.group for l in e.parse(e.render(long, job["draft"], kept))}, {l.group for l in LINES})  # every role keeps a bullet
 
@@ -953,10 +981,10 @@ class Web(unittest.TestCase):
         lazy = lambda *asked: {**judge(*asked), "verdicts": judge(*asked)["verdicts"][:3]}
         with mock.patch.object(ai, "judge", side_effect=lazy) as asked:
             with self.assertRaises(ai.AIError):
-                app.rate(job, TEX, e.build_base(TEX))
+                app.rate(job, TEX, e.build(TEX))
             self.assertEqual(asked.call_count, 2)
         old = {"total": 80, "groups": {"Impact": 40}, "max": {"Impact": 40}, "parts": {"Impact": {}}, "bullets": {}}
-        n, built = 1, e.build_base(TEX)
+        n, built = 1, e.build(TEX)
         app.save({**job, "base": "Master", "base_tex": TEX, "base_reason": "", "mode": "hem", "draft": {"changes": []}, "accepted": [], "score_before": old, "score_after": old, "report": [], "score_error": "",
                   "fit": {"level_matches": True, "function_matches": True, "light_edits_enough": True, "note": ""}, "build": {"pages": 1, "max_pages": 1, "tailored": True},
                   "ats": {"checks": e.ats_checks(TEX, built), "text": built["text"]}, "verdicts": {}})
@@ -1039,6 +1067,34 @@ class Web(unittest.TestCase):
             self.assertEqual([(r["name"], r["sample"]) for r in kept], [("SWE", False), ("Data", False)])  # the untouched sample has made way
             self.assertEqual((base / "Mine_Resume_SWE.tex").read_text(), TEX + "% mine")
             self.assertEqual([p.name for p in base.glob("Omar*")], ["Omar_Example_Resume_Data.tex"])
+
+    def test_base_resumes_can_be_edited_and_replaced(self):
+        base, at, headers = self.tmp / "base", "/api/resumes/SWE", {"Host": "127.0.0.1:5050"}
+        base.mkdir()
+        sample = next(e.BASE_DIR.glob("*Master.tex"))
+        (base / sample.name).write_bytes(sample.read_bytes())
+        (base / "Old_Name_Resume_SWE.tex").write_text(TEX + "% mine\n")
+        with mock.patch.object(e, "BASE_DIR", base):
+            got = self.web.get(f"{at}/lines", headers=headers).json
+            bullets = next(g for g in got["groups"] if g["section"] == "Experience" and len(g["lines"]) > 1)
+            first, last = bullets["lines"][0], bullets["lines"][-1]
+            top = next(g for g in got["groups"] if g["section"] == "Summary")["lines"][0]
+            send = lambda **body: self.post(f"{at}/lines", {"stamp": got["stamp"], **body})
+            self.assertIn("Nothing has changed", send(lines={first["id"]: first["text"]}).json["error"])
+            self.assertIn("can't be removed", send(lines={top["id"]: ""}).json["error"])
+            self.assertIn("at least one", send(lines={l["id"]: "" for l in bullets["lines"]}).json["error"])
+            self.assertIn("has changed", self.post(f"{at}/lines", {"stamp": "old", "lines": {}}).json["error"])
+            self.assertEqual(send(add={"Nowhere": "x"}).status_code, 400)
+            self.assertEqual(self.web.get("/api/resumes/Nobody/lines", headers=headers).status_code, 404)
+            made = send(lines={first["id"]: "Rebuilt **billing** & more", last["id"]: ""}, add={bullets["group"]: "One \\input{x}\n\nTwo"}).json
+            self.assertEqual((base / "Old_Name_Resume_SWE.tex").read_text(), TEX + "% mine\n")  # only a preview so far
+            self.assertEqual(self.post("/api/resumes", {"id": made["id"], "replace": "Gone"}).status_code, 422)
+            kept = self.post("/api/resumes", {"id": made["id"], "replace": "SWE"}).json["resumes"]
+            self.assertEqual([r["name"] for r in kept], ["Master", "SWE"])  # the same person, so the other sample stays
+            now = [e.plain(l.raw) for l in e.parse(e.bases()["SWE"]) if l.group == bullets["group"]]
+            self.assertEqual((now[0], now[-2:], len(now)), ("Rebuilt billing & more", ["One \\input{x}", "Two"], len(bullets["lines"]) + 1))
+            self.assertEqual([p.read_text() for p in (app.DATA / "replaced").iterdir()], [TEX + "% mine\n"])
+            self.assertEqual([p.name for p in base.glob("*_SWE.tex")], ["Old_Name_Resume_SWE.tex"])  # the same person, so the same file
 
     def test_answers_and_base_copy(self):
         role = "Data Intern"
@@ -1219,24 +1275,24 @@ class Jobs(unittest.TestCase):
             "https://api.ashbyhq.com/posting-api/job-board/acme": {
                 "jobs": [{"id": "x", "title": "No"}, {"id": uid, "title": "SWE", "descriptionPlain": "Build it"}]}}
         with mock.patch.object(postings, "_get", side_effect=feeds.__getitem__) as get:
-            self.assertEqual(postings.from_board("https://job-boards.greenhouse.io/acme/jobs/12?src=x"),
+            self.assertEqual(from_board("https://job-boards.greenhouse.io/acme/jobs/12?src=x"),
                              {"company": "Acme", "role": "SWE", "description": "Location: Remote\n\nYou\n\n- Know C & Go"})
-            self.assertEqual(postings.from_board(f"https://jobs.lever.co/acme/{uid}/apply")["description"],
+            self.assertEqual(from_board(f"https://jobs.lever.co/acme/{uid}/apply")["description"],
                              "Hi\n\nSkills:\n- Go\n- Rust")
-            self.assertEqual(postings.from_board(f"https://jobs.ashbyhq.com/acme/{uid}")["description"], "Build it")
-            self.assertIsNone(postings.from_board("https://job-boards.greenhouse.io/acme/jobs/99"))  # closed job
+            self.assertEqual(from_board(f"https://jobs.ashbyhq.com/acme/{uid}")["description"], "Build it")
+            self.assertIsNone(from_board("https://job-boards.greenhouse.io/acme/jobs/99"))  # closed job
             get.reset_mock()
             for url in ("https://boards.greenhouse.io.evil.com/a/jobs/1", "https://jobs.lever.co/../x", "http://169.254.169.254/a/jobs/1"):
-                self.assertIsNone(postings.from_board(url))
+                self.assertIsNone(from_board(url))
             get.assert_not_called()
 
     def test_workday_postings(self):
         info = {"jobPostingInfo": {"title": "SWE Intern", "location": "Remote", "jobDescription": "<p>Know Go</p>"}}
         with mock.patch.object(postings, "_get", return_value=info) as get:
-            got = postings.from_board("https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/US-CA/SWE-Intern_JR1/apply?x=1")
+            got = from_board("https://acme.wd5.myworkdayjobs.com/en-US/Careers/job/US-CA/SWE-Intern_JR1/apply?x=1")
             self.assertEqual(got, {"company": "acme", "role": "SWE Intern", "description": "Location: Remote\n\nKnow Go"})
             get.assert_called_once_with("https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/Careers/job/US-CA/SWE-Intern_JR1")
-            self.assertIsNone(postings.from_board("https://acme.wd5.myworkdayjobs.com.evil.com/Careers/job/a/b"))
+            self.assertIsNone(from_board("https://acme.wd5.myworkdayjobs.com.evil.com/Careers/job/a/b"))
 
     def test_new_issues_ping_once(self):
         issue = ('<h2>Acme SWE Intern</h2><p>Cohort: Summer 2027</p><a href="https://acme.example/1?a=1&amp;b=2">Apply to Acme</a>'
@@ -1313,9 +1369,13 @@ class Jobs(unittest.TestCase):
         with mock.patch.object(watch, "deadlines", side_effect=OSError), mock.patch.object(watch, "check") as check, mock.patch.object(watch.traceback, "print_exc"):
             watch.run()
             check.assert_called_once()
+        # A newsletter that changed its site doesn't stop the job lists.
+        with mock.patch.multiple(watch, deadlines=mock.DEFAULT, check_lists=mock.DEFAULT, announce=mock.DEFAULT, STORE=Path("nowhere.json"), get=lambda url: "") as ran, mock.patch.object(watch.traceback, "print_exc"):
+            watch.run()
+            ran["check_lists"].assert_called_once()
 
     def test_ats_checks_catch_a_damaged_pdf(self):
-        good = e.build_base(TEX)
+        good = e.build(TEX)
         self.assertEqual([c["name"] for c in e.ats_checks(TEX, good) if not c["ok"]], [])
         rows = good["text"].split("\n")
         cases = {"Every line reads back": good["text"].replace("Automated warehouse releases", "Automated warehou5e releases"),
@@ -1325,7 +1385,7 @@ class Jobs(unittest.TestCase):
                  "Readable characters": good["text"] + "\ufffd", "Names, employers and schools": good["text"].replace("Fernhill Freight", "Fern Freight")}
         for swap in ("555.555.0142", "(555) 555-0142", ""):  # any way of writing a phone number, or none
             other = TEX.replace("+1 (555) 555-0142", swap)
-            self.assertEqual([c for c in e.ats_checks(other, e.build_base(other)) if not c["ok"]], [], swap)
+            self.assertEqual([c for c in e.ats_checks(other, e.build(other)) if not c["ok"]], [], swap)
         for name, text in cases.items():
             self.assertIn(name, [c["name"] for c in e.ats_checks(TEX, {**good, "text": text}) if not c["ok"]])
 
@@ -1502,11 +1562,25 @@ while more := os.read(3, 65536):
             watch.check_lists(now + timedelta(minutes=30))
             self.assertEqual(watch.get.call_count, 4)  # not again so soon
             with mock.patch.object(match, "rate", return_value={"fit": "strong", "have": ["Go"], "missing": []}):
+                watch.announce()
+                self.assertEqual(pings, [])  # nothing from the first read
                 watch.check_lists(now + timedelta(hours=3))
-            self.assertEqual(pings, [("1 new role for you", "Acme: Backend Intern (1 of 1 skills)")])
+                watch.announce()
+                watch.announce()
+                self.assertEqual(pings, [("1 new role for you", "Acme: Backend Intern (1 of 1 skills)")])
+                # More than fit in one go, after a night asleep: the rest ping once they've been looked at, even if the lists are read again first.
+                rows += [{**job, "title": f"Intern {n}", "url": f"https://acme.com/jobs/{100 + n}"} for n in range(45)]
+                watch.check_lists(now + timedelta(hours=4, minutes=30))
+                watch.check_lists(now + timedelta(hours=5))
+                watch.announce()
+                self.assertIn("40 new roles", pings[-1][0])
+                watch.check_lists(now + timedelta(hours=8))
+                watch.announce()
+                self.assertEqual((pings[-1][0], len(pings)), ("5 new roles for you", 3))
+                self.assertFalse(any(r.get("new") for r in app.read(watch.STORE)["roles"]))
             rows[0]["active"] = False  # filled, but the other list still has it
             watch.get.side_effect = lambda url: (_ for _ in ()).throw(OSError("down")) if "speedyapply" in url else pages(url)
-            watch.check_lists(now + timedelta(hours=6))
+            watch.check_lists(now + timedelta(hours=11))
             self.assertIn(("Bolt: ML Engineer", "2026-12-24"), kept())  # a list that's down keeps its roles
             self.assertNotIn(("Acme: SWE Intern", "2026-12-25"), kept())
 
@@ -1573,33 +1647,33 @@ while more := os.read(3, 65536):
                             "preferred_qualifications": "- Rust", "locations": ['{"city":"Boston","normalizedStateName":"Massachusetts"}']}]}
         with mock.patch.object(postings, "_get", return_value=amazon):
             for url in ("https://atoz.amazon/en-us/jobs/job/7", "https://atoz.amazon.work/en-us/jobs/job/7", "https://www.amazon.jobs/en/jobs/7/sde", "https://amazon.jobs/jobs/7"):
-                self.assertEqual(postings.from_board(url), {"company": "Amazon", "role": "SDE", "description":
+                self.assertEqual(from_board(url), {"company": "Amazon", "role": "SDE", "description":
                     "Location: Boston, Massachusetts\n\nBuild\nit\n\nBasic qualifications\n- Java\n\nPreferred qualifications\n- Rust"})
-            self.assertIsNone(postings.from_board("https://atoz.amazon/en-us/jobs/job/8"))  # closed
+            self.assertIsNone(from_board("https://atoz.amazon/en-us/jobs/job/8"))  # closed
         ms = {"data": {"name": "Intern", "locations": ["Redmond"], "jobDescription": "<b>Know</b> C#"}}
         with mock.patch.object(postings, "_get", return_value=ms):
-            self.assertEqual(postings.from_board("https://apply.careers.microsoft.com/careers/job/9")["description"], "Location: Redmond\n\nKnow C#")
+            self.assertEqual(from_board("https://apply.careers.microsoft.com/careers/job/9")["description"], "Location: Redmond\n\nKnow C#")
 
     def test_apple_postings_come_from_the_page_script(self):
         job = {"postingTitle": "SWE", "locations": [{"city": "Austin", "stateProvince": "Texas"}], "jobSummary": "Build", "minimumQualifications": "Swift"}
         inner = json.dumps(json.dumps({"loaderData": {"jobDetails": {"jobsData": job}}}))
         with mock.patch.object(postings, "_html", return_value=f"<script>window.__staticRouterHydrationData = JSON.parse({inner});</script>"):
-            self.assertEqual(postings.from_board("https://jobs.apple.com/en-us/details/200-1/swe")["description"],
+            self.assertEqual(from_board("https://jobs.apple.com/en-us/details/200-1/swe")["description"],
                              "Location: Austin, Texas\n\nBuild\n\nMinimum qualifications\nSwift")
 
     def test_oracle_and_greenhouse_behind_company_sites(self):
         found = {"items": [{"Title": "Intern", "PrimaryLocation": "Dallas", "ExternalDescriptionStr": "<p>Build</p>", "ExternalQualificationsStr": "Know C"}]}
         link = "https://edbz.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/25/?utm_source=x"
         with mock.patch.object(postings, "_get", return_value=found) as get:
-            self.assertEqual(postings.from_board(link)["description"], "Location: Dallas\n\nBuild\n\nQualifications\nKnow C")
+            self.assertEqual(from_board(link)["description"], "Location: Dallas\n\nBuild\n\nQualifications\nKnow C")
             self.assertIn("https://edbz.fa.us2.oraclecloud.com/hcmRestApi/", get.call_args[0][0])
         job = {"company_name": "Acme", "title": "SWE", "location": None, "content": "Know Go"}
         with mock.patch.object(postings, "_get", return_value=job) as get:
             for link in ("https://www.acme.com/careers/8443438?utm_source=x", "https://acmecareers.com/x?gh_jid=8443438"):
-                self.assertEqual(postings.from_board(link)["company"], "Acme")
+                self.assertEqual(from_board(link)["company"], "Acme")
                 get.assert_called_with("https://boards-api.greenhouse.io/v1/boards/acme/jobs/8443438")
             get.reset_mock()
-            self.assertIsNone(postings.from_board("https://acme.com/careers/swe?gh_jid=../../x"))
+            self.assertIsNone(from_board("https://acme.com/careers/swe?gh_jid=../../x"))
             get.assert_not_called()
 
     def test_copied_postings_must_match_the_page(self):

@@ -123,7 +123,9 @@ Open **Background** and choose **Add a resume**. It takes a Word file, a PDF, or
 
 Your resume takes on Selvedge's look: it keeps your words, not your fonts or columns. PDFs lose their bold text and link addresses, so use the Word or LaTeX file if you have one.
 
-You can keep several, such as one for software and one for data. They're `.tex` files in `BASE Resumes`, a folder Git ignores, so you can also edit them there.
+You can keep several, such as one for software and one for data. To update one, choose **Edit** to change its lines, or **Replace** to put a new file in its place. You see the finished page first, and the old version is kept in `data/replaced`. Jobs you've already tailored keep the version they were written from.
+
+They're `.tex` files in `BASE Resumes`, a folder Git ignores, so you can also edit them there.
 
 </details>
 

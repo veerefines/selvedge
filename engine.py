@@ -630,8 +630,9 @@ def _look(pages):
     return {"margin": round(margin, 2), "type": sizes.most_common(1)[0][0] if sizes else 0, "full": round((max(first) - min(first)) / high, 2), "rows": rows}
 
 
-def build(tex, folder=None):
-    """Build a PDF. Files are only copied to `folder` on success, so the last good PDF survives a failure."""
+@lru_cache(maxsize=32)
+def _built(tex):
+    """(what build() returns, the PDF itself). Finishing a resume asks for the same few versions again and again."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         _latex(tex, tmp)
@@ -639,20 +640,23 @@ def build(tex, folder=None):
         pages, images = [p.extract_text() for p in reader.pages], sum(len(p.images) for p in reader.pages)
         layout = "\n".join(p.extract_text(extraction_mode="layout") for p in reader.pages)  # by position on the page
         look = _look(reader.pages)
-        size = (tmp / "resume.pdf").stat().st_size
-        if folder:
-            for name in ("resume.tex", "resume.pdf"):
-                shutil.copy(tmp / name, folder / name)
-    return {"pages": len(pages), "text": "\n".join(pages), "layout": layout, "images": images, "size": size, **look}
+        pdf = (tmp / "resume.pdf").read_bytes()
+    return {"pages": len(pages), "text": "\n".join(pages), "layout": layout, "images": images, "size": len(pdf), **look}, pdf
 
 
-@lru_cache(maxsize=16)
-def build_base(tex):
-    return build(tex)
+def build(tex, folder=None):
+    """Build a PDF. Files are only written to `folder` on success, so the last good PDF survives a failure."""
+    built, pdf = _built(tex)
+    if folder:
+        (folder / "resume.tex").write_text(tex)
+        (folder / "resume.pdf").write_bytes(pdf)
+    return dict(built)
 
 
 def measure(tex, items):
     """[(section, LaTeX)] -> [{"lines": printed lines, "room": characters left before it wraps again}]."""
+    if not items:
+        return []
     body = []
     for i, (section, raw) in enumerate(items):
         width = r"\textwidth" if section == "Summary" else r"\dimexpr\textwidth-11pt\relax"

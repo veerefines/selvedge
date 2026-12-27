@@ -104,7 +104,7 @@ def same(url):
 
 
 def check_lists(now=None):
-    """Bring the listed roles up to date. New ones are looked at straight away, and only strong matches ping: these lists add dozens a day."""
+    """Bring the listed roles up to date. New ones are marked until announce() has told you about them."""
     now, known = now or datetime.now(), read(STORE, {"issues": [], "roles": []})
     if known.get("listed") and now - datetime.fromisoformat(known["listed"]) < EVERY:
         return
@@ -125,7 +125,7 @@ def check_lists(now=None):
             if key in found or (name, r["note"].partition(". ")[2][:12]) in names or key in had and not had[key].get("list"):
                 continue
             names.add((name, r["note"].partition(". ")[2][:12]))
-            found[key] = {**r, **{k: had[key][k] for k in ("look", "tries") if key in had and k in had[key]}}
+            found[key] = {**r, **{k: had[key][k] for k in ("look", "tries", "new") if key in had and k in had[key]}}
     since = (now.date() - timedelta(days=RECENT)).isoformat()
     for r in old:
         if (r["list"], r["note"].partition(",")[0].partition(".")[0]) in failed and r["date"] >= since:
@@ -135,14 +135,27 @@ def check_lists(now=None):
     fresh = [r for key, r in found.items() if key not in had]
     known["roles"] = sorted([r for r in known["roles"] if not r.get("list")] + list(found.values()), key=lambda r: r["date"], reverse=True)
     first, known["listed"] = not known.get("listed"), now.isoformat(timespec="seconds")
+    if not first:
+        for r in fresh:
+            r["new"] = True
     write(STORE, known)
     if first:
         return
-    for r in fresh[:40]:
+    for r in [r for r in known["roles"] if r.get("new") and not r.get("look")][:40]:  # check() looks at the rest, some each time it runs
         look(r)
     write(STORE, known)
-    prefs = read(PREFS, {})
-    rated = [(r, match.rate(r)) for r in fresh]
+
+
+def announce():
+    """Ping once about listed roles that have been looked at since. Only strong matches: these lists add dozens a day."""
+    known, prefs = read(STORE, {"issues": [], "roles": []}), read(PREFS, {})
+    ready = [r for r in known["roles"] if r.get("new") and r.get("look")]
+    if not ready:
+        return
+    for r in ready:
+        del r["new"]
+    write(STORE, known)  # before the ping, so a failed ping can't repeat forever
+    rated = [(r, match.rate(r)) for r in ready]
     good = [(r, m) for r, m in rated if match.wanted(r, m, prefs) and (m["fit"] == "strong" or prefs.get("all"))]
     if good:
         more = f"; and {len(good) - 3} more" if len(good) > 3 else ""
@@ -174,7 +187,7 @@ def check():
     known = read(STORE, {"issues": [], "roles": []})
     found = re.findall(r"<loc>([^<]+/p/[\w-]+)</loc>\s*<lastmod>([\d-]+)", get(f"{SITE}/sitemap.xml"))
     if not found:
-        raise SystemExit("The newsletter's list of issues is empty or has changed.")
+        raise ValueError("The newsletter's list of issues is empty or has changed.")
     first = not known["issues"]
     fresh = [(url, day) for url, day in found if url not in known["issues"] and url.startswith(SITE + "/p/")]
     if first:  # start with the last week, quietly
@@ -235,7 +248,7 @@ def deadlines(now=None):
 
 
 def run():
-    for job in (deadlines, check, check_lists):  # one failing doesn't stop the other
+    for job in (deadlines, check, check_lists, announce):  # one failing doesn't stop the others
         try:
             job()
         except Exception:
