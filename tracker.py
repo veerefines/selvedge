@@ -114,7 +114,8 @@ def clean(url):
 
 
 def _name(x):
-    return x["company"].casefold(), " ".join(x["role"].split()).casefold()
+    # Punctuation differs between a sheet and a posting: "Intern, Fall (Remote)" and "Intern - Fall - Remote". C, C++ and C# don't.
+    return x["company"].casefold(), " ".join(re.findall(r"[\w+#]+", x["role"].casefold()))
 
 
 def match(rows, jobs):

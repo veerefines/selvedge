@@ -47,8 +47,8 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Research** | Company facts with sources, and keywords counted across similar postings. |
 | **ATS check** | Reads your finished PDF back in two ways, compares every line, employer, title, school and date with the original, and flags anything lost. A resume that fails is never called Ready. |
 | **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
-| **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
-| **Form filling** | Answer the usual application questions once. The extension fills them in on each form after you've checked them, and leaves sending to you. |
+| **Browser extension** | A card with one button appears on job pages, and opens Selvedge right beside the posting. It also works on postings that need a sign-in. |
+| **Form filling** | Answer the usual application questions once. One press fills them in on each form, makes or signs in to the employer's account, and leaves sending to you. |
 | **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
 | **Versions** | Every PDF you build is kept. Mark the job as applied and the open one is recorded as the one you sent. |
 | **Applications** | Every job you mark as applied, plus any you add yourself, with its stage, dates, charts and what needs your attention. A Google Sheet is optional. |
@@ -143,9 +143,9 @@ They're `.tex` files in `BASE Resumes`, a folder Git ignores, so you can also ed
 2. Choose **Load unpacked** and pick the `extension` folder here.
 3. Pin Selvedge from the puzzle piece in the toolbar.
 
-On a job posting, click the Selvedge icon, then **Tailor for this page**. To use only part of a page, select it first. Selvedge has to be running, and your jobs and versions are the same as in its own tab.
+On a job page, a small Selvedge card appears by itself with one button: **Tailor my resume** on a posting, **Autofill** on a form, **Create account & autofill** or **Sign in & autofill** where there's an account. Pressing it opens the panel, and from then on the button for the next step is there. To use only part of a posting, select it first. The × hides the card until the page is reloaded, and the toolbar icon opens the panel anywhere. Selvedge has to be running, and your jobs and versions are the same as in its own tab.
 
-The extension reads a page only when you ask, and passes its address, title and text to Selvedge. With a job's **Prep** tab open, the button adds the page you're reading, such as a Reddit thread, to your interview prep.
+Jobs are posted on thousands of sites, so Chrome will say the extension can read all of them. On each page it checks, inside the page, whether it's about a job. Nothing is read further or passed to Selvedge until you press the button. To limit it, open its **Details** in `chrome://extensions` and change **Site access**. With a job's **Prep** tab open, the button at the top adds the page you're reading, such as a Reddit thread, to your interview prep.
 
 </details>
 
@@ -155,20 +155,20 @@ The extension reads a page only when you ask, and passes its address, title and 
 <br>
 
 1. Open **Answers** in Selvedge and fill in what you want to use: contact details, work authorization, education, the voluntary questions, and any of your own. Everything is optional.
-2. On an application form, click the Selvedge icon, then **Fill this form**.
-3. Check the list, untick anything you don't want, and choose **Fill in**. If you've tailored a resume for that job, its PDF can be attached too.
-4. Look over the page and send it yourself.
+2. On an application form, press **Autofill** on the Selvedge card. Your answers go straight in, with your tailored resume if you made one for that posting.
+3. Look over the page and send it yourself. The panel lists what went in, starting with the answers Claude matched, and what's left for you.
 
-Claude only picks which saved answer fits each question. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends an application, only accepts a site's terms if you tick them in the panel, and leaves anything already filled in alone unless you choose to change it.
+Claude only picks which saved answer fits each question. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends an application, only accepts a site's terms when you press **Create Account** with them shown beside it, and leaves anything already filled in alone, except a country that isn't yours.
 
-**On Workday**, start with **Apply**, then **Apply Manually**. Each employer there needs its own account:
+**Accounts.** Workday, SuccessFactors and others want an account for each employer:
 
-- Selvedge fills in your email and a strong password made for that employer, and shows you the terms to accept. Then you press **Create Account** in the panel. Next time, it signs you in the same way.
-- The password is kept in your Mac's Keychain. You can see it under **Answers**. It's never sent to Claude and isn't in backups. On other systems, make the account on the page yourself.
-- After each step, **Save and continue** goes on and reads the next one. The last step is yours to send.
+- **Create account & autofill** puts in your details and a strong password made for that employer. Check the page, then press **Create Account** in the panel. Next time, one press signs you in.
+- The password is kept in your Mac's Keychain. You can see it under **Answers**. It's never sent to Claude and isn't in backups. This part needs a Mac.
+- If a site says no, Selvedge shows what it said and stops, so your account isn't locked by repeated tries.
+- On Workday, start with **Apply**, then **Apply Manually**. After each step, **Save and continue** goes on and fills in the next one. The last step is yours to send.
 - For the experience step, fill in **Work history** and **Schools** under **Answers**, or copy them from your resume there. Selvedge adds a block for each.
 
-It works on ordinary web forms. It has filled in Greenhouse and Lever forms and Workday's contact questions, and read the questions on Ashby. Workday's steps after the account were only tried on a stand-in, so check those closely. A form shown inside another site's page has to be opened in its own tab. For a form with several pages, choose **Fill this form** on each.
+It works on ordinary web forms. It has filled in Greenhouse and Lever forms and Workday's contact questions, and read the questions on Ashby. Making accounts, and Workday's steps after that, were only tried on stand-ins, so check those closely. On other forms with several pages, press **Autofill** on each.
 
 If you added the extension before this, press its reload button in `chrome://extensions` once.
 
@@ -231,8 +231,8 @@ Selvedge has no accounts, analytics or server of its own.
 | Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
 | Resume text, files and notes you add, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
-| Your saved form answers | Kept in this folder. When you fill in a form, its questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. What you approve goes into that form. |
-| Passwords for employers' Workday sites | Made by Selvedge and kept in your Mac's Keychain. Each only goes into its own site. |
+| Your saved form answers | Kept in this folder. When you fill in a form, its questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. The ones that fit go into that form when you press the button. |
+| Passwords for employers' sites | Made by Selvedge and kept in your Mac's Keychain. Each only goes into its own site. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your applications | Kept in this folder. If you connect a Google Sheet, it's read from Google and a copy is kept here. Never sent to Claude. |
@@ -360,8 +360,8 @@ Bug reports, ideas and code are welcome. These would help most:
 | `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `answers.py` | The form for your answers, and matching them to an application's questions. |
-| `logins.py` | Accounts on employers' Workday sites, with passwords in the Mac's Keychain. |
-| `extension/` | The Chrome side panel, and `form.js`, which reads and fills in forms. |
+| `logins.py` | Accounts on employers' sites, with passwords in the Mac's Keychain. |
+| `extension/` | The Chrome side panel, `card.js`, which spots job pages, and `form.js`, which reads and fills in forms. |
 | `test_selvedge.py` | The tests. They need LaTeX, but not Claude. |
 
 </details>

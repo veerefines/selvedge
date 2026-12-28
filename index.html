@@ -1727,7 +1727,7 @@ async function answersPage() {
       !items.length && h("button.ghost", {onclick: e => { e.target.remove(); save({resume: true}, got => { items = got.items; draw(); }, "/api/answers/" + kind); }}, "Copy from my resume")));
   }
   main.className = "panel plain"; named("Answers");
-  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open the Selvedge extension and choose Fill this form. Claude picks which of these answers each question needs, you check them, and Selvedge puts them in. It never writes an answer of its own and never sends the application."),
+  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, press Autofill on the Selvedge card. Claude picks which of these answers each question needs, Selvedge puts them in, and you check the page. It never writes an answer of its own and never sends the application."),
       h("p.quiet.small", null, "Kept on this computer. When a form is matched, Claude sees its questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
     ...data.form.map(s => h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field)))),
     past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
@@ -1740,96 +1740,106 @@ async function answersPage() {
 // The form the extension read last: {url, title, frames, fields, found, resume}. Only kept while the panel is open.
 let filling = null, heard = null;
 // Asks the extension to do something on the page, and waits for what came of it.
-const inPage = message => new Promise((ok, no) => { const stop = setTimeout(() => { heard = null; no(new Error("The page didn't answer. Choose Fill this form again.")); }, 90000);
+const inPage = message => new Promise((ok, no) => { const stop = setTimeout(() => { heard = null; no(new Error("The page didn't answer. Reload it, then try again.")); }, 90000);
   heard = got => { clearTimeout(stop); heard = null; ok(got); }; parent.postMessage(message, EXTENSION); });
 async function readForm(form) {
   if (working) { nagUntil = Date.now() + 5000; return; }
   const short = form.lists?.length && !form.grown ? await api("/api/answers").then(d => [["Work Experience", d.jobs], ["Education", d.schools]].map(([name, all]) => ({name, want: all.length, have: form.lists.find(l => l.name === name)?.have ?? Infinity})).filter(l => l.want > l.have), () => []) : [];
   if (short.length) return parent.postMessage({grow: short}, EXTENSION);  // the page needs room for each job and school first, then it's read again
-  filling = {url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, fields: form.fields.map(f => ({...f, use: true})), result: null};
-  const now = filling, before = job && (onJob(job.id) || location.hash === "#fill") ? job : null, linked = doneFor({url: now.url}), about = linked || state.jobs.find(j => j.id === before?.id);
-  now.job = about;
-  if (!linked) now.fields.filter(isResume).forEach(f => f.use = false);  // the job you had open may not be this one, so its resume isn't picked for you
+  const before = job && (onJob(job.id) || location.hash === "#fill") ? job : null, linked = doneFor({url: String(form.url)}), kind = form.step?.kind;
+  const now = filling = {url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, errors: form.errors || [], fields: form.fields, grown: form.grown, linked: !!linked, job: linked || state.jobs.find(j => j.id === before?.id), result: null};
   if (location.hash === "#fill") fillPage(); else location.hash = "fill";
   await new Promise(r => setTimeout(r));  // the page changes first
-  if (["create", "signIn"].includes(now.step?.kind)) return run("Looking at this site's account.", async () => { now.login = await api("/api/logins", {host: new URL(now.url).hostname}); if (location.hash === "#fill") fillPage(); });
-  if (now.fields.length) await run("Finding the answers this form needs.", async () => {
-    if (about && now.fields.some(isResume)) { const j = await api("/api/jobs/" + about.id), n = j.final || j.version; if (n) now.resume = {id: about.id, n}; }
-    const {found} = await api("/api/autofill", {fields: now.fields});
-    for (const a of found) { const f = now.fields.find(f => f.id === a.id); if (f) Object.assign(f, {value: a.value, from: a.from, near: a.near}); }
-    now.fields = now.fields.filter(f => f.from || !/: i (currently|still) /i.test(f.label)).filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
-    now.ready = true;
-    if (location.hash === "#fill") fillPage();
-  });
+  if (creating && form.after && kind !== "create") { const url = creating; creating = ""; await api("/api/logins", {url, made: true}).catch(() => {}); }
+  // The same page again means the site said no. Trying by itself could lock the account.
+  if (["create", "signIn"].includes(kind) && (form.after === kind || kind === "signIn" && form.after === "next")) { now.stuck = true; return fillPage(); }
+  if (now.fields.length || ["create", "signIn"].includes(kind)) run(kind === "signIn" ? "Signing in." : "Filling this in.", () => fillIn(now)); else { now.result = {done: [], not: []}; fillPage(); }
 }
-const isResume = f => f.type === "file" && /resume|résumé|\bcv\b/i.test(f.label) && !/cover/i.test(f.label);
-const move = kind => run(kind === "create" ? "Creating your account." : kind === "next" ? "Going to the next step." : "Signing in.", async () => {
-  const got = await inPage({go: kind});
+const isResume = f => f.type === "file" && /resume|résumé|\bcv\b/i.test(f.label) && !/cover/i.test(f.label), isEmail = f => /e-?mail|user ?name/i.test(f.label);
+let creating = "", said = "";  // the page an account is being made on, and what was changed just before the form was read again
+async function fillIn(now) {
+  const kind = now.step?.kind, all = []; now.stuck = false;
+  if (["create", "signIn"].includes(kind)) {
+    now.login = await api("/api/logins", {url: now.url});
+    if (kind === "create" && now.login.made && now.step.signIn) return press(now, "toSignIn");
+    if (kind === "signIn" && !now.login.saved) { now.result = {done: [], not: []}; return fillPage(); }
+  }
+  if (kind === "signIn") { const f = now.fields.find(isEmail); if (f) Object.assign(f, {value: now.login.email}); }
+  else if (now.fields.some(f => !["file", "tick"].includes(f.type))) {
+    const {found} = await api("/api/autofill", {fields: now.fields});
+    for (const a of found) { const f = now.fields.find(f => f.id === a.id); if (f) Object.assign(f, {value: a.value, from: a.from, near: a.near, guess: a.guess}); }
+  }
+  now.fields = now.fields.filter(f => f.from || !/: i (currently|still) /i.test(f.label)).filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
+  const country = !now.grown && now.fields.find(f => f.now && /^country/i.test(f.label) && !/phone|code/i.test(f.label));
+  if (country) { const was = country.now; if (await change(country)) { said = `Country changed from ${was} to ${country.value}.`; return; } }
+  if (now.job && now.fields.some(isResume)) { const j = await api("/api/jobs/" + now.job.id), n = j.final || j.version; if (n) now.resume = {id: now.job.id, n}; }
+  for (const f of now.fields) if (f.value && !f.now) all.push({id: f.id, value: f.value, near: f.near});
+  if (now.resume && now.linked) all.push(await resumeFor(now));
+  const account = now.login && {host: new URL(now.url).hostname, password: (await api("/api/logins", {url: now.url, use: true, make: kind === "create"})).password};
+  await put(now, all, account);
+  if (kind === "signIn" && !now.result.not.length) return press(now, "signIn");
+}
+async function resumeFor(now) {
+  const res = await fetch(`/jobs/${now.resume.id}/versions/${now.resume.n}/resume.pdf`); if (!res.ok) throw new Error("The resume PDF couldn't be opened.");
+  const data = await new Promise(async done => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(await res.blob()); }), file = now.fields.find(isResume);
+  file.value = `Your ${now.job.company} resume, version ${now.resume.n}`;
+  return {id: file.id, value: {data, name: /filename="?([^";]+)/.exec(res.headers.get("Content-Disposition"))?.[1] || "Resume.pdf"}};
+}
+// Puts answers in, and keeps count of what the page took.
+async function put(now, all, account) {
+  const got = all.length || account ? await inPage({fill: all, account}) : [], had = now.result || {done: [], not: []};
+  if ((all.length || account) && !got.length) throw new Error("That page has changed since it was read, so nothing was filled in. Reload the page, then try again.");
+  const tried = all.map(a => now.fields.find(f => f.id === a.id)), ok = f => got.some(d => d.id === f.id && d.ok);
+  now.result = {done: [...had.done, ...tried.filter(ok)], not: [...had.not.filter(f => !tried.includes(f)), ...tried.filter(f => !ok(f))]};
+  if (account && !got.some(d => d.id === "account")) now.result.not.push({label: "Password", value: "It's under Answers, if you want to put it in yourself."});
+  if (location.hash === "#fill") fillPage();
+}
+// Changing one answer can change which questions there are, so they're read again.
+async function change(f) { const [got] = await inPage({fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: []}, EXTENSION), 800); return !!got?.ok; }
+async function press(now, kind) {
+  if (kind === "create") creating = now.url;
+  const got = await inPage({go: kind, terms: now.step.terms || ""});
   if (!got.moved) throw new Error(got.errors.length ? `The page says: ${got.errors.join(" ")}` : "Nothing happened on the page. Press the button there instead.");
-  filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("h1", null, "Fill this form"), h("p.quiet", {role: "status"}, "Reading the next step…")));
-});
-// Workday wants an account for each employer. The password is made here and never shown to Claude.
-function accountPage(now, top) {
-  const site = new URL(now.url).hostname, making = now.step.kind === "create", {email, saved} = now.login, terms = now.step.terms;
-  if (now.entered) return top(h("p.notice", {role: "status", style: "background:var(--mint)"}, h("b", null, "Filled in. "), making ? "Check the page, then create your account." : "Check the page, then sign in."),
-    h("button", {"data-go": "", onclick: () => move(now.step.kind)}, making ? "Create Account" : "Sign In"), h("p.quiet.small", null, `This presses the same button on ${site}. If it asks you to confirm your email, do that, then choose Fill this form again.`));
-  const agree = h("input", {type: "checkbox", onchange: () => go.disabled = !!terms && making && !agree.checked});
-  const go = h("button", {"data-go": "", disabled: !!terms && making, onclick: () => run("Filling in your account.", async () => {
-    const {password} = await api("/api/logins", {host: site, use: true, make: making}), box = now.fields.find(f => /e-?mail|user ?name/i.test(f.label));
-    const done = await inPage({fill: box ? [{id: box.id, value: email}] : [], account: {host: site, password, agree: making && agree.checked}});
-    if (!done.some(d => d.id === "account") || box && !done.some(d => d.id === box.id && d.ok)) throw new Error("The page didn't take all of it. Finish it there. The password is under Answers.");
-    now.entered = true; if (location.hash === "#fill") fillPage(); })}, "Fill this in");
-  if (making && saved) return top(h("p", null, `Selvedge already has a password for ${site}, so you probably have an account there.`), h("button", {"data-go": "", onclick: () => move("toSignIn")}, "Go to Sign In"), h("p.quiet.small", null, "If making the account never finished, remove it under ", h("a", {href: "#answers"}, "Answers"), " and choose Fill this form again."));
-  if (!making && !saved) return top(h("p", null, `Selvedge has no password for ${site}. Sign in on the page, then choose Fill this form again. If you have no account there yet, choose Create Account on the page first.`));
-  top(h("p.quiet", null, making ? `${site} needs an account before you can apply.` : `Sign in to ${site}.`), h("ul", null, h("li.claim", null, h("b", null, "Email"), h("br"), email),
-      h("li.claim", null, h("b", null, "Password"), h("br"), making ? "A strong one made for this site only. It's kept in your Mac's Keychain, and you can see it under Answers." : "The one saved for this site"),
-      making && terms && h("li.claim", null, h("label.row", {style: "flex-wrap:nowrap;align-items:start"}, agree, h("span", null, terms)), h("p.quiet.small", null, "These are the site's terms. Read them on the page. Ticking this ticks it there."))), go);
+  filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("h1", null, "Autofill"), h("p.quiet", {role: "status"}, "Reading the next page…")));
 }
 function fillPage() {
-  const now = filling; main.className = "panel plain"; named("Fill this form");
-  const top = (...more) => main.replaceChildren(h("div.stack", null, h("h1", null, "Fill this form"), h("div.errors"), ...more));
+  const now = filling; main.className = "panel plain"; named("Autofill");
+  const top = (...more) => main.replaceChildren(h("div.stack", null, h("h1", null, "Autofill"), h("div.errors"), ...more));
   const yours = h("a", {href: "#answers"}, "your answers");
-  if (!now) return top(h("p", null, "Open an application form in Chrome, click the Selvedge icon, then choose Fill this form. It uses ", yours, "."));
-  if (now.login) return accountPage(now, top);
-  const on = now.step?.kind === "next" && h("div.row", null, h("button.ghost", {onclick: () => move("next")}, "Save and continue"), h("span.quiet.small", null, "Presses the same button on the page"));
-  if (!now.fields.length && on) return top(h("p", null, "There's nothing left to fill in on this step. Check the page, then go on."), on);
-  const sent = () => { const applied = now.job && state.jobs.find(j => j.id === now.job.id)?.applied;
-    return [now.job && !applied && h("div.row", null, h("button.ghost", {onclick: () => run("Saving.", async () => { await api(`/api/jobs/${now.job.id}/applied`, {applied: true}); sheetOld(); await refresh(); if (location.hash === "#fill") fillPage(); })}, `I've sent it, mark ${now.job.company} as applied`)), applied && h("p.small", null, `${now.job.company} is marked as applied.`)]; };
-  if (!now.fields.length && now.step?.kind === "last") return top(h("p", null, "This is the last step. Look everything over on the page, then send it there yourself."), sent());
-  if (!now.fields.length) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge can't reach from here. Open it in its own tab, click the Selvedge icon there, then choose Fill this form." : "There are no empty questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "");
-  if (!now.ready) return top(h("p.quiet", null, `${count(now.fields.length, "question")} on ${host(now.url)}, matched to `, yours, "."));
-  const set = now.fields.filter(f => f.now), found = now.fields.filter(f => f.from && !f.now), file = now.resume && now.fields.find(isResume), ticks = now.fields.filter(f => f.type === "tick" || f.type === "file" && f !== file), left = now.fields.filter(f => !f.from && f !== file && !ticks.includes(f));
-  const sending = () => [...found.filter(f => f.use), ...left.filter(f => f.typed?.trim())];
-  const go = h("button", {"data-go": "", onclick: () => send()}), label = () => { const n = sending().length + (file?.use ? 1 : 0); go.textContent = n ? `Fill in ${count(n, "answer")}` : "Fill in"; go.disabled = !n; };
-  const tick = (f, ...say) => h("li.claim", null, h("label.row", {style: "flex-wrap:nowrap;align-items:start"}, h("input", {type: "checkbox", checked: f.use, onchange: e => { f.use = e.target.checked; label(); }}), h("span", {style: "min-width:0;overflow-wrap:anywhere"}, say)));
-  const answer = (f, i) => { const props = {id: "f" + i, onchange: e => { f.typed = e.target.value; label(); }, oninput: e => { f.typed = e.target.value; label(); }};
+  if (!now) return top(h("p", null, "Open a job's application form in Chrome and press the button on the Selvedge card. It uses ", yours, "."));
+  const kind = now.step?.kind, site = host(now.url), account = ["create", "signIn"].includes(kind), {done, not} = now.result || {done: [], not: []};
+  if (now.stuck) return top(h("div.notice.error", {role: "alert"}, h("p", null, now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`), h("p", null, kind === "signIn" ? "If it asked you to confirm your email, do that first." : "Check what it asks for on the page.")),
+    h("button", {"data-go": "", onclick: () => run("Filling this in.", () => fillIn(now))}, "Try again"), h("p.small.quiet", null, "The password Selvedge uses here is under ", yours, "."));
+  if (!now.result) return top(h("p.quiet", null, `Putting `, yours, ` into ${site}. Claude matches the questions that aren't plain.`));
+  if (kind === "signIn" && !now.login?.saved) return top(h("p", null, `Selvedge has no password for ${site} yet. If you have an account, sign in on the page, and Selvedge fills in what comes next. If not, choose to create an account there.`));
+  if (!now.fields.length && !kind) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge couldn't read. Open it in its own tab." : "There are no empty questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "");
+  const left = now.fields.filter(f => !f.now && !done.includes(f) && !not.includes(f)), ticks = left.filter(f => ["tick", "file"].includes(f.type) && f.label !== now.step?.terms), ask = left.filter(f => !["tick", "file"].includes(f.type)), set = now.fields.filter(f => f.now);
+  const typed = () => ask.filter(f => f.typed?.trim()), applied = now.job && state.jobs.find(j => j.id === now.job.id)?.applied;
+  const putTyped = async () => { const mine = typed(); for (const f of mine) if (f.keep) await api("/api/answers", {question: f.label, answer: f.typed}); mine.forEach(f => f.value = f.typed.trim()); if (mine.length) await put(now, mine.map(f => ({id: f.id, value: f.value}))); };
+  // One button, for whatever comes next.
+  const go = h("button", {"data-go": ""}), next = () => {
+    const [text, says, task] = kind === "create" ? ["Create Account", "Creating your account.", async () => { await putTyped(); await press(now, "create"); }] : kind === "signIn" ? ["Sign In", "Signing in.", () => press(now, "signIn")]
+      : kind === "next" ? ["Save and continue", "Going to the next step.", async () => { await putTyped(); await press(now, "next"); }] : typed().length ? [`Fill in ${count(typed().length, "more answer")}`, "Filling this in.", putTyped]
+      : now.job && !applied ? [`I've sent it, mark ${now.job.company} as applied`, "Saving.", async () => { await api(`/api/jobs/${now.job.id}/applied`, {applied: true}); sheetOld(); await refresh(); if (location.hash === "#fill") fillPage(); }] : [];
+    go.hidden = !text; go.textContent = text || ""; go.onclick = () => run(says, task); };
+  const answer = (f, i) => { const props = {id: "f" + i, onchange: e => { f.typed = e.target.value; next(); }, oninput: e => { f.typed = e.target.value; next(); }};
     return h("li.claim.stack", null, h("label.field", {htmlFor: "f" + i}, f.label), f.options.length ? h("select", {...props, style: "width:100%"}, h("option", {value: ""}, "Leave blank"), f.options.map(o => h("option", {value: o, selected: o === f.typed}, o)))
         : f.long ? h("textarea", {...props, rows: 3, value: f.typed || "", ...(f.max && {maxLength: f.max})}) : h("input", {...props, type: f.type === "date" ? "date" : "text", value: f.typed || "", ...(f.max && {maxLength: f.max})}),
       h("label.row.small", null, h("input", {type: "checkbox", checked: !!f.keep, onchange: e => f.keep = e.target.checked}), "Save to my answers for next time")); };
-  const send = () => run("Filling in the form.", async () => {
-    const answers = sending(), all = answers.map(f => ({id: f.id, value: f.typed?.trim() || f.value, near: f.near}));
-    for (const f of answers) if (f.keep) await api("/api/answers", {question: f.label, answer: f.typed});
-    if (file?.use) { const res = await fetch(`/jobs/${now.resume.id}/versions/${now.resume.n}/resume.pdf`); if (!res.ok) throw new Error("The resume PDF couldn't be opened.");
-      const data = await new Promise(async done => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(await res.blob()); });
-      all.push({id: file.id, value: {data, name: /filename="?([^";]+)/.exec(res.headers.get("Content-Disposition"))?.[1] || "Resume.pdf"}}); }
-    const done = await inPage({fill: all});
-    if (!done.length) throw new Error("That page has changed since it was read, so nothing was filled in. Choose Fill this form again.");
-    now.result = {ok: done.filter(d => d.ok).length, not: all.filter(a => !done.some(d => d.id === a.id && d.ok)).map(a => now.fields.find(f => f.id === a.id))};
-    if (location.hash === "#fill") fillPage();
-  });
-  if (now.result) return top(h("p.notice", {role: "status", style: "background:var(--mint)"}, h("b", null, `${count(now.result.ok, "answer")} filled in. `), now.step ? "Check each one on the page." : "Check each one on the page, then send the form yourself."),
-      now.result.not.length > 0 && h("section.part", null, h("h2", null, "Couldn't be filled in"), h("p.quiet.small", null, "Fill these in on the page."), h("ul", null, now.result.not.map(f => h("li.claim", null, f.label, f.typed || f.value ? h("p.quiet.small", null, f.typed || f.value) : "")))),
-      [...left.filter(f => !f.typed?.trim()), ...ticks].length > 0 && h("section.part", null, h("h2", null, "Still yours to answer"), h("ul", null, [...left.filter(f => !f.typed?.trim()), ...ticks].map(f => h("li.claim", null, f.label)))),
-      h("p.small.quiet", null, now.step?.kind === "next" ? "Once the page is right, go on to the next step. It's read as soon as it opens." : "If the form has another page, go to it and choose Fill this form again."), on,
-      now.step?.kind !== "next" && sent());
-  label();
-  const change = f => run("Changing it on the page.", async () => { const [got] = await inPage({fill: [{id: f.id, value: f.value, change: true}]}); if (!got?.ok) throw new Error("That couldn't be changed. Change it on the page."); setTimeout(() => parent.postMessage({grow: []}, EXTENSION), 800); });  // it can change which questions there are, so they're read again
-  top(set.length > 0 && h("div.notice", null, h("b", null, "Already set on the form"), set.map(f => h("p", null, `${f.label}: ${f.now}. You saved ${f.from.answer}. `, h("button.text", {onclick: () => change(f)}, `Change it to ${f.value}`)))),
-    h("p.quiet", null, `Check these before they go into the form on ${host(now.url)}. They come from `, yours, "."), go,
-    file && h("ul", null, tick(file, h("b", null, file.label), h("br"), `Your ${now.job.company} resume, version ${now.resume.n}`)),
-    found.length > 0 && h("section.part", null, h("h2", null, "From your answers"), h("ul", null, found.map(f => tick(f, h("b", null, f.label), h("br"), f.value, f.from.answer !== f.value && h("span.quiet.small", {style: "display:block"}, `You saved: ${f.from.question} ${f.from.answer}`))))),
-    left.length > 0 && h("section.part", null, h("h2", null, "Not in your answers"), h("p.quiet.small", null, "Answer them here, or on the page."), h("ul", null, left.map(answer))),
-    ticks.length > 0 && h("section.part", null, h("h2", null, "Do these on the page"), h("ul", null, ticks.map(f => h("li.claim", null, f.label)))));
+  const list = (title, note, fields, more) => fields.length > 0 && h("section.part", null, h("h2", null, title), note && h("p.quiet.small", null, note), h("ul", null, fields.map(more || (f => h("li.claim", null, h("b", null, f.label), h("br"), f.value, f.from && f.from.answer !== f.value && h("span.quiet.small", {style: "display:block"}, `You saved: ${f.from.question} ${f.from.answer}`))))));
+  const guessed = done.filter(f => f.guess), plain = done.filter(f => !f.guess), attach = now.resume && !now.linked && left.find(isResume), note = said; said = "";
+  next();
+  top(h("p.notice", {role: "status", style: "background:var(--mint)"}, h("b", null, kind === "create" ? "Your new account is filled in. " : done.length ? `${count(done.length, "answer")} filled in. ` : kind === "last" ? "This is the last step. " : "Nothing to fill in here. "), note, note && " ",
+      kind === "create" ? "The password was made for this site only, and it's kept in your Mac's Keychain." : kind === "next" ? "Check the page, then go on." : "Look the page over, then send it there yourself."),
+    kind === "create" && now.step.terms && h("p.small", null, "Creating the account accepts this site's terms: ", h("b", null, `“${now.step.terms}”`), " Read them on the page first."), go,
+    list("Check these", "Claude matched them to your answers.", guessed),
+    list("Couldn't be filled in", "Fill these in on the page.", not),
+    attach && h("section.part", null, h("h2", null, "Resume"), h("button.text", {onclick: () => run("Attaching it.", async () => put(now, [await resumeFor(now)]))}, `Attach your ${now.job.company} resume, version ${now.resume.n}`)),
+    set.length > 0 && h("section.part", null, h("h2", null, "Already set on the form"), set.map(f => h("p", null, `${f.label}: ${f.now}. You saved ${f.from.answer}. `, h("button.text", {onclick: () => run("Changing it on the page.", async () => { if (!await change(f)) throw new Error("That couldn't be changed. Change it on the page."); })}, `Change it to ${f.value}`)))),
+    list("Not in your answers", "Answer them here, or on the page.", ask, answer),
+    list("Do these on the page", "", ticks, f => h("li.claim", null, f.label)),
+    plain.length > 0 && h("details.part", null, h("summary", null, `${count(plain.length, "answer")} from your saved ones`), h("ul", null, plain.map(f => h("li.claim", null, h("b", null, f.label), h("br"), f.value)))),
+    applied && kind !== "create" && kind !== "next" && h("p.small", null, `${now.job.company} is marked as applied.`));
 }
 
 // ---------- start ----------
@@ -1959,7 +1969,7 @@ addEventListener("beforeunload", e => { const w = job?.writing, sent = (job?.ans
   if (w && w.text !== w.start || Object.values(job?.typed || {}).some(t => t.text.trim() && !sent.includes(t.text.trim()))) e.preventDefault(); });
 // The panel's button adds the page to your prep while that's what you're looking at.
 const prepping = () => tab === "Prep" && job && job.draft && (job.final || job.version) && onJob(job.id);
-function tellPanel(ready) { if (parent !== window) parent.postMessage(ready || (prepping() ? "prep" : "job"), EXTENSION); }
+function tellPanel(ready) { if (parent !== window) parent.postMessage(ready || (prepping() ? "prep" : location.hash === "#fill" ? "fill" : "job"), EXTENSION); }
 // In the browser extension's side panel. It hands over a page's address and text, or a form's questions, and fills in what's sent back.
 if (parent !== window) {
   document.body.classList.add("inpanel");

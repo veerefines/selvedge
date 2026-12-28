@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- A stand-in for a SuccessFactors sign-up, sign-in and form. test_selvedge.py opens it in Chrome as *.successfactors.com. -->
+<meta charset="utf-8"><title>Career Opportunities</title>
+<header><form><input type="search" name="q"><button>Search</button></form></header>
+<main id="main"></main><pre id="out"></pre>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), at = new URLSearchParams(location.search).get("step") || "create", log = JSON.parse(sessionStorage.log || "[]");
+const say = (...what) => { log.push(what.join(" ")); sessionStorage.log = JSON.stringify(log); };
+let to = step => location.search = `?company=ACME&step=${step}`;
+const row = (id, name, type = "text", more = "") => `<p><label for="${id}">${name}: <span>*</span></label> <input id="${id}" type="${type}" ${more}></p>`;
+const pages = {
+  create() { $("main").innerHTML = `<h1>Career Opportunities: Create an Account</h1><a href="?company=ACME&step=signIn">Please sign in</a><form id="f">${row("email", "Email Address")}${row("again", "Retype Email Address")}${row("pw", "Choose Password", "password", "maxlength=18")}<ul><li>Password must not be longer than 18 characters.</li></ul>${row("pw2", "Retype Password", "password", "maxlength=18")}${row("first", "First Name")}${row("last", "Last Name")}
+      <p><label for="land">Country/Region of Residence:*</label> <select id="land"><option value="">Select</option><option>India</option><option>United States</option></select></p><p><input type="checkbox" id="news" checked><label for="news">Hear more about career opportunities</label></p>
+      <p><input type="checkbox" id="terms"><label for="terms">I accept the data privacy statement.</label></p><div class="error" id="err" role="alert"></div><button type="submit">Create Account</button></form>`;
+    if (sessionStorage.no) $("err").textContent = sessionStorage.no;
+    $("f").onsubmit = e => { e.preventDefault(); const v = id => $(id).value, bad = !v("email") || v("email") !== v("again") ? "Emails don't match." : v("pw").length > 18 || v("pw") !== v("pw2") || !/[a-z]/.test(v("pw")) || !/[A-Z]/.test(v("pw")) || !/\d/.test(v("pw")) ? "Check your password." : !v("first") || !v("land") ? "Fill in everything." : !$("terms").checked ? "Accept the statement." : "";
+      if (bad) return $("err").textContent = bad;
+      if (!sessionStorage.tried && location.hash === "#fussy") { sessionStorage.tried = 1; sessionStorage.no = "Something went wrong, try again."; return location.reload(); }  // a site that answers with the same page
+      delete sessionStorage.no; say("account", v("email"), v("first"), v("last"), v("land"), "news", $("news").checked); to("signIn"); }; },
+  signIn() { $("main").innerHTML = `<h1>Sign In</h1><form id="f">${row("user", "Email Address")}${row("pw", "Password", "password")}<div role="alert" id="err"></div><button>Sign In</button></form>`;
+    $("f").onsubmit = e => { e.preventDefault(); say("signed in", $("user").value, $("pw").value.length); to(sessionStorage.locked ? "signIn" : "form"); }; },
+  form() { $("main").innerHTML = `<h1>Apply: Software Intern</h1><iframe src="https://ads.example.com/careers/1" width="400" height="300"></iframe><form id="f">${row("first", "First Name")}${row("last", "Last Name")}${row("phone", "Phone Number")}${row("cv", "Resume", "file")}${row("why", "Why us?")}<button>Submit</button></form>`;
+    $("f").onsubmit = e => { e.preventDefault(); say("SENT"); }; },
+};
+if (location.hostname.startsWith("ads.")) $("main").innerHTML = '<script type="application/ld+json">{"@type": "JobPosting"}<' + "/script>" + row("email", "Email Address") + row("cv", "Resume", "file"); else pages[at]();
+</script>
+<script>FORM_JS</script>
+<script>DRIVE</script>

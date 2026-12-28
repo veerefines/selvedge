@@ -1,29 +1,37 @@
-"""Sign-ins for employers' own application sites, such as Workday, where each employer needs an account. The passwords are made here,
+"""Sign-ins for employers' own application sites, such as Workday and SuccessFactors, where each employer needs an account. The passwords are made here,
 one per employer, and kept in the Mac's Keychain. Only the site and email are kept in Selvedge's folder. Nothing here goes to Claude."""
 import re
 import secrets
 import string
 import subprocess
+from urllib.parse import parse_qs, urlsplit
 
 from engine import ResumeError
 
-SITES = (".myworkdayjobs.com", ".myworkdaysite.com")
 SIGNS = "!#%+-_"  # none that mean something to the security program's own command line
 KEYCHAIN = []  # tests use one of their own
 
 
 def site(host):
-    """The host if it's an employer's Workday site. The browser says which page it is, so this decides where a password may go."""
-    host = str(host).lower()
-    if not re.fullmatch(r"[a-z0-9.-]+", host) or not host.endswith(SITES):
-        raise ResumeError("Selvedge only makes accounts on Workday sites.")
+    """The name a sign-in is kept under: the site's address, then the employer where several share one."""
+    if not re.fullmatch(r"([a-z0-9-]+\.)+[a-z]{2,}(/[\w-]{1,60})?", str(host)):
+        raise ResumeError("Selvedge can't make an account on this site. Make it on the page instead.")
     return host
 
 
+def place(url):
+    """site() for a page. Each one gets a password of its own, so a site can only ever be given its own."""
+    u = urlsplit(str(url))
+    host, query = (u.hostname or "").lower(), parse_qs(u.query)
+    shared = ((query.get("company") or query.get("career_company") or [""])[0] if re.search(r"\.(successfactors|sapsf)\.(com|eu)$", host)
+              else (re.search(r"/recruiting/([^/]+)", u.path) or ["", ""])[1] if host.endswith(".myworkdaysite.com") else "")
+    return site((host if u.scheme == "https" else "") + (f"/{shared}" if re.fullmatch(r"[\w-]{1,60}", shared) else ""))
+
+
 def make():
-    """20 characters with one of each kind Workday asks for."""
+    """16 characters with one of each kind. SuccessFactors takes no more than 18."""
     kinds = (string.ascii_lowercase, string.ascii_uppercase, string.digits, SIGNS)
-    chars = [secrets.choice(k) for k in kinds] + [secrets.choice("".join(kinds)) for _ in range(16)]
+    chars = [secrets.choice(k) for k in kinds] + [secrets.choice("".join(kinds)) for _ in range(12)]
     secrets.SystemRandom().shuffle(chars)
     return "".join(chars)
 
