@@ -1,4 +1,4 @@
-"""Reads the user's application tracker, a Google Sheet shared by link, and adds it up. Never writes to it. No AI."""
+"""Adds up the user's applications: the ones marked in Selvedge, and a Google Sheet shared by link if they keep one. Never writes to the sheet. No AI."""
 import csv
 import http.client
 import io
@@ -9,6 +9,7 @@ import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
 from statistics import median, quantiles
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from engine import ResumeError
 
@@ -19,6 +20,11 @@ USEFUL = {"resume": "Resume Version", "url": "Job URL", "apply_url": "Applicatio
           "interview": "Interview Date"}
 DATES = ("date", "oa_received", "oa_due", "oa_done", "interview_received", "interview")
 FORMATS = ("%m/%d/%Y", "%m/%d/%y", "%Y-%m-%d", "%b %d, %Y", "%d %b %Y")
+# The stages Selvedge offers, in order, in the words the rest of this file looks for, and the dates that say one was reached.
+STAGES = {"Application Sent": (), "OA Received": ("oa_received",), "OA Completed": ("oa_done",), "Interview Received": ("interview_received",),
+          "Interview Scheduled": ("interview",), "Interview Completed": (), "Offer": (), "Rejected": ("rejected",), "Withdrawn": ()}
+STAMPED = {"OA Received": "oa_received", "OA Completed": "oa_done", "Interview Received": "interview_received", "Interview Scheduled": "interview_received",
+           "Interview Completed": "interview", "Rejected": "rejected"}  # the date that's today when a stage is reached
 # Read when the sheet has them, without a word when it doesn't.
 EXTRA = {"source": "Source"}
 # A rejection's date is often only written in these. The date is kept, the rest of the text never is.
@@ -41,7 +47,7 @@ def fetch(link):
     """The tab a sheet link points to, as CSV text."""
     sheet, tab = re.match(r"https://docs\.google\.com/spreadsheets/d/([\w-]+)", link), re.search(r"[?&#]gid=(\d+)", link)
     if not sheet or not tab:
-        raise ResumeError("The link in data/sheet.json has to be a Google Sheets link to one tab, ending in gid= and a number.")
+        raise ResumeError("That has to be a Google Sheets link to one tab, ending in gid= and a number. Open the tab and copy the address from your browser's address bar.")
     url = f"https://docs.google.com/spreadsheets/d/{sheet[1]}/export?format=csv&gid={tab[1]}"
     private = "Google didn't let Selvedge read the sheet. Check that it's still shared with anyone who has the link, and that the tab still exists."
     try:
@@ -97,14 +103,26 @@ def _once(pairs):
     return {k: v[0] for k, v in seen.items() if len(v) == 1}
 
 
+def clean(url):
+    """One posting's address without the tracking added to it. index.html does the same."""
+    try:
+        u = urlsplit(url.strip())
+        query = urlencode([(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if not re.fullmatch(r"utm_.*|gh_src|lever-source.*|source|src|ref", k, re.I)])
+    except ValueError:
+        return url.strip()
+    return urlunsplit((u.scheme, u.netloc.lower(), re.sub(r"/(?:apply|application)?/?$", "", u.path), query, u.fragment if "/" in u.fragment else ""))
+
+
+def _name(x):
+    return x["company"].casefold(), " ".join(x["role"].split()).casefold()
+
+
 def match(rows, jobs):
     """Link rows to Selvedge jobs by posting link, then company and role. Anything ambiguous stays unlinked.
     jobs: [{"id", "url", "company", "role", "resume"}], where resume is the base of the version marked final, or ""."""
-    link = lambda u: u.strip().rstrip("/")
-    name = lambda x: (x["company"].casefold(), " ".join(x["role"].split()).casefold())
     rows, by_id, found = [{**r, "job": ""} for r in rows], {j["id"]: j for j in jobs}, {}
-    for of_job, of_row in ((lambda j: {link(j["url"])}, lambda r: {link(r["url"]), link(r["apply_url"])}),
-                           (lambda j: {name(j)}, lambda r: {name(r)})):
+    for of_job, of_row in ((lambda j: {clean(j["url"])}, lambda r: {clean(r["url"]), clean(r["apply_url"])}),
+                           (lambda j: {_name(j)}, lambda r: {_name(r)})):
         theirs = _once((k, j["id"]) for j in jobs for k in of_job(j))
         ours = _once((k, n) for n, r in enumerate(rows) for k in of_row(r))
         for key in theirs.keys() & ours.keys():
@@ -115,6 +133,33 @@ def match(rows, jobs):
         rows[n]["resume"] = rows[n]["resume"] or by_id[job_id]["resume"]
         rows[n]["tailored"] = by_id[job_id].get("tailored", "")
     return rows
+
+
+def moved(entry, stage, today, stamp=True):
+    """An application at a new stage, with the day it got there. Going back a stage takes back the dates of the later ones, so a slip isn't counted.
+    stamp: False for one that happened earlier, on a day nobody has said."""
+    names, ended = list(STAGES), ("Rejected", "Withdrawn")
+    later = [d for s in (ended if stage in ended else names[names.index(stage) + 1:]) for d in STAGES[s]]
+    entry = {k: v for k, v in entry.items() if k not in later}
+    day = STAMPED.get(stage)
+    return {**entry, "stage": stage, **({day: entry.get(day) or today} if day and stamp else {})}
+
+
+def together(rows, own):
+    """The sheet's rows and the ones marked in Selvedge, each application once. The sheet's version of it wins."""
+    def by_link(o, r):
+        return o["url"] and clean(o["url"]) in (clean(r["url"]), clean(r["apply_url"]))
+
+    def by_name(o, r):  # one company often has several openings with one title, so different links need the same week too
+        near = not (o["date"] and r["date"]) or abs(date.fromisoformat(o["date"]) - date.fromisoformat(r["date"])).days <= 7
+        return _name(o) == _name(r) and (near or not o["url"] or not (r["url"] or r["apply_url"]))
+    left, own = list(rows), list(own)
+    for same in (by_link, by_name):  # every link first, so a name can't take the row that's another one's
+        for o in list(own):
+            if twin := next((r for r in left if same(o, r)), None):
+                left.remove(twin)
+                own.remove(o)
+    return rows + own
 
 
 ENOUGH = 20  # answered or long-quiet applications a resume needs before it's compared
@@ -280,7 +325,7 @@ def insights(rows, today):
     named = sum(bool(r["resume"]) for r in rows)
     if len(rows) >= 20 and 2 * named < len(rows):
         add("Your resumes can't be compared yet", f"The resume used is known for {named} of {len(rows)} applications. "
-            "Fill in Resume Version as you apply, or mark a final version in Selvedge, and this page can show which one gets answers.")
+            "Fill in Resume Version as you apply, or mark jobs as applied in Selvedge, and this page can show which one gets answers.")
     return out
 
 
@@ -288,7 +333,7 @@ def summary(rows, today):
     """Totals, insights and what needs attention, from enriched rows."""
     total = lambda check: sum(map(check, rows))
     monday = (today - timedelta(today.weekday())).isoformat()
-    todo = [{**{k: r[k] for k in ("company", "role", "url")}, "what": "interview" if r["outcome"] == "talk" else "assessment",
+    todo = [{**{k: r[k] for k in ("company", "role", "url", "stage", "oa_due", "interview")}, "own": r.get("own", ""), "what": "interview" if r["outcome"] == "talk" else "assessment",
              "due": r["interview"] if r["outcome"] == "talk" else r["oa_due"], "done": "" if r["outcome"] == "talk" else r["oa_done"]}
             for r in rows if r["stage"].casefold() in ("oa received", "interview received", "interview scheduled")]
     return {

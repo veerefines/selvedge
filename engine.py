@@ -584,8 +584,12 @@ def _tex_folders(exe):
     return [p for p in found if not Path.home().is_relative_to(p)]
 
 
+def has_latex():
+    return str(LOCAL_TEX or "") or shutil.which("pdflatex") or ""
+
+
 def _latex(tex, folder):
-    exe = str(LOCAL_TEX or "") or shutil.which("pdflatex")
+    exe = has_latex()
     if not exe:
         raise ResumeError("LaTeX isn't installed, so PDFs can't be built. Run setup.sh.")
     (folder / "resume.tex").write_text(tex)

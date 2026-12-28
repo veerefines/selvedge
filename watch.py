@@ -1,10 +1,13 @@
-"""Sends Mac notifications: new roles in the Direct Consideration newsletter and on public SWE job lists, and assessments and interviews coming up in your sheet.
+"""Sends Mac notifications: new roles in the Direct Consideration newsletter and on public SWE job lists, and assessments and interviews coming up.
 
 python watch.py            check once (launchd runs this every 10 minutes)
+python watch.py now        check once without notifications, and read the postings found. Works without install, and on Linux
 python watch.py install    start checking in the background, also after a restart
 python watch.py uninstall  stop
 """
+import fcntl
 import gzip
+import http.client
 import io
 import json
 import os
@@ -14,18 +17,21 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import traceback
 import urllib.error
 import urllib.request
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import match
+import postings
 import tracker
-from app import DATA, read, write
+from app import DATA, every_application, read, write
 from engine import ResumeError
 from postings import _without, text
 
@@ -106,10 +112,11 @@ def same(url):
     return re.sub(r"^www\.", "", parts.netloc.lower()) + re.sub(r"/(?:apply|application)?/?$", "", parts.path) + "?" + "&".join(ids)
 
 
-def check_lists(now=None):
-    """Bring the listed roles up to date. New ones are marked until announce() has told you about them."""
+def check_lists(now=None, quiet=False):
+    """Bring the listed roles up to date. New ones are marked until announce() has told you about them.
+    quiet: read the lists now, and leave nothing to announce. Returns whether any could be read."""
     now, known = now or datetime.now(), read(STORE, {"issues": [], "roles": []})
-    if known.get("listed") and now - datetime.fromisoformat(known["listed"]) < EVERY:
+    if not quiet and known.get("listed") and now - datetime.fromisoformat(known["listed"]) < EVERY:
         return
     had = {same(r["url"]): r for r in known["roles"]}
     old = [r for r in known["roles"] if r.get("list")]
@@ -119,7 +126,7 @@ def check_lists(now=None):
             rows = listed(get(url), whose, kind, now.date())
             if not rows:
                 raise ValueError("no roles")
-        except (OSError, ValueError, KeyError, TypeError) as e:  # one list being down or changed doesn't lose what it had
+        except (OSError, ValueError, KeyError, TypeError, http.client.HTTPException) as e:  # one list being down or changed doesn't lose what it had
             print(f"{now:%Y-%m-%d %H:%M} couldn't read {url}: {e!r}")
             failed.add((whose, kind))
             continue
@@ -134,19 +141,20 @@ def check_lists(now=None):
         if (r["list"], r["note"].partition(",")[0].partition(".")[0]) in failed and r["date"] >= since:
             found.setdefault(same(r["url"]), r)
     if len(failed) == len(LISTS):
-        return
+        return False
     fresh = [r for key, r in found.items() if key not in had]
     known["roles"] = sorted([r for r in known["roles"] if not r.get("list")] + list(found.values()), key=lambda r: r["date"], reverse=True)
     first, known["listed"] = not known.get("listed"), now.isoformat(timespec="seconds")
-    if not first:
+    if not first and not quiet:
         for r in fresh:
             r["new"] = True
     write(STORE, known)
-    if first:
-        return
+    if first or quiet:
+        return True
     for r in [r for r in known["roles"] if r.get("new") and not r.get("look")][:40]:  # check() looks at the rest, some each time it runs
         look(r)
     write(STORE, known)
+    return True
 
 
 def announce():
@@ -241,7 +249,8 @@ def look(role):
             role["look"] = {"asked": [], "place": ""}
 
 
-def check():
+def check(quiet=False):
+    """Read the newsletter's new issues. quiet: only save their roles, without a notification or reading the postings."""
     known = read(STORE, {"issues": [], "roles": []})
     found = re.findall(r"<loc>([^<]+/p/[\w-]+)</loc>\s*<lastmod>([\d-]+)", get(f"{SITE}/sitemap.xml"))
     if not found:
@@ -254,7 +263,7 @@ def check():
         new = [{**r, "issue": url, "date": day} for r in roles(get(url))]
         known["roles"], known["issues"] = new + known["roles"], known["issues"] + [url]
         write(STORE, known)  # before the ping, so a failed ping can't repeat forever
-        if first:
+        if first or quiet:
             continue
         for r in new:
             look(r)
@@ -266,21 +275,23 @@ def check():
                 r["title"] + (f" ({len(m['have'])} of {len(m['have']) + len(m['missing'])} skills)" if m["fit"] else "") for r, m in good))
         elif not new:
             notify("New Direct Consideration issue", "No apply links could be read from it. Open it yourself: " + url)
+    if quiet:
+        return
     for r in [r for r in known["roles"] if not r.get("look")][:60]:  # older ones, and any that couldn't be read
         look(r)
     write(STORE, {**known, "checked": datetime.now().isoformat(timespec="seconds")})
 
 
 def deadlines(now=None):
-    """Each assessment and interview pings twice: ahead of time and on the day. The sheet holds dates, not times."""
+    """Each assessment and interview pings twice: ahead of time and on the day. They come from what was marked in Selvedge, and the sheet if there is one."""
     now, link = now or datetime.now(), (read(DATA / "sheet.json") or {}).get("url")
     known = {"sent": {}, "tried": "", "read": "", "warned": False, **read(ALERTS, {})}
-    if not link or not 8 <= now.hour < 22 or known["tried"] and timedelta(0) <= now - datetime.fromisoformat(known["tried"]) < timedelta(minutes=55):
+    if not 8 <= now.hour < 22 or known["tried"] and timedelta(0) <= now - datetime.fromisoformat(known["tried"]) < timedelta(minutes=55):
         return
     pings, today = [], now.date()
     known["tried"] = now.isoformat(timespec="seconds")
     try:
-        rows = tracker.parse(tracker.fetch(link))[0]
+        rows = tracker.parse(tracker.fetch(link))[0] if link else []
         known.update(read=known["tried"], warned=False)
     except ResumeError as e:
         rows = (read(DATA / "applications.json") or {}).get("rows", [])
@@ -289,7 +300,7 @@ def deadlines(now=None):
             known["warned"] = True
             pings.append(("Selvedge can't read your sheet", f"Deadline alerts may be out of date. {e}"))
     coming = defaultdict(list)
-    for t in tracker.summary(tracker.enrich(rows, today), today)["todo"]:
+    for t in tracker.summary(tracker.enrich(every_application(rows), today), today)["todo"]:
         if t["due"] and not t["done"] and 0 <= (date.fromisoformat(t["due"]) - today).days <= AHEAD[t["what"]]:
             coming[t["what"], t["company"], t["due"]].append(t["role"])
     known["sent"] = {k: d for k, d in known["sent"].items() if d >= today.isoformat()}
@@ -299,7 +310,7 @@ def deadlines(now=None):
         if key not in known["sent"]:
             known["sent"][key] = due
             when = ("today", "tomorrow")[left] if left < 2 else f"in {left} days"
-            pings.append((f"{company} {what} {'due ' if what == 'assessment' else ''}{when}", "; ".join(filter(None, dict.fromkeys(roles))) or "See your sheet"))
+            pings.append((f"{company} {what} {'due ' if what == 'assessment' else ''}{when}", "; ".join(filter(None, dict.fromkeys(roles))) or "See Applications"))
     write(ALERTS, known)  # before the pings, so a failed ping can't repeat forever
     for title, body in pings:
         notify(title, body, page="applications")
@@ -311,6 +322,55 @@ def run():
             job()
         except Exception:
             traceback.print_exc()
+
+
+def read_postings():
+    """Read the newest postings that haven't been, then ones from before visa rules were read, saving as it goes so the page fills in."""
+    known, lock, done, sites = read(STORE), threading.Lock(), 0, defaultdict(list)
+    for r in sorted((r for r in known["roles"] if "visa" not in (r.get("look") or {})), key=lambda r: (not r.get("look"), r["date"]), reverse=True)[:150]:
+        sites[postings.system(r["url"]) or urlsplit(r["url"]).netloc.lower().removeprefix("www.")].append(r)
+
+    def one_site(roles):  # one posting at a time, so no site is asked for several at once
+        nonlocal done
+        for r in roles:
+            seen = dict(r)  # a copy, because another thread may be saving r
+            look(seen)
+            if r.get("look") or seen["look"]:  # one that can't be read again keeps what was known
+                seen["look"] = {"visa": "", **(r.get("look") or {}), **(seen["look"] or {})}
+            with lock:
+                r.update(seen)
+                done += 1
+                if done % 10 == 0:
+                    write(STORE, known)
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(one_site, sites.values()))
+    write(STORE, known)
+
+
+def now():
+    """Check right away, without notifications. Returns the exit code: 1 if nothing could be read."""
+    got = False
+    for source in (check, check_lists):  # one failing doesn't stop the other
+        try:
+            got = source(quiet=True) is not False or got
+        except Exception:
+            traceback.print_exc()
+    if not got:  # probably offline, so the postings aren't tried: each only gets three tries
+        return 1
+    read_postings()
+    write(STORE, {**read(STORE), "checked": datetime.now().isoformat(timespec="seconds")})
+    return 0
+
+
+def alone(job):
+    """Run it, unless another copy is running: both would save the roles, and one would lose the other's."""
+    DATA.mkdir(exist_ok=True)
+    with open(DATA / "watch.lock", "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        return job()
 
 
 def install():
@@ -338,4 +398,4 @@ def uninstall():
 
 
 if __name__ == "__main__":
-    {"": run, "install": install, "uninstall": uninstall}["".join(sys.argv[1:])]()
+    sys.exit({"": lambda: alone(run), "now": lambda: alone(now), "install": install, "uninstall": uninstall}["".join(sys.argv[1:])]())

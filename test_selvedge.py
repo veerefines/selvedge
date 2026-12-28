@@ -2,6 +2,7 @@
 import base64
 import contextlib
 import hashlib
+import html
 import http.client
 import http.server
 import io
@@ -861,10 +862,10 @@ class Web(unittest.TestCase):
 
     def test_sheet_is_live_with_a_copy_to_fall_back_on(self):
         get = lambda: self.web.get("/api/applications", headers={"Host": "127.0.0.1:5050"})
-        self.assertIn("No tracker", get().json["error"])
+        self.assertEqual((get().json["summary"]["total"], get().json["sheet"], get().json["error"]), (0, False, ""))  # nothing to connect first
         app.write(app.DATA / "sheet.json", {"url": "https://docs.google.com/spreadsheets/d/abc/edit?gid=5"})
         with mock.patch.object(tracker, "fetch", side_effect=e.ResumeError("offline")):
-            self.assertEqual(get().status_code, 422)
+            self.assertEqual((get().json["error"], get().json["rows"]), ("offline", []))
         with mock.patch.object(tracker, "fetch", return_value=SHEET):
             self.assertEqual((get().json["summary"]["total"], get().json["error"]), (7, ""))
         for broken in ({"side_effect": e.ResumeError("offline")}, {"return_value": "<html>Sign in</html>"}, {"return_value": SHEET.replace("Company", "Firm")}):
@@ -873,6 +874,157 @@ class Web(unittest.TestCase):
                 self.assertEqual(got["summary"]["total"], 7)
                 self.assertTrue(got["error"])
         self.assertNotIn("sam@", (app.DATA / "applications.json").read_text())
+
+    def test_applications_without_a_sheet(self):
+        """Applied marks on jobs and listings, and ones typed in, are all applications, and each counts once."""
+        headers, today = {"Host": "127.0.0.1:5050"}, date.today().isoformat()
+        get = lambda: self.web.get("/api/applications", headers=headers).json
+        put = lambda **body: self.post("/api/applications", body)
+        stages = lambda: {r["company"]: r["stage"] for r in get()["rows"]}
+        job = {"id": "ba9876543210", "created": "2026-12-01", "url": "https://acme.example/1", "company": "Acme", "role": "SWE", "level": "", "jd": "", "requirements": [], "keywords": []}
+        app.save(job)
+        self.post(f"/api/jobs/{job['id']}/applied", {"applied": True})
+        app.write(app.DATA / "openings.json", {"roles": [{"title": "Old: Data Intern", "url": "https://old.example/1"}]})
+        app.write(app.DATA / "applied_roles.json", {"https://old.example/1": today})  # from before stages were kept
+        self.post("/api/roles/applied", {"url": "https://new.example/1", "applied": True, "company": "New", "role": "ML Intern"})
+        self.assertEqual(put(company="Typed", role="Analyst", on="2026-12-01").status_code, 200)
+        self.assertEqual(stages(), dict.fromkeys(("Acme", "Old", "New", "Typed"), "Application Sent"))
+        self.assertEqual({r["role"] for r in get()["rows"]}, {"SWE", "Data Intern", "ML Intern", "Analyst"})
+        for bad in ({"company": ""}, {"company": "X", "url": "javascript:1"}, {"company": "X", "on": "soon"}, {"company": "X", "url": "https://new.example/1"}, {"company": "X", "url": job["url"]}):
+            self.assertEqual(put(**bad).status_code, 422, bad)
+        self.assertEqual((put(own="own:none", stage="Offer").status_code, put(own=job["id"], stage="Hired!").status_code), (404, 400))
+        # A stage keeps the day it was reached, and a slip takes nothing with it.
+        put(own=job["id"], stage="OA Received", oa_due="2099-01-05")
+        self.assertEqual([t["due"] for t in get()["summary"]["todo"]], ["2099-01-05"])
+        put(own=job["id"], stage="Interview Scheduled", interview="2099-01-09")
+        self.assertEqual(app.application(job["id"]), {"on": today, "stage": "Interview Scheduled", "oa_received": today, "oa_due": "2099-01-05", "interview_received": today, "interview": "2099-01-09"})
+        put(own=job["id"], stage="Application Sent")
+        self.assertEqual(app.application(job["id"]), {"on": today, "stage": "Application Sent", "oa_due": "2099-01-05"})  # typed, so kept
+        put(own="https://old.example/1", stage="Rejected")
+        self.assertEqual((stages()["Old"], get()["summary"]["rejected"], put(own="https://old.example/1", on="2026-12-02").json["application"]["rejected"]), ("Rejected", 1, today))
+        # Deleting the job doesn't unmake the application, and undoing that brings back one, not two.
+        put(own=job["id"], stage="OA Received")
+        self.post(f"/api/jobs/{job['id']}/delete", {})
+        self.assertEqual((stages()["Acme"], len(get()["rows"])), ("OA Received", 4))
+        put(own=f"job:{job['id']}", stage="OA Completed")
+        self.post(f"/api/jobs/{job['id']}/restore", {})
+        self.assertEqual((stages()["Acme"], len(get()["rows"]), app.application(job["id"])["stage"]), ("OA Completed", 4, "OA Completed"))
+        self.assertEqual(self.post("/api/applications/remove", {"own": job["id"]}).status_code, 200)
+        self.assertEqual(self.post("/api/applications/remove", {"own": "own:none"}).status_code, 404)
+        self.assertEqual(sorted(stages()), ["New", "Old", "Typed"])
+
+    def test_tailoring_after_applying_keeps_one_application(self):
+        self.post("/api/roles/applied", {"url": "https://acme.example/1", "applied": True, "company": "Acme", "role": "SWE"})
+        self.post("/api/applications", {"own": "https://acme.example/1", "stage": "OA Received"})
+        found = {"company": "Acme", "role": "SWE", "level": "", "summary": "", "duties": [], "filters": [], "dropped": 0, "requirements": [], "keywords": []}
+        with mock.patch.object(ai, "read_job", return_value=found):
+            job = self.post("/api/jobs", {"jd": "x" * 300, "url": "https://acme.example/1"}).json
+        self.assertEqual((job["applied"], job["application"]["stage"], app.sent_roles()), (date.today().isoformat(), "OA Received", {}))
+
+    def test_sheet_and_own_applications_count_once(self):
+        own = lambda company, role, url="": self.post("/api/applications", {"company": company, "role": role, "url": url})
+        rows, _ = tracker.parse("Date Applied,Company,Job Title,Current Stage,Job URL\n12/1/2026,Acme,SWE,Rejected,https://a.example/1/\n12/1/2026,Beta,SWE,Application Sent,\n")
+        own("Acme Inc", "Software", "https://a.example/1")  # the same link
+        own("beta", "SWE")  # the same name
+        own("Beta", "SWE", "https://b.example/2")  # a second opening there
+        own("Gamma", "SWE")
+        put = lambda **a: {"company": "Beta", "role": "SWE", "url": "https://b.example/3", "date": a["date"]}
+        self.assertEqual([len(tracker.together([{**rows[0], "company": "Beta", "url": "https://b.example/1"}], [put(date=d)])) for d in ("2026-12-03", "2027-03-01")], [1, 2])  # months later it's another opening
+        self.assertEqual([(r["company"], r["stage"]) for r in app.every_application(rows)], [("Acme", "Rejected"), ("Beta", "Application Sent"), ("Beta", "Application Sent"), ("Gamma", "Application Sent")])
+        with mock.patch.object(tracker, "fetch", return_value="nope"):  # a sheet that can't be used isn't kept
+            self.assertEqual(self.post("/api/sheet", {"url": "https://docs.google.com/spreadsheets/d/abc/edit?gid=5"}).status_code, 422)
+        self.assertFalse((app.DATA / "sheet.json").exists())
+        with mock.patch.object(tracker, "fetch", return_value=SHEET):
+            self.assertEqual(self.post("/api/sheet", {"url": "https://docs.google.com/spreadsheets/d/abc/edit?gid=5"}).status_code, 200)
+        self.post("/api/sheet", {"url": ""})
+        self.assertFalse((app.DATA / "sheet.json").exists())
+
+    def test_one_application_stays_one(self):
+        """However it's added, linked, deleted or restored."""
+        headers = {"Host": "127.0.0.1:5050"}
+        rows = lambda: [(r["company"], r["job"]) for r in self.web.get("/api/applications", headers=headers).json["rows"]]
+        job = {"id": "ba9876543210", "created": "2026-12-01", "url": "https://acme.example/1", "company": "Acme", "role": "SWE", "level": "", "jd": "", "requirements": [], "keywords": []}
+        app.save(job)
+        self.post("/api/applications", {"company": "Acme", "role": "SWE", "url": "https://acme.example/1/apply?utm_source=x"})
+        self.assertEqual((rows(), app.sent_roles()), ([("Acme", job["id"])], {}))
+        self.post("/api/applications", {"company": "Typed", "on": "2026-09-01", "stage": "Rejected"})
+        self.assertNotIn("rejected", next(iter(app.sent_roles().values())))  # nobody said which day that was
+        mine = self.tmp / "mine"
+        mine.mkdir()
+        (mine / "Me_Resume_SWE.tex").write_text(TEX)
+        with mock.patch.object(e, "BASE_DIR", mine):
+            zip_ = self.web.get("/backup.zip", headers=headers).data
+            app.write(app.DATA / "applied_roles.json", {})
+            self.post("/api/applications", {"company": "Newer"})
+            self.post(f"/api/jobs/{job['id']}/delete", {})
+            self.web.post("/api/restore", data=zip_, headers={**headers, "Content-Type": "application/zip"})
+        self.assertEqual(sorted(rows()), [("Acme", job["id"]), ("Newer", ""), ("Typed", "")])
+        app.write(app.DATA / "applied_roles.json", {job["url"]: "2026-12-20"})  # as an older version could leave it
+        app.adopt()
+        self.assertEqual(len(rows()), 1)
+        self.post("/api/roles/applied", {"url": job["url"], "applied": False})
+        self.assertEqual(rows(), [])
+        self.assertEqual({tracker.clean(u) for u in ("https://a.example/j/1", "https://A.example/j/1/?utm_source=x&ref=y", "https://a.example/j/1/apply#top")}, {"https://a.example/j/1"})
+        self.assertNotEqual(tracker.clean("https://a.example/jobs?id=1"), tracker.clean("https://a.example/jobs?id=2"))
+
+    def test_application_answers(self):
+        """Only the user's own words or one of the form's options are ever filled in, whatever Claude says."""
+        self.assertIn("haven't saved any answers", self.post("/api/autofill", {"fields": []}).json["error"])
+        for key, answer in (("first", "Jo"), ("last", "Sample"), ("email", "jo@example.com"), ("sponsorship", "Yes"), ("graduates", "May 2027"), ("gender", "")):
+            self.post("/api/answers", {"key": key, "answer": answer})
+        self.assertEqual(self.post("/api/answers", {"key": "salary", "answer": "1"}).status_code, 400)
+        own = self.post("/api/answers", {"question": "Have you used Go?", "answer": "Yes, two years"}).json["own"][0]
+        self.assertEqual(len(self.post("/api/answers", {"question": "Have you used Go? *", "answer": "Yes, three years"}).json["own"]), 1)
+        field = lambda n, label, kind="text", options=(), **x: {"id": f"0-{n}", "label": label, "type": kind, "options": list(options), **x}
+        fields = [field(1, "First Name *"), field(2, "Full name"), field(3, "Have you used Go?"), field(4, "Can you work without sponsorship?", "choice", ["Yes", "No"]),
+                  field(5, "Best way to reach you"), field(6, "Why us?"), field(7, "Graduation", "choice", ["2026", "2027"]), field(8, "Gender", "choice", ["Male", "Female"]),
+                  field(9, "I agree to the terms", "tick"), field(10, "Resume", "file"), field(11, "Email", max=5), {"type": "text"}, "x"]
+        picks = [{"field": 1, "key": "sponsorship", "option": "No"}, {"field": 2, "key": "email", "option": ""}, {"field": 3, "key": "made-up", "option": "I love it"},
+                 {"field": 4, "key": "graduates", "option": "2030"}, {"field": 5, "key": "gender", "option": "Male"}, {"field": 99, "key": "email", "option": ""}]
+        with mock.patch.object(ai, "pick_answers", return_value=picks) as asked:
+            found = {f["id"]: f["value"] for f in self.post("/api/autofill", {"fields": fields}).json["found"]}
+        self.assertEqual(found, {"0-1": "Jo", "0-2": "Jo Sample", "0-3": "Yes, three years", "0-4": "No", "0-5": "jo@example.com"})
+        told = json.dumps(asked.call_args.args)
+        self.assertNotIn("jo@example.com", told)
+        self.assertNotIn("Sample", told)
+        self.assertNotIn("terms", told)
+        with mock.patch.object(ai, "pick_answers", side_effect=AssertionError("not needed")):
+            self.assertEqual(len(self.post("/api/autofill", {"fields": fields[:3]}).json["found"]), 3)
+        self.assertEqual(self.post("/api/answers", {"id": own["id"]}).json["own"], [])
+
+    @unittest.skipUnless(postings._browser(), "needs Chrome")
+    def test_the_extension_fills_a_form(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "form.html"
+            page.write_text((e.ROOT / "test_form.html").read_text().replace("FORM_JS", (e.ROOT / "extension/form.js").read_text()))
+            out = subprocess.run([postings._browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile", "--virtual-time-budget=20000", "--dump-dom", page.as_uri()],
+                                 capture_output=True, text=True, timeout=60).stdout
+        got = json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', out, re.S)[1]))
+        self.assertEqual(got["asked"], [["First name", "text", []], ["Country", "choice", ["Canada", "United States"]], ["Do you need sponsorship?", "choice", ["Yes", "No"]], ["Can you relocate?", "choice", ["Yes", "No"]],
+                                        ["School", "choice", ["Example State", "Sample Tech"]], ["City", "search", []], ["Resume/CV", "file", []], ["I agree to the terms", "tick", []]])  # not the hidden, filled in or password ones
+        self.assertEqual(got["filled"], [True] * 7 + [False])
+        self.assertEqual(got["page"], {"first": "Jo", "country": "us", "visa": "No", "move": "Yes", "school": "Sample Tech", "city": "Springfield, Ohio", "resume": "cv.pdf", "agree": False, "last": "Already here", "trap": "", "sent": 0})
+
+    def test_setup_marks_and_missing_jobs(self):
+        get = lambda path: self.web.get(path, headers={"Host": "127.0.0.1:5050"})
+        gone = get("/api/jobs/abcdef123456")
+        self.assertEqual(gone.status_code, 404)
+        self.assertIn("isn't in Selvedge", gone.json["error"])
+        for status, says in (({"authMethod": "claude.ai", "subscriptionType": "pro"}, "ok"), ({}, "out"), (ai.AIError("no"), "missing")):
+            with mock.patch.object(ai, "_claude", side_effect=status) if isinstance(status, Exception) else mock.patch.object(ai, "_claude", return_value=mock.Mock(communicate=lambda timeout: (json.dumps(status),))):
+                got = get("/api/setup").json
+                self.assertEqual((got["claude"], got["samples"], got["sheet"]), (says, True, ""))
+        url = "https://a.example/1"
+        self.assertEqual(self.post("/api/roles/mark", {"url": url, "mark": "saved"}).json["marks"], {url: "saved"})
+        self.assertEqual(get("/api/state").json["marks"], {url: "saved"})
+        self.assertIn("role_marks.json", zipfile.ZipFile(io.BytesIO(get("/backup.zip").data)).namelist())
+        self.assertEqual(self.post("/api/roles/mark", {"url": url, "mark": None}).json["marks"], {})
+        self.assertEqual(self.post("/api/roles/mark", {"url": url, "mark": "x"}).status_code, 400)
+        with mock.patch.object(app.subprocess, "Popen") as run, mock.patch.object(app, "CHECKING", None):
+            run.return_value.poll.return_value = None
+            for _ in range(2):
+                self.post("/api/openings/check", {})
+            self.assertEqual((run.call_count, run.call_args.args[0][-1], get("/api/openings").json["checking"]), (1, "now", True))  # never two at once
 
     def test_your_own_lines(self):
         """What the user types prints as typed, outlives new suggestions, and Claude may only reword it."""
@@ -1442,14 +1594,17 @@ class Jobs(unittest.TestCase):
         sheet = head + "\n".join(["12/1/2026,Acme,SWE,OA Received,12/12/2026,,", "12/1/2026,Acme,Data,OA Received,12/12/2026,,", "12/1/2026,Done,SWE,OA Received,12/12/2026,12/9/2026,",
                                   "12/1/2026,Past,SWE,OA Received,12/9/2026,,", "12/1/2026,Talk,SWE,Interview Scheduled,,,12/11/2026", "12/1/2026,No,SWE,Rejected,12/12/2026,,"])
         at = lambda day, hour, minute=0: watch.datetime(2026, 12, day, hour, minute)
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(watch, "DATA", Path(tmp)), mock.patch.object(watch, "ALERTS", Path(tmp) / "a.json"), \
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(watch, "DATA", Path(tmp)), mock.patch.object(app, "DATA", Path(tmp)), mock.patch.object(watch, "ALERTS", Path(tmp) / "a.json"), \
                 mock.patch.object(tracker, "fetch", return_value=sheet) as fetch, mock.patch.object(watch, "notify") as ping:
             def said(*when):
                 ping.reset_mock()
                 watch.deadlines(at(*when))
                 return [c.args for c in ping.call_args_list]
-            self.assertEqual(said(10, 9), [])  # no sheet set up
+            app.write(Path(tmp) / "applied_roles.json", {"own:1": {"on": "2026-12-01", "stage": "OA Received", "oa_due": "2026-12-11", "company": "Typed", "role": "SWE", "url": ""}})
+            self.assertEqual(said(10, 9), [("Typed assessment due tomorrow", "SWE")])  # no sheet needed
             fetch.assert_not_called()
+            (Path(tmp) / "applied_roles.json").unlink()
+            (Path(tmp) / "a.json").unlink()
             app.write(Path(tmp) / "sheet.json", {"url": "x"})
             self.assertEqual(said(10, 7), [])  # too early to be woken
             self.assertEqual(said(10, 9), [("Talk interview tomorrow", "SWE"), ("Acme assessment due in 2 days", "SWE; Data")])

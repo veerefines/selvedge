@@ -226,6 +226,16 @@ class Kit(BaseModel):
     answers: list[Answer]
 
 
+class Pick(BaseModel):
+    field: int
+    key: str
+    option: str
+
+
+class Picks(BaseModel):
+    picks: list[Pick]
+
+
 class Thread(BaseModel):
     url: str
     title: str
@@ -379,6 +389,14 @@ def _on_plan():
     except (ValueError, subprocess.TimeoutExpired):
         status = {}
     return status.get("authMethod") == "claude.ai" and bool(status.get("subscriptionType"))
+
+
+def signed_in():
+    """"ok", "missing" if Claude Code isn't installed, or "out" if it isn't signed in with a plan."""
+    try:
+        return "ok" if _on_plan() else "out"
+    except AIError:
+        return "missing"
 
 
 def _run(system, prompt, shape, search=False, effort="medium"):
@@ -899,6 +917,26 @@ apply", "passionate", "thrilled", "excited" or "perfect fit".
 - Plain text only, no LaTeX or Markdown.""",
         Kit, effort="high")
     return out.model_dump()
+
+
+def pick_answers(questions, answers):
+    """Which saved answer fits each question on an application form. It only points at answers, so it can't make one up."""
+    return _run(
+        "You match the questions on a job application form to answers the applicant has already written down. " + UNTRUSTED,
+        _data(form_questions=questions, saved_answers=answers) + """
+
+picks: one for each form question that a saved answer truly answers, with the question's field number and the answer's key. \
+Leave out every other question. An empty box is fine, a wrong answer on an application is not.
+- Without options, the saved answer is filled in word for word, so it has to read as a direct answer to that exact question. \
+Leave the question out if it's worded the other way round, asks for more, or wants another format. option is empty.
+- With options, option is the one that says the same as the saved answer, copied exactly. Mind the wording: someone who \
+needs sponsorship answers No to "Can you work without sponsorship?". Leave the question out if no option clearly says the \
+same, or if it depends on a detail the answer doesn't give.
+- A question about one country, employer, place or person is only answered by a saved answer about the same one. The \
+work authorization answers are about the United States.
+- Never answer a question that asks the applicant to agree, certify, sign or consent.
+- An answer shown as (kept private) can be used where its question matches. option is empty for those.""",
+        Picks).model_dump()["picks"]
 
 
 # ---------- 5. interview prep ----------

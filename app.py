@@ -15,10 +15,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from functools import lru_cache, wraps
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 import ai
+import answers
 import backup
 import details
 import engine
@@ -44,6 +46,8 @@ SNAPSHOT = (*OLD, "mode", "base", "base_tex", "base_reason", "fit", "draft", "ac
 LOCK = threading.Lock()
 RUNNING = set()  # requests that change something and haven't finished
 STEPS = {}  # {job id: what's being done to it right now}
+ALERTS = Path.home() / "Library/LaunchAgents/local.selvedge.watch.plist"  # there while watch.py is checking in the background
+CHECKING = None  # the check for new roles started from the page
 EXTENSION = "chrome-extension://aofpchklnbkoooecegijolokhcbfekjp"  # fixed by "key" in extension/manifest.json
 
 app = Flask(__name__)
@@ -79,6 +83,15 @@ def only_our_frames(response):
     """Only this page and the browser extension may show Selvedge inside theirs, so no website can trick a click out of it."""
     response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {EXTENSION}"
     return response
+
+
+class Gone(ResumeError):
+    """Something that was asked for by its address and isn't here."""
+
+
+@app.errorhandler(Gone)
+def show_gone(e):
+    return jsonify(error=str(e)), 404
 
 
 @app.errorhandler(ai.AIError)
@@ -130,7 +143,7 @@ def write(path, value):
 def folder(job_id):
     path = DATA / "jobs" / job_id
     if not re.fullmatch(r"[0-9a-f]{12}", job_id) or not path.is_dir():
-        abort(404)
+        raise Gone("This job isn't in Selvedge. It may have been deleted, or the link may be incomplete.")
     return path
 
 
@@ -175,8 +188,87 @@ def final(job_id):
 
 
 def applied(job_id):
-    """The day the user marked the job as applied, or None. In its own file for the same reason as the final mark."""
-    return (read(DATA / "jobs" / job_id / "applied.json") or {}).get("on")
+    """The day the user marked the job as applied, or None."""
+    return (application(job_id) or {}).get("on")
+
+
+# ---------- applications marked in Selvedge ----------
+# {"on", "stage"} and the dates in tracker.STAGES. A job's is in its folder, in its own file for the same reason as the final mark.
+# The others are in applied_roles.json by their key, with "url", "company" and "role". One from before stages is only its day.
+
+def application(job_id):
+    return read(DATA / "jobs" / job_id / "applied.json")
+
+
+def sent_roles():
+    kept = read(DATA / "applied_roles.json", {})
+    return {k: {"url": k, "company": "", "role": "", **(v if isinstance(v, dict) else {"on": v})} for k, v in kept.items()}
+
+
+def own_applications(jobs):
+    """Rows like the sheet's, for what was marked here. `own` says which one it is, to change it."""
+    out = [{**application(j["id"]), **{k: j[k] for k in ("url", "company", "role", "resume", "tailored")}, "own": j["id"], "job": j["id"]} for j in jobs if applied(j["id"])]
+    others = sent_roles()
+    listed = {r["url"]: r["title"] for r in read(DATA / "openings.json", {"roles": []})["roles"]} if any(not a["company"] for a in others.values()) else {}
+    for key, a in others.items():
+        if not a["company"]:  # marked before names were kept
+            company, _, role = listed.get(a["url"], "").rpartition(": ")
+            a = {**a, "company": company or urlsplit(a["url"]).hostname or "Unknown company", "role": a["role"] or role}
+        out.append({**a, "own": key, "job": ""})
+    blank = dict.fromkeys((*tracker.NEEDED, *tracker.USEFUL, *tracker.EXTRA, "rejected"), "")
+    return [{**blank, **a, "date": a["on"], "stage": a.get("stage", "Application Sent")} for a in out]
+
+
+def job_cards():
+    """Each job, with the resume that was marked as sent."""
+    out = []
+    for j in summaries():
+        n = final(j["id"])
+        sent = read(version_path(j["id"], n) / "version.json")["state"] if n else {}
+        out.append({**{k: j[k] for k in ("id", "url", "company", "role")},
+                    "resume": sent.get("base", ""), "tailored": {"hem": "Small edits", "recut": "Recut"}.get(sent.get("mode"), "")})
+    return out
+
+
+def every_application(rows):
+    """rows: the sheet's, or none."""
+    jobs = job_cards()
+    return tracker.together(tracker.match(rows, jobs) if rows else [], own_applications(jobs))
+
+
+def keep_role(key, entry):
+    """Save one of the applications without a job, or remove it with None. Returns what was there."""
+    with LOCK:
+        kept = read(DATA / "applied_roles.json", {})
+        was = kept.pop(key, None)
+        if entry:
+            kept[key] = entry
+        write(DATA / "applied_roles.json", kept)
+    return was
+
+
+def adopt():
+    """An application is kept in one place: with its job when there is one. Otherwise it would count twice."""
+    jobs = summaries()
+    here, by_link = {j["id"] for j in jobs}, {tracker.clean(j["url"]): j["id"] for j in reversed(jobs) if j["url"]}
+    with LOCK:
+        kept = read(DATA / "applied_roles.json", {})
+        for key, a in sent_roles().items():
+            job_id = key.removeprefix("job:")
+            job_id = job_id if job_id in here else by_link.get(tracker.clean(a["url"])) if a["url"] else None
+            if job_id:
+                if not application(job_id):
+                    write(folder(job_id) / "applied.json", {k: v for k, v in a.items() if k not in ("url", "company", "role")})
+                del kept[key]
+                write(DATA / "applied_roles.json", kept)
+
+
+def iso_day(value, blank=True):
+    """A date from the page, checked."""
+    try:
+        return date.fromisoformat(str(value)).isoformat() if value or not blank else ""
+    except ValueError:
+        raise ResumeError("That isn't a date Selvedge can read.")
 
 
 def build_version(job, tex):
@@ -249,6 +341,23 @@ def chosen(job):
 def set_by(job, mode):
     """The small edits ("hem") or Recut that were set aside, or the newest saved version of that kind. None if there never was one."""
     return job.get("kept", {}).get(mode) or next(({**v, "version": v["n"]} for v in versions(job["id"]) if v["state"]["mode"] == mode), None)
+
+
+@lru_cache(maxsize=2000)
+def _summary(path, modified):
+    j = read(path)
+    return {**{k: j[k] for k in ("id", "created", "company", "role", "url")}, **shown_score(j)}
+
+
+def summaries():
+    """What lists need to know about each job, newest first. A job is 100 KB or more, so it's only read again after it changes."""
+    out = []
+    for p in (DATA / "jobs").glob("*/job.json"):
+        try:
+            out.append(_summary(p, p.stat().st_mtime_ns))
+        except FileNotFoundError:  # deleted a moment ago
+            pass
+    return sorted(out, key=lambda j: j["created"], reverse=True)
 
 
 def shown_score(state):
@@ -430,6 +539,15 @@ def groups():
     """Role and project names. They are the same in every base."""
     return list(dict.fromkeys(l.group for tex in engine.bases().values() for l in engine.parse(tex)
                               if l.section in engine.BULLET_SECTIONS))
+
+
+def schools():
+    """Where they studied, to find people from there."""
+    out = []
+    for tex in engine.bases().values():
+        about = engine.headings(tex)
+        out += [org.split(" | ")[0] for l in engine.parse(tex) if l.section == "Education" and (org := about.get(l.group, {}).get("org"))]
+    return list(dict.fromkeys(out))[:3]
 
 
 def brief(job):
@@ -650,7 +768,7 @@ def view(job):
             why.append(f"The score is {s['total']}, and what you've told Selvedge could support about {s['best']}.")
     hidden = {*OLD, "shows", "base_tex", "fit_check", "kept"}
     other = "hem" if job.get("mode") == "recut" else "recut"
-    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, "check": fit_view(job), **version_list(job["id"]), "applied": applied(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why, "other": other if job.get("draft") and set_by(job, other) else "", "ready": ready(job),
+    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, "check": fit_view(job), **version_list(job["id"]), "applied": applied(job["id"]), "application": application(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why, "other": other if job.get("draft") and set_by(job, other) else "", "ready": ready(job),
                     "old_scale": any(s and not current(s) for s in (job.get("score_before"), job.get("score_after"))),
                     "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
                     "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
@@ -681,19 +799,17 @@ def stale():
 
 @app.get("/api/state")
 def state():
-    jobs = [read(p) for p in (DATA / "jobs").glob("*/job.json")]
-    jobs.sort(key=lambda j: j["created"], reverse=True)
-    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent=read(DATA / "applied_roles.json", {}), stale=stale(), started=STARTED,
-                   jobs=[{"id": j["id"], "company": j["company"], "role": j["role"], "url": j["url"],
-                          "final": final(j["id"]) is not None, "applied": applied(j["id"]), **shown_score(j)} for j in jobs])
+    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent={a["url"]: a["on"] for a in sent_roles().values() if a["url"]}, marks=read(DATA / "role_marks.json", {}), sheet=(DATA / "sheet.json").exists(), person=next(map(engine.person, engine.bases().values())), schools=schools(), stages=list(tracker.STAGES), stale=stale(), started=STARTED,
+                   jobs=[{**j, "final": final(j["id"]) is not None, "applied": applied(j["id"]), "stage": (application(j["id"]) or {}).get("stage", "")} for j in summaries()])
 
 
 @app.get("/api/openings")
 def openings():
     """Roles found by watch.py, rated against the resumes as they are now."""
     kept, own = read(DATA / "openings.json", {"roles": [], "checked": ""}), tuple(engine.bases().items())
-    return jsonify(checked=kept.get("checked", ""), prefs={"only": "", "never": "", "all": False, **read(DATA / "role_alerts.json", {})},
-                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), **match.rate(r, own)}
+    done = CHECKING and CHECKING.poll()
+    return jsonify(checked=kept.get("checked", ""), checking=bool(CHECKING) and done is None, failed=bool(done), prefs={"only": "", "never": "", "all": False, **read(DATA / "role_alerts.json", {})},
+                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), "visa": (r.get("look") or {}).get("visa"), **match.rate(r, own)}
                           for r in kept["roles"]])
 
 
@@ -706,6 +822,39 @@ def role_alerts():
     return jsonify(prefs)
 
 
+@app.post("/api/openings/check")
+def check_openings():
+    """Look for new roles now. It goes on in the background, and the page asks how it's going."""
+    global CHECKING
+    with LOCK:
+        if not CHECKING or CHECKING.poll() is not None:
+            CHECKING = watcher("now")
+    return jsonify(checking=True)
+
+
+def watcher(what):
+    DATA.mkdir(exist_ok=True)
+    with open(DATA / "watch.log", "ab") as log:
+        return subprocess.Popen([sys.executable, str(ROOT / "watch.py"), what], cwd=ROOT, stdout=log, stderr=log)
+
+
+@app.get("/api/setup")
+def setup():
+    """What still has to be set up. Asked only by the pages that show it, because it starts Claude Code."""
+    return jsonify(claude=ai.signed_in(), latex=bool(engine.has_latex()), samples=all(r["sample"] for r in resume_list()), sheet=(read(DATA / "sheet.json") or {}).get("url", ""),
+                   alerts=ALERTS.exists(), mac=sys.platform == "darwin")
+
+
+@app.post("/api/alerts")
+def alerts():
+    """Turn the background check and its notifications on or off."""
+    if sys.platform != "darwin":
+        raise ResumeError("Notifications only work on a Mac.")
+    if watcher("install" if request.json.get("on") else "uninstall").wait(120):
+        raise ResumeError("That didn't work. data/watch.log shows why.")
+    return jsonify(alerts=ALERTS.exists())
+
+
 @app.post("/api/roles/applied")
 def mark_role_applied():
     """Remember that the user applied to a listing they haven't made a resume for, by its link."""
@@ -713,44 +862,162 @@ def mark_role_applied():
     if not re.match(r"https?://\S+$", url):
         abort(400)
     with LOCK:
-        sent = read(DATA / "applied_roles.json", {})
+        kept = read(DATA / "applied_roles.json", {})
+        same = [k for k, a in sent_roles().items() if tracker.clean(a["url"]) == tracker.clean(url)]
         if request.json.get("applied"):
-            sent.setdefault(url, date.today().isoformat())
+            if not same:
+                kept[url] = {"on": date.today().isoformat(), "stage": "Application Sent", "url": url, **{k: str(request.json.get(k, ""))[:300] for k in ("company", "role")}}
         else:
-            sent.pop(url, None)
-        write(DATA / "applied_roles.json", sent)
-    return jsonify(applied=sent.get(url))
+            for k in same:
+                kept.pop(k)
+            for j in summaries():  # a page that's been open a while may not know there's a job for it now
+                if j["url"] and tracker.clean(j["url"]) == tracker.clean(url):
+                    (folder(j["id"]) / "applied.json").unlink(missing_ok=True)
+        write(DATA / "applied_roles.json", kept)
+    adopt()
+    return jsonify(applied=date.today().isoformat() if request.json.get("applied") and not same else next((a["on"] for a in sent_roles().values() if tracker.clean(a["url"]) == tracker.clean(url)), None))
+
+
+@app.post("/api/roles/mark")
+def mark_role():
+    """Save a listing for later, or hide it. null takes the mark back."""
+    url, mark = str(request.json.get("url", ""))[:2000], request.json.get("mark")
+    if not re.match(r"https?://\S+$", url) or mark not in ("saved", "hidden", None):
+        abort(400)
+    with LOCK:
+        kept = read(DATA / "role_marks.json", {})
+        kept.pop(url, None)
+        if mark:
+            kept[url] = mark
+        write(DATA / "role_marks.json", kept)
+    return jsonify(marks=kept)
+
+
+# ---------- application forms ----------
+
+@app.get("/api/answers")
+def saved_answers():
+    """What the user filled in for application forms, and the form itself."""
+    return jsonify(form=[{"section": s, "note": note, "fields": [dict(zip(("key", "label", "options", "example"), f)) for f in fields]} for s, note, fields in answers.FORM],
+                   **{"values": {}, "own": [], **read(DATA / "answers.json", {})})
+
+
+@app.post("/api/answers")
+def save_answer():
+    """One at a time, since a tab and the extension's panel can both be open: {"key", "answer"}, or {"id", "question", "answer"} for one of their own. Empty removes it."""
+    sent = {k: str(request.json.get(k) or "").strip()[:5000] for k in ("key", "id", "question", "answer")}
+    with LOCK:
+        kept = {"values": {}, "own": [], **read(DATA / "answers.json", {})}
+        if sent["key"]:
+            if sent["key"] not in answers.LABELS:
+                abort(400)
+            kept["values"][sent["key"]] = sent["answer"]
+        else:
+            mine = next((o for o in kept["own"] if o["id"] == sent["id"] or answers.tidy(o["question"]) == answers.tidy(sent["question"])), None)
+            if not mine:
+                kept["own"].append(mine := {"id": f"own-{secrets.token_hex(4)}"})
+            mine.update(question=sent["question"], answer=sent["answer"])
+            kept["own"] = [o for o in kept["own"] if o["question"]]
+        write(DATA / "answers.json", kept)
+    return jsonify(values=kept["values"], own=kept["own"])
+
+
+@app.post("/api/autofill")
+def autofill():
+    """The saved answers that fit a form's questions. Nothing is filled in here: the page shows them first."""
+    saved = read(DATA / "answers.json", {})
+    if not answers.known(saved):
+        raise ResumeError("You haven't saved any answers yet. Fill in your answers once, then try this form again.")
+    return jsonify(found=answers.match(answers.checked(request.json.get("fields")), saved, ai.pick_answers))
 
 
 @app.get("/api/applications")
 def applications():
-    """The tracker sheet, read again each time. If that fails, the last good copy with the reason."""
+    """What was marked here, and the tracker sheet if there is one, read again each time. If that fails, its last good copy with the reason."""
     link, store = (read(DATA / "sheet.json") or {}).get("url"), DATA / "applications.json"
-    if not link:
-        raise ResumeError("No tracker sheet is set up yet. README.md shows how to add yours.")
-    try:
-        rows, missing = tracker.parse(tracker.fetch(link))
-        kept, error = {"updated": datetime.now().isoformat(timespec="seconds"), "missing": missing, "rows": rows}, ""
-        with LOCK:
-            write(store, kept)
-    except ResumeError as e:
-        kept, error = read(store), str(e)
-        if not kept:
-            raise
-    jobs = []
-    for p in (DATA / "jobs").glob("*/job.json"):
-        j = read(p)
-        n = final(j["id"])
-        sent = read(version_path(j["id"], n) / "version.json")["state"] if n else {}
-        jobs.append({**{k: j[k] for k in ("id", "url", "company", "role")},
-                     "resume": sent.get("base", ""), "tailored": {"hem": "Small edits", "recut": "Recut"}.get(sent.get("mode"), "")})
+    kept, error = {"updated": "", "missing": [], "rows": []}, ""
+    if link:
+        try:
+            rows, missing = tracker.parse(tracker.fetch(link))
+            kept = {"updated": datetime.now().isoformat(timespec="seconds"), "missing": missing, "rows": rows}
+            with LOCK:
+                write(store, kept)
+        except ResumeError as e:
+            kept, error = read(store, kept), str(e)
     today = date.today()
-    rows = tracker.enrich(tracker.match(kept["rows"], jobs), today)
+    rows = tracker.enrich(every_application(kept["rows"]), today)
     name = next((engine.person(tex) for tex in engine.bases().values()), "")
     done = read(DATA / "followups.json", {})
-    return jsonify(follow=[{**f, "done": done.get(f["key"])} for f in tracker.follow_ups(rows, today, name)], updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, today), best=tracker.best_resume(rows),
-                   rows=[{k: r[k] for k in ("date", "on", "company", "role", "stage", "resume", "url", "apply_url", "job", "source",
-                                         "kind", "outcome", "forward", "days", "yes_days")} for r in rows])
+    return jsonify(follow=[{**f, "done": done.get(f["key"])} for f in tracker.follow_ups(rows, today, name)], sheet=bool(link), updated=kept["updated"], missing=kept["missing"], error=error, summary=tracker.summary(rows, today), best=tracker.best_resume(rows),
+                   rows=[{"own": r.get("own", ""), **{k: r[k] for k in ("oa_due", "oa_done", "interview", "rejected")}, **{k: r[k] for k in ("date", "on", "company", "role", "stage", "resume", "url", "apply_url", "job", "source",
+                                         "kind", "outcome", "forward", "days", "yes_days")}} for r in rows])
+
+
+@app.post("/api/applications")
+def save_application():
+    """Add an application made anywhere, or change one that's kept here. Anything not sent stays as it is. The sheet is never changed."""
+    sent, today = request.json, date.today().isoformat()
+    own = str(sent.get("own") or "")
+    job = bool(re.fullmatch(r"[0-9a-f]{12}", own))
+    if job:
+        folder(own)
+    others = sent_roles()
+    old = application(own) if job else others.get(own)
+    if own and not old:
+        raise Gone("That application isn't in Selvedge any more.")
+    entry = {"on": today, "stage": "Application Sent", **(old or {})}
+    if not job:
+        for k in ("company", "role", "url"):
+            entry[k] = " ".join(str(sent.get(k, entry.get(k, ""))).split())[:2000 if k == "url" else 300]
+        if not entry["company"] and (not old or "company" in sent):
+            raise ResumeError("Which company was it?")
+        if entry["url"] and not re.match(r"https?://\S+$", entry["url"]):
+            raise ResumeError("The link has to start with https://, or be left empty.")
+        if entry["url"] and tracker.clean(entry["url"]) in {tracker.clean(u) for u in [a["url"] for k, a in others.items() if k != own] + [j["url"] for j in summaries() if applied(j["id"])] if u}:
+            raise ResumeError("That posting is already in your applications.")
+    if "on" in sent:
+        entry["on"] = iso_day(sent["on"], blank=False)
+    if "stage" in sent and sent["stage"] != old_stage(old):
+        if sent["stage"] not in tracker.STAGES:
+            abort(400)
+        entry = tracker.moved(entry, sent["stage"], today, stamp=bool(old) or entry["on"] == today)
+    for k in ("oa_due", "oa_done", "interview", "rejected"):
+        if k in sent:
+            entry[k] = iso_day(sent[k])
+    if job:
+        write(folder(own) / "applied.json", entry)
+    else:
+        keep_role(own or f"own:{secrets.token_hex(6)}", entry)
+        adopt()
+    return jsonify(application=entry)
+
+
+def old_stage(entry):
+    return (entry or {}).get("stage", "Application Sent")
+
+
+@app.post("/api/applications/remove")
+def remove_application():
+    """Take one off the list. A job stays in Selvedge, just not marked as applied."""
+    own = str(request.json.get("own", ""))
+    if re.fullmatch(r"[0-9a-f]{12}", own):
+        (folder(own) / "applied.json").unlink(missing_ok=True)
+    elif not keep_role(own, None):
+        raise Gone("That application isn't in Selvedge any more.")
+    return jsonify(own=own)
+
+
+@app.post("/api/sheet")
+def connect_sheet():
+    """Use a Google Sheet too, once it has been read without a problem. An empty link stops using it."""
+    url = str(request.json.get("url", "")).strip()
+    if url:
+        tracker.parse(tracker.fetch(url))
+        write(DATA / "sheet.json", {"url": url})
+    else:
+        (DATA / "sheet.json").unlink(missing_ok=True)
+    (DATA / "applications.json").unlink(missing_ok=True)  # a copy of the other sheet
+    return jsonify(url=url)
 
 
 @app.post("/api/followups")
@@ -837,6 +1104,7 @@ def new_job():
            "requirements": [{**q, "id": f"r{n}"} for n, q in enumerate(found["requirements"], 1)],
            "keywords": [{**k, "from": "job", "seen": []} for k in found["keywords"]]}
     save(job)
+    adopt()  # they may have applied from the listing already
     return view(job)
 
 
@@ -1125,16 +1393,23 @@ def mark_final(job_id, n):
 def mark_applied(job_id):
     path = folder(job_id) / "applied.json"
     if request.json.get("applied"):
-        write(path, {"on": date.today().isoformat()})
+        write(path, application(job_id) or {"on": date.today().isoformat(), "stage": "Application Sent"})
+        job = load(job_id)
+        if job.get("version") and not final(job_id):  # so Applications knows which resume went out
+            write(folder(job_id) / "final.json", {"n": job["version"]})
     else:
         path.unlink(missing_ok=True)
-    return jsonify(applied=applied(job_id))
+    return jsonify(applied=applied(job_id), application=application(job_id), **version_list(job_id))
 
 
 @app.post("/api/jobs/<job_id>/delete")
 def delete_job(job_id):
-    """Moved, not erased, so it can be undone."""
+    """Moved, not erased, so it can be undone. If they applied, that stays in Applications: it still happened."""
+    sent, j = application(job_id), load(job_id)
     (DATA / "deleted").mkdir(exist_ok=True)
+    if sent:
+        keep_role(f"job:{job_id}", {**sent, **{k: j[k] for k in ("url", "company", "role")}})
+        (folder(job_id) / "applied.json").unlink()
     folder(job_id).rename(DATA / "deleted" / job_id)
     return jsonify(id=job_id)
 
@@ -1145,6 +1420,7 @@ def restore_job(job_id):
     if not re.fullmatch(r"[0-9a-f]{12}", job_id) or not path.is_dir():
         raise ResumeError("That job isn't in the deleted folder any more.")
     path.rename(DATA / "jobs" / job_id)
+    adopt()
     return jsonify(id=job_id)
 
 
@@ -1835,9 +2111,13 @@ def make_backup():
 
 @app.get("/api/resumes")
 def resumes():
+    return jsonify(resumes=resume_list())
+
+
+def resume_list():
     samples = {p.read_bytes() for p in (ROOT / "Sample Resumes").glob("*.tex")}
-    return jsonify(resumes=[{"name": p.stem.rsplit("_", 1)[-1], "person": engine.person(p.read_text()), "sample": p.read_bytes() in samples}
-                            for p in sorted(engine.BASE_DIR.glob("*.tex"))])
+    return [{"name": p.stem.rsplit("_", 1)[-1], "person": engine.person(p.read_text()), "sample": p.read_bytes() in samples}
+            for p in sorted(engine.BASE_DIR.glob("*.tex"))]
 
 
 @app.post("/api/resumes/read")
@@ -1964,8 +2244,11 @@ def restart():
 def restore_backup():
     with tempfile.TemporaryFile() as sent, LOCK:
         shutil.copyfileobj(request.stream, sent)
-        return jsonify(backup.restore(sent, DATA, engine.BASE_DIR, ROOT / "Sample Resumes"))
+        done = backup.restore(sent, DATA, engine.BASE_DIR, ROOT / "Sample Resumes")
+    adopt()
+    return jsonify(done)
 
 
 if __name__ == "__main__":
+    adopt()  # versions before this one could keep an application in both places
     app.run(host="127.0.0.1", port=PORT, threaded=True)

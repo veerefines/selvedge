@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- The kinds of question application forms have. test_selvedge.py opens it in Chrome with extension/form.js. -->
+<meta charset="utf-8">
+<form id="form">
+  <label for="first">First name *</label><input id="first">
+  <label for="last">Last name</label><input id="last" value="Already here">
+  <div style="position:absolute;left:-5000px"><label>Social security number <input id="trap"></label></div>
+  <label>Password <input type="password"></label>
+  <label>Country <select id="country"><option value="">Select…</option><option value="ca">Canada</option><option value="us">United States</option></select></label>
+  <div class="question"><div>Do you need sponsorship? <span>*</span></div><ul><li><label><input type="radio" name="visa" value="Yes"> Yes</label></li><li><label><input type="radio" name="visa" value="No"> No</label></li></ul></div>
+  <div class="question"><p>Can you relocate?</p><div><button type="button">Yes</button><button type="button">No</button></div></div>
+  <div class="question"><label id="school-label" for="school">School</label>
+    <div class="select__control"><span id="picked"></span><input id="school" role="combobox" aria-expanded="false" aria-labelledby="school-label" aria-controls="menu"></div><div id="menu" role="listbox"></div></div>
+  <div class="question"><label id="city-label" for="city">City</label>
+    <div class="select__control"><span id="town"></span><input id="city" role="combobox" aria-expanded="false" aria-labelledby="city-label" aria-controls="towns"></div><div id="towns" role="listbox"></div></div>
+  <div><b>Resume/CV</b><div><label for="resume">Attach</label><input type="file" id="resume"></div></div>
+  <label><input type="checkbox" id="agree"> I agree to the terms</label>
+  <button>Submit application</button>
+</form>
+<pre id="out"></pre>
+<script>
+const $ = id => document.getElementById(id); let sent = 0, move = "";
+$("form").onsubmit = e => { e.preventDefault(); sent++; };
+for (const b of document.querySelectorAll("button[type=button]")) b.onclick = () => move = b.textContent;
+// Like react-select: opens on the release, as Greenhouse has it, and its choices only exist while it's open.
+const school = $("school"), show = on => { school.setAttribute("aria-expanded", on); $("menu").replaceChildren(...(on ? ["Example State", "Sample Tech"] : []).map(t => { const o = document.createElement("div"); o.role = "option"; o.textContent = t; o.onclick = () => { $("picked").className = "select__single-value"; $("picked").textContent = t; show(false); }; return o; })); };
+school.parentElement.onmouseup = () => show(school.getAttribute("aria-expanded") !== "true"); school.onkeydown = e => { if (e.key === "Escape") show(false); };
+// Suggestions only come once something's typed.
+const city = $("city"); city.oninput = () => { city.setAttribute("aria-expanded", !!city.value); $("towns").replaceChildren(...(city.value ? ["Springfield, Illinois", "Springfield, Ohio"] : []).map(t => { const o = document.createElement("div"); o.role = "option"; o.textContent = t; o.onclick = () => { $("town").className = "select__single-value"; $("town").textContent = t; city.value = ""; city.setAttribute("aria-expanded", false); }; return o; })); };
+</script>
+<script>FORM_JS</script>
+<script>
+(async () => {
+  const {fields} = await selvedge.scan(), value = {"First name": "Jo", Country: "united states", "Do you need sponsorship?": "No", "Can you relocate?": "Yes", School: "Sample Tech", City: "Springfield", "Resume/CV": {name: "cv.pdf", data: btoa("%PDF")}, "I agree to the terms": "yes"};
+  const filled = await selvedge.fill(fields.map(f => ({id: f.id, value: value[f.label], near: "Ohio"})));
+  $("out").textContent = JSON.stringify({asked: fields.map(f => [f.label, f.type, f.options]), filled: filled.map(f => f.ok),
+    page: {first: $("first").value, country: $("country").value, visa: document.querySelector("[name=visa]:checked")?.value, move, school: $("picked").textContent, city: $("town").textContent, resume: $("resume").files[0]?.name, agree: $("agree").checked, last: $("last").value, trap: $("trap").value, sent}});
+})().catch(e => $("out").textContent = JSON.stringify({error: String(e.stack)}));
+</script>
