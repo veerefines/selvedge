@@ -25,7 +25,7 @@ def place(url):
     host, query = (u.hostname or "").lower(), parse_qs(u.query)
     shared = ((query.get("company") or query.get("career_company") or [""])[0] if re.search(r"\.(successfactors|sapsf)\.(com|eu)$", host)
               else (re.search(r"/recruiting/([^/]+)", u.path) or ["", ""])[1] if host.endswith(".myworkdaysite.com") else "")
-    return site((host if u.scheme == "https" else "") + (f"/{shared}" if re.fullmatch(r"[\w-]{1,60}", shared) else ""))
+    return site((host if u.scheme == "https" else "") + (f"/{shared}" if shared else ""))  # an employer it can't write down is refused, not taken for another
 
 
 def make():

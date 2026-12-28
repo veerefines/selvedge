@@ -155,8 +155,8 @@ Jobs are posted on thousands of sites, so Chrome will say the extension can read
 <br>
 
 1. Open **Answers** in Selvedge and fill in what you want to use: contact details, work authorization, education, the voluntary questions, and any of your own. Everything is optional.
-2. On an application form, press **Autofill** on the Selvedge card. Your answers go straight in, with your tailored resume if you made one for that posting.
-3. Look over the page and send it yourself. The panel lists what went in, starting with the answers Claude matched, and what's left for you.
+2. On an application form, press **Autofill** on the Selvedge card. Your answers go straight in (on a site Selvedge doesn't know, it asks you once first), with your tailored resume if you made one for that posting.
+3. Look over the page and send it yourself. The panel lists what's left for you and what went in. Correct anything there and it changes on the page, and you can keep the correction for next time.
 
 Claude only picks which saved answer fits each question. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends an application, only accepts a site's terms when you press **Create Account** with them shown beside it, and leaves anything already filled in alone, except a country that isn't yours.
 

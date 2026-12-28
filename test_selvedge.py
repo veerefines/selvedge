@@ -1044,6 +1044,9 @@ class Web(unittest.TestCase):
           out.kind = selvedgePage().kind; out.step = r.step; out.asks = r.fields.map(f => f.label);
           await selvedge.fill([["Email", "jo@example.com"], ["Retype Email", "jo@example.com"], ["First", "Jo"], ["Last", "Sample"], ["Country", "United States"]].map(([l, value]) => ({id: id(l), value})));
           out.long = await selvedge.account({...me, password: "Aa1!aaaaaaaaaaaaaaaaa"}); out.account = await selvedge.account({...me, password: "Aa1!aaaaaaaaaaaa"});
+          const again = [["First", "Joan"], ["Country", "India"]].map(([l, value]) => ({id: id(l), value}));
+          out.kept = (await selvedge.fill(again)).map(f => f.ok); out.fixed = (await selvedge.fill(again.map(x => ({...x, change: true})))).map(f => f.ok).concat($("first").value, $("land").value);
+          await selvedge.fill([["First", "Jo"], ["Country", "United States"]].map(([l, value]) => ({id: id(l), value, change: true})));
           out.search = document.querySelector("[name=q]").value; out.other = await selvedge.go("create", "Something else"); out.ticked = $("terms").checked;
           out.made = await selvedge.go("create", r.step.terms); out.log = log; return out; })()"""
         got = self.in_chrome("test_account.html", drive, "career4.successfactors.com/career?company=ACME")
@@ -1051,6 +1054,7 @@ class Web(unittest.TestCase):
         self.assertEqual((got["kind"], got["step"]), ("create", {"kind": "create", "terms": "I accept the data privacy statement."}))
         self.assertEqual(got["asks"][:5], ["Email Address:", "Retype Email Address:", "First Name:", "Last Name:", "Country/Region of Residence:"])
         self.assertEqual((got["long"], got["account"], got["search"]), (False, True, ""))
+        self.assertEqual((got["kept"], got["fixed"]), ([False, False], [True, True, "Joan", "India"]))  # what's there is only changed when asked to
         self.assertEqual((got["other"], got["ticked"]), ({"moved": False, "errors": ["Accept the statement."]}, False))  # only terms that were shown are accepted
         self.assertEqual((got["made"]["moved"], got["went"], got["log"]), (True, "signIn", ["account jo@example.com Jo Sample United States news true"]))
 
@@ -1121,6 +1125,7 @@ class Web(unittest.TestCase):
             first, second = (self.post("/api/logins", {"url": shared + c, "use": True, "make": True}).json["password"] for c in ("ACME", "Birch"))
             self.assertNotEqual(first, second)  # one address, two employers
             self.assertFalse(self.post("/api/logins", {"url": shared}).json["saved"])
+            self.assertEqual(self.post("/api/logins", {"url": shared + "A%2FB", "use": True}).status_code, 422)
             self.post("/api/logins", {"host": "career4.successfactors.com/Birch", "forget": True})
             self.assertEqual(self.post("/api/logins", {"url": shared, "use": True}).json["password"], first)
             self.assertNotIn(host, self.post("/api/logins", {"host": host, "forget": True}).json["logins"])

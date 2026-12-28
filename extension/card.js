@@ -24,6 +24,7 @@
     return posting || site && /\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}|\/jobs?\/./i.test(location.pathname + location.search) ? is("posting") : null;
   }
   globalThis.selvedgePage = look;
+  globalThis.selvedgeKnows = () => SITES.test(location.hostname + location.pathname + location.search);
   // Whether a frame may get answers: part of the page's own site, or a job system above. That goes by its address, since an advert can put anything inside itself.
   globalThis.selvedgeTrusts = (at = location) => !at.ancestorOrigins.length || [...at.ancestorOrigins].every(o => o === at.origin) || SITES.test(at.hostname + at.pathname + at.search);
   if (self !== top) return;
@@ -38,9 +39,9 @@
     host = document.createElement("div");
     for (const [k, v] of Object.entries({all: "initial", position: "fixed", inset: "88px 16px auto auto", margin: "0", padding: "0", border: "0", background: "none", overflow: "visible", "z-index": "2147483647"})) host.style.setProperty(k, v, "important");
     const root = host.attachShadow({mode: "closed"}), look = new CSSStyleSheet();  // closed, so the page can't press the button or read the card
-    look.replaceSync(`section { width: 264px; box-sizing: border-box; padding: 14px 16px 16px; border-radius: 14px; background: #1d2a78; color: #fff; font: 14px/1.4 "Avenir Next", Avenir, system-ui, sans-serif; box-shadow: 0 8px 30px #0005; }
-      header { display: flex; align-items: center; } b { font-size: 16px; } p { margin: 2px 0 12px; opacity: .85; } button { font: inherit; cursor: pointer; border: 0; } :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-      .go { width: 100%; padding: 12px; border-radius: 10px; background: #ffc928; color: #151a30; font-weight: 700; font-size: 15px; } .go:hover { filter: brightness(1.06); } .shut { margin-left: auto; background: none; color: #fff; font-size: 20px; line-height: 1; padding: 4px 6px; }`);
+    look.replaceSync(`section { width: 248px; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 14px; background: #fff; color: #151a30; border: 1px solid #dfe4f5; font: 12.5px/1.4 "Avenir Next", Avenir, system-ui, sans-serif; box-shadow: 0 8px 30px #0005; }
+      header { display: flex; align-items: center; } b { font-size: 14px; } p { margin: 0 0 9px; color: #4d5678; } button { font: inherit; cursor: pointer; border: 0; } :focus-visible { outline: 3px solid #1d2a78; outline-offset: 2px; }
+      .go { width: 100%; padding: 9px; border-radius: 10px; background: #ffc928; color: #151a30; font-weight: 700; font-size: 14px; } .go:hover { filter: brightness(1.06); } .shut { margin-left: auto; background: none; color: #4d5678; font-size: 20px; line-height: 1; padding: 4px 6px; }`);
     root.adoptedStyleSheets = [look];
     const card = el("section", ""), top = el("header", ""), [what, does] = SAY[now.kind];
     card.setAttribute("aria-label", "Selvedge"); top.append(el("b", "Selvedge"), el("button", "×", {className: "shut", ariaLabel: "Hide Selvedge on this page", onclick: () => { shut = true; draw(); }}));

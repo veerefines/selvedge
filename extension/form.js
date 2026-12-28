@@ -58,6 +58,7 @@ globalThis.selvedge ??= (() => {
   const PROMPT = "[data-automation-id=searchBox], [data-uxi-widget-type=selectinput]", picked = el => el.closest("[data-automation-id=multiSelectContainer], [data-automation-id^=formField]")?.querySelector("[data-automation-id=selectedItem]");
   const prompts = () => [...document.querySelectorAll("[data-automation-id=promptOption]")].filter(seen).map(x => ({x: x.closest("[role=option], [data-automation-id=promptLeafNode]") || x, text: x.dataset.automationLabel || x.innerText}));
   async function prompt(el, v, near) {
+    if (picked(el)) { const off = picked(el).querySelector("[data-automation-id=DELETE_charm]"); if (!off) return false; press(off); await wait(300); }
     press(el); el.focus(); put(el, v);
     for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
     for (let n = 0, i; n < 25 && !picked(el); n++) { await wait(150); if ((i = pickFound(prompts(), v, near))) { press(i.x); await wait(300); } }
@@ -93,11 +94,11 @@ globalThis.selvedge ??= (() => {
         group.forEach(x => done.add(x));
         const labels = group.flatMap(x => [...(x.labels || [])]), box = [el, ...labels, up(el, 1)];
         if (!box.some(seen)) continue;
-        if (group.length === 1 && kind === "checkbox" && /: i (currently|still) (work|study|attend)/i.test(label(el))) { add(el, "choice", label(el), {options: ["Yes"], empty: () => !el.checked, fill: async () => { el.click(); await wait(100); return el.checked; }}); continue; }
+        if (group.length === 1 && kind === "checkbox" && /: i (currently|still) (work|study|attend)/i.test(label(el))) { add(el, "choice", label(el), {options: ["Yes"], empty: () => !el.checked, fill: async v => { if (el.checked !== !!v) el.click(); await wait(100); return el.checked === !!v; }}); continue; }
         if (group.length === 1) { if (kind === "checkbox") add(el, "tick", label(el), {empty: () => !el.checked, fill: async () => false}); continue; }
         const on = x => kind ? x.checked : x.getAttribute("aria-checked") === "true", items = group.map(x => ({x, text: own(x)}));
         const title = set && set.querySelectorAll("input[type=radio], input[type=checkbox], [role=radio]").length === group.length && (words(set.querySelector("legend") || document.createElement("i")) || byId(set, set.getAttribute("aria-labelledby")).map(e => words(e)).join(" ") || tidy(set.getAttribute("aria-label") || ""));
-        add(el, "choice", title || around(group, labels.length ? labels : group), {options: items.map(i => i.text), empty: () => !group.some(on), fill: async v => { const i = pickOne(items, v); if (!i) return false; i.x.click(); await wait(30); return on(i.x); }});
+        add(el, "choice", title || around(group, labels.length ? labels : group), {options: items.map(i => i.text), empty: () => !group.some(on), fill: async v => { const i = pickOne(items, v); if (!i) return false; for (const o of items) if (kind === "checkbox" && o !== i && on(o.x)) o.x.click(); if (!on(i.x)) i.x.click(); await wait(30); return on(i.x); }});
         continue;
       }
       if (el.matches("select")) {
@@ -144,6 +145,12 @@ globalThis.selvedge ??= (() => {
     }
     return out;
   }
+  // Brings a question into view and marks it for a moment. The panel keeps the keyboard, so typing there isn't interrupted.
+  function show(id) {
+    const el = fields[id]?.el; if (!el?.isConnected) return;
+    const box = [el, control(el), ...(el.labels || []), up(el, 1), up(el, 2)].find(seen); if (!box) return;
+    box.scrollIntoView({block: "center", behavior: "smooth"}); box.animate([{outline: "3px solid #ffc928", outlineOffset: "4px"}, {outline: "3px solid #ffc92800", outlineOffset: "4px"}], {duration: 2200, easing: "ease-in"});
+  }
   // ---- Workday's steps ----
   const auto = name => all(`[data-automation-id="${name}"]`)[0], WORKDAY = /\.myworkday(jobs|site)\.com$/.test(location.hostname);
   const footer = () => ["pageFooterNextButton", "bottom-navigation-next-button"].map(auto).find(b => b && seen(b));
@@ -182,5 +189,5 @@ globalThis.selvedge ??= (() => {
     for (let n = 0; n < 60; n++) { await wait(250); if (at() !== here) { await wait(1500); return {moved: true, errors: []}; } if (n > 5 && wrong().length && (n > 20 || wrong().join() !== before)) break; }
     return {moved: false, errors: wrong()};
   }
-  return {scan, fill, grow, account, go};
+  return {scan, fill, show, grow, account, go};
 })();
