@@ -453,7 +453,7 @@ const clean = url => { if (cleaned.has(url)) return cleaned.get(url);
   let out = url;
   try { const u = new URL(url); if (!u.hash.includes("/")) u.hash = "";
     for (const k of [...u.searchParams.keys()]) if (/^(utm_.*|gh_src|lever-source.*|source|src|ref)$/i.test(k)) u.searchParams.delete(k);
-    u.pathname = u.pathname.replace(/\/(apply|application)?\/?$/, ""); out = u.href; } catch {}
+    u.pathname = u.pathname.replace(/(\/(apply|application)(\/(applyManually|autofillWithResume|useMyLastApplication))?)?\/?$/, ""); out = u.href; } catch {}
   cleaned.set(url, out); return out; };
 const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
@@ -1705,8 +1705,8 @@ async function answersPage() {
   if (location.hash !== "#answers") return;
   const status = h("p.quiet.small", {role: "status"}), errors = h("div.errors");
   let line = Promise.resolve();  // one save at a time, in order
-  const save = (body, after) => line = line.then(async () => { errors.replaceChildren(); status.textContent = "Saving.";
-    try { const got = await api("/api/answers", body); status.textContent = "Saved."; after?.(got); }
+  const save = (body, after, path = "/api/answers") => line = line.then(async () => { errors.replaceChildren(); status.textContent = "Saving.";
+    try { const got = await api(path, body); status.textContent = "Saved."; after?.(got); }
     catch (e) { status.textContent = ""; errors.replaceChildren(h("p.notice.error", {role: "alert"}, `That change wasn't saved. ${e.message}`)); errors.scrollIntoView({block: "center"}); } });
   const field = f => { const id = "a-" + f.key, value = data.values[f.key] || "", onchange = e => save({key: f.key, answer: e.target.value});
     return h("div", null, h("label.field", {htmlFor: id}, f.label), f.options ? h("select", {id, onchange, style: "width:100%"}, h("option", {value: ""}, "Leave blank"), f.options.map(o => h("option", {value: o, selected: o === value}, o)))
@@ -1717,39 +1717,88 @@ async function answersPage() {
     q.onchange = a.onchange = keep;
     const box = h("div.share.stack", null, q, a, h("div.row", null, h("button.text", {onclick: () => { box.remove(); if (o.id) save({id: o.id, question: "", answer: ""}); }}, "Delete"))); return box; };
   mine.append(...data.own.map(row));
+  // A list of jobs or schools, saved whole.
+  function past(kind, title, note, asked) {
+    let items = data[kind]; const list = h("div.stack");
+    const keep = () => save({items}, null, "/api/answers/" + kind), draw = () => list.replaceChildren(...items.map((item, n) => h("div.share.stack", null, h("div.pairs", null, asked.map(([k, name, example = ""]) => { const id = `${kind}-${n}-${k}`, props = {id, value: item[k] || "", placeholder: example, onchange: e => { item[k] = e.target.value; keep(); }};
+      return h("div", k === "description" ? {style: "grid-column:1/-1"} : null, h("label.field", {htmlFor: id}, name), k === "description" ? h("textarea", {...props, rows: 4, maxLength: 4000}) : h("input", {type: "text", maxLength: 300, ...props})); })), h("div.row", null, h("button.text", {"aria-label": `Delete ${item[asked[0][0]] || "this one"}`, onclick: () => { items.splice(n, 1); draw(); keep(); }}, "Delete")))));
+    draw();
+    return h("section.part.stack", null, h("h2", null, title), h("p.quiet", null, note), list, h("div.row", null, h("button.ghost", {onclick: () => { items.push({}); draw(); list.lastChild.querySelector("input").focus(); }}, kind === "jobs" ? "Add a job" : "Add a school"),
+      !items.length && h("button.ghost", {onclick: e => { e.target.remove(); save({resume: true}, got => { items = got.items; draw(); }, "/api/answers/" + kind); }}, "Copy from my resume")));
+  }
   main.className = "panel plain"; named("Answers");
-  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open the Selvedge extension and choose Fill this form. Claude picks which of these answers each question needs, you check them, and Selvedge puts them in. It never writes an answer of its own and never sends the form."),
+  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open the Selvedge extension and choose Fill this form. Claude picks which of these answers each question needs, you check them, and Selvedge puts them in. It never writes an answer of its own and never sends the application."),
       h("p.quiet.small", null, "Kept on this computer. When a form is matched, Claude sees its questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
     ...data.form.map(s => h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field)))),
+    past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
+    past("schools", "Schools", "The same, for each school. To can be a date you expect.", [["school", "School"], ["degree", "Degree"], ["major", "Field of study"], ["gpa", "GPA"], ["from", "From", "09/2025"], ["to", "To", "05/2027"]]),
+    Object.keys(data.logins || {}).length > 0 && h("section.part.stack", null, h("h2", null, "Employer accounts"), h("p.quiet", null, "Made by Selvedge. The passwords are in your Mac's Keychain, so a backup doesn't include them."), h("ul", null, Object.entries(data.logins).map(([host, l]) => { const shown = h("code");
+      const li = h("li.claim", null, h("b", null, host), h("p.small", null, l.email), h("div.row.small", null, h("button.text", {"aria-label": `Show the password for ${host}`, onclick: () => run("Getting the password.", async () => { shown.textContent = (await api("/api/logins", {host, use: true})).password; })}, "Show password"), shown,
+        h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from your Keychain. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; }))) || "",
     h("section.part.stack", null, h("h2", null, "Your own questions"), h("p.quiet", null, "Anything else you keep getting asked."), mine, h("div.row", null, h("button.ghost", {onclick: () => { const box = row({}); mine.append(box); box.querySelector("input").focus(); }}, "Add a question"))));
 }
 // The form the extension read last: {url, title, frames, fields, found, resume}. Only kept while the panel is open.
-let filling = null, gotFilled = null;
+let filling = null, heard = null;
+// Asks the extension to do something on the page, and waits for what came of it.
+const inPage = message => new Promise((ok, no) => { const stop = setTimeout(() => { heard = null; no(new Error("The page didn't answer. Choose Fill this form again.")); }, 90000);
+  heard = got => { clearTimeout(stop); heard = null; ok(got); }; parent.postMessage(message, EXTENSION); });
 async function readForm(form) {
   if (working) { nagUntil = Date.now() + 5000; return; }
-  filling = {url: String(form.url), title: String(form.title), frames: form.frames, fields: form.fields.map(f => ({...f, use: true})), result: null};
+  const short = form.lists?.length && !form.grown ? await api("/api/answers").then(d => [["Work Experience", d.jobs], ["Education", d.schools]].map(([name, all]) => ({name, want: all.length, have: form.lists.find(l => l.name === name)?.have ?? Infinity})).filter(l => l.want > l.have), () => []) : [];
+  if (short.length) return parent.postMessage({grow: short}, EXTENSION);  // the page needs room for each job and school first, then it's read again
+  filling = {url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, fields: form.fields.map(f => ({...f, use: true})), result: null};
   const now = filling, before = job && (onJob(job.id) || location.hash === "#fill") ? job : null, linked = doneFor({url: now.url}), about = linked || state.jobs.find(j => j.id === before?.id);
   now.job = about;
   if (!linked) now.fields.filter(isResume).forEach(f => f.use = false);  // the job you had open may not be this one, so its resume isn't picked for you
   if (location.hash === "#fill") fillPage(); else location.hash = "fill";
   await new Promise(r => setTimeout(r));  // the page changes first
+  if (["create", "signIn"].includes(now.step?.kind)) return run("Looking at this site's account.", async () => { now.login = await api("/api/logins", {host: new URL(now.url).hostname}); if (location.hash === "#fill") fillPage(); });
   if (now.fields.length) await run("Finding the answers this form needs.", async () => {
     if (about && now.fields.some(isResume)) { const j = await api("/api/jobs/" + about.id), n = j.final || j.version; if (n) now.resume = {id: about.id, n}; }
     const {found} = await api("/api/autofill", {fields: now.fields});
     for (const a of found) { const f = now.fields.find(f => f.id === a.id); if (f) Object.assign(f, {value: a.value, from: a.from, near: a.near}); }
+    now.fields = now.fields.filter(f => f.from || !/: i (currently|still) /i.test(f.label)).filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
     now.ready = true;
     if (location.hash === "#fill") fillPage();
   });
 }
 const isResume = f => f.type === "file" && /resume|résumé|\bcv\b/i.test(f.label) && !/cover/i.test(f.label);
+const move = kind => run(kind === "create" ? "Creating your account." : kind === "next" ? "Going to the next step." : "Signing in.", async () => {
+  const got = await inPage({go: kind});
+  if (!got.moved) throw new Error(got.errors.length ? `The page says: ${got.errors.join(" ")}` : "Nothing happened on the page. Press the button there instead.");
+  filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("h1", null, "Fill this form"), h("p.quiet", {role: "status"}, "Reading the next step…")));
+});
+// Workday wants an account for each employer. The password is made here and never shown to Claude.
+function accountPage(now, top) {
+  const site = new URL(now.url).hostname, making = now.step.kind === "create", {email, saved} = now.login, terms = now.step.terms;
+  if (now.entered) return top(h("p.notice", {role: "status", style: "background:var(--mint)"}, h("b", null, "Filled in. "), making ? "Check the page, then create your account." : "Check the page, then sign in."),
+    h("button", {"data-go": "", onclick: () => move(now.step.kind)}, making ? "Create Account" : "Sign In"), h("p.quiet.small", null, `This presses the same button on ${site}. If it asks you to confirm your email, do that, then choose Fill this form again.`));
+  const agree = h("input", {type: "checkbox", onchange: () => go.disabled = !!terms && making && !agree.checked});
+  const go = h("button", {"data-go": "", disabled: !!terms && making, onclick: () => run("Filling in your account.", async () => {
+    const {password} = await api("/api/logins", {host: site, use: true, make: making}), box = now.fields.find(f => /e-?mail|user ?name/i.test(f.label));
+    const done = await inPage({fill: box ? [{id: box.id, value: email}] : [], account: {host: site, password, agree: making && agree.checked}});
+    if (!done.some(d => d.id === "account") || box && !done.some(d => d.id === box.id && d.ok)) throw new Error("The page didn't take all of it. Finish it there. The password is under Answers.");
+    now.entered = true; if (location.hash === "#fill") fillPage(); })}, "Fill this in");
+  if (making && saved) return top(h("p", null, `Selvedge already has a password for ${site}, so you probably have an account there.`), h("button", {"data-go": "", onclick: () => move("toSignIn")}, "Go to Sign In"), h("p.quiet.small", null, "If making the account never finished, remove it under ", h("a", {href: "#answers"}, "Answers"), " and choose Fill this form again."));
+  if (!making && !saved) return top(h("p", null, `Selvedge has no password for ${site}. Sign in on the page, then choose Fill this form again. If you have no account there yet, choose Create Account on the page first.`));
+  top(h("p.quiet", null, making ? `${site} needs an account before you can apply.` : `Sign in to ${site}.`), h("ul", null, h("li.claim", null, h("b", null, "Email"), h("br"), email),
+      h("li.claim", null, h("b", null, "Password"), h("br"), making ? "A strong one made for this site only. It's kept in your Mac's Keychain, and you can see it under Answers." : "The one saved for this site"),
+      making && terms && h("li.claim", null, h("label.row", {style: "flex-wrap:nowrap;align-items:start"}, agree, h("span", null, terms)), h("p.quiet.small", null, "These are the site's terms. Read them on the page. Ticking this ticks it there."))), go);
+}
 function fillPage() {
   const now = filling; main.className = "panel plain"; named("Fill this form");
   const top = (...more) => main.replaceChildren(h("div.stack", null, h("h1", null, "Fill this form"), h("div.errors"), ...more));
   const yours = h("a", {href: "#answers"}, "your answers");
   if (!now) return top(h("p", null, "Open an application form in Chrome, click the Selvedge icon, then choose Fill this form. It uses ", yours, "."));
+  if (now.login) return accountPage(now, top);
+  const on = now.step?.kind === "next" && h("div.row", null, h("button.ghost", {onclick: () => move("next")}, "Save and continue"), h("span.quiet.small", null, "Presses the same button on the page"));
+  if (!now.fields.length && on) return top(h("p", null, "There's nothing left to fill in on this step. Check the page, then go on."), on);
+  const sent = () => { const applied = now.job && state.jobs.find(j => j.id === now.job.id)?.applied;
+    return [now.job && !applied && h("div.row", null, h("button.ghost", {onclick: () => run("Saving.", async () => { await api(`/api/jobs/${now.job.id}/applied`, {applied: true}); sheetOld(); await refresh(); if (location.hash === "#fill") fillPage(); })}, `I've sent it, mark ${now.job.company} as applied`)), applied && h("p.small", null, `${now.job.company} is marked as applied.`)]; };
+  if (!now.fields.length && now.step?.kind === "last") return top(h("p", null, "This is the last step. Look everything over on the page, then send it there yourself."), sent());
   if (!now.fields.length) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge can't reach from here. Open it in its own tab, click the Selvedge icon there, then choose Fill this form." : "There are no empty questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "");
   if (!now.ready) return top(h("p.quiet", null, `${count(now.fields.length, "question")} on ${host(now.url)}, matched to `, yours, "."));
-  const found = now.fields.filter(f => f.from), file = now.resume && now.fields.find(isResume), ticks = now.fields.filter(f => f.type === "tick" || f.type === "file" && f !== file), left = now.fields.filter(f => !f.from && f !== file && !ticks.includes(f));
+  const set = now.fields.filter(f => f.now), found = now.fields.filter(f => f.from && !f.now), file = now.resume && now.fields.find(isResume), ticks = now.fields.filter(f => f.type === "tick" || f.type === "file" && f !== file), left = now.fields.filter(f => !f.from && f !== file && !ticks.includes(f));
   const sending = () => [...found.filter(f => f.use), ...left.filter(f => f.typed?.trim())];
   const go = h("button", {"data-go": "", onclick: () => send()}), label = () => { const n = sending().length + (file?.use ? 1 : 0); go.textContent = n ? `Fill in ${count(n, "answer")}` : "Fill in"; go.disabled = !n; };
   const tick = (f, ...say) => h("li.claim", null, h("label.row", {style: "flex-wrap:nowrap;align-items:start"}, h("input", {type: "checkbox", checked: f.use, onchange: e => { f.use = e.target.checked; label(); }}), h("span", {style: "min-width:0;overflow-wrap:anywhere"}, say)));
@@ -1763,20 +1812,20 @@ function fillPage() {
     if (file?.use) { const res = await fetch(`/jobs/${now.resume.id}/versions/${now.resume.n}/resume.pdf`); if (!res.ok) throw new Error("The resume PDF couldn't be opened.");
       const data = await new Promise(async done => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(await res.blob()); });
       all.push({id: file.id, value: {data, name: /filename="?([^";]+)/.exec(res.headers.get("Content-Disposition"))?.[1] || "Resume.pdf"}}); }
-    const done = await new Promise((ok, no) => { const stop = setTimeout(() => no(new Error("The form didn't answer. Choose Fill this form again.")), 90000);
-      gotFilled = got => { clearTimeout(stop); gotFilled = null; ok(got); }; parent.postMessage({fill: all}, EXTENSION); });
+    const done = await inPage({fill: all});
     if (!done.length) throw new Error("That page has changed since it was read, so nothing was filled in. Choose Fill this form again.");
     now.result = {ok: done.filter(d => d.ok).length, not: all.filter(a => !done.some(d => d.id === a.id && d.ok)).map(a => now.fields.find(f => f.id === a.id))};
     if (location.hash === "#fill") fillPage();
   });
-  if (now.result) { const applied = now.job && state.jobs.find(j => j.id === now.job.id)?.applied;
-    return top(h("p.notice", {role: "status", style: "background:var(--mint)"}, h("b", null, `${count(now.result.ok, "answer")} filled in. `), "Check each one on the page, then send the form yourself."),
+  if (now.result) return top(h("p.notice", {role: "status", style: "background:var(--mint)"}, h("b", null, `${count(now.result.ok, "answer")} filled in. `), now.step ? "Check each one on the page." : "Check each one on the page, then send the form yourself."),
       now.result.not.length > 0 && h("section.part", null, h("h2", null, "Couldn't be filled in"), h("p.quiet.small", null, "Fill these in on the page."), h("ul", null, now.result.not.map(f => h("li.claim", null, f.label, f.typed || f.value ? h("p.quiet.small", null, f.typed || f.value) : "")))),
       [...left.filter(f => !f.typed?.trim()), ...ticks].length > 0 && h("section.part", null, h("h2", null, "Still yours to answer"), h("ul", null, [...left.filter(f => !f.typed?.trim()), ...ticks].map(f => h("li.claim", null, f.label)))),
-      h("p.small.quiet", null, "If the form has another page, go to it and choose Fill this form again."),
-      now.job && !applied && h("div.row", null, h("button.ghost", {onclick: () => run("Saving.", async () => { await api(`/api/jobs/${now.job.id}/applied`, {applied: true}); sheetOld(); await refresh(); if (location.hash === "#fill") fillPage(); })}, `I've sent it, mark ${now.job.company} as applied`)), applied && h("p.small", null, `${now.job.company} is marked as applied.`)); }
+      h("p.small.quiet", null, now.step?.kind === "next" ? "Once the page is right, go on to the next step. It's read as soon as it opens." : "If the form has another page, go to it and choose Fill this form again."), on,
+      now.step?.kind !== "next" && sent());
   label();
-  top(h("p.quiet", null, `Check these before they go into the form on ${host(now.url)}. They come from `, yours, "."), go,
+  const change = f => run("Changing it on the page.", async () => { const [got] = await inPage({fill: [{id: f.id, value: f.value, change: true}]}); if (!got?.ok) throw new Error("That couldn't be changed. Change it on the page."); setTimeout(() => parent.postMessage({grow: []}, EXTENSION), 800); });  // it can change which questions there are, so they're read again
+  top(set.length > 0 && h("div.notice", null, h("b", null, "Already set on the form"), set.map(f => h("p", null, `${f.label}: ${f.now}. You saved ${f.from.answer}. `, h("button.text", {onclick: () => change(f)}, `Change it to ${f.value}`)))),
+    h("p.quiet", null, `Check these before they go into the form on ${host(now.url)}. They come from `, yours, "."), go,
     file && h("ul", null, tick(file, h("b", null, file.label), h("br"), `Your ${now.job.company} resume, version ${now.resume.n}`)),
     found.length > 0 && h("section.part", null, h("h2", null, "From your answers"), h("ul", null, found.map(f => tick(f, h("b", null, f.label), h("br"), f.value, f.from.answer !== f.value && h("span.quiet.small", {style: "display:block"}, `You saved: ${f.from.question} ${f.from.answer}`))))),
     left.length > 0 && h("section.part", null, h("h2", null, "Not in your answers"), h("p.quiet.small", null, "Answer them here, or on the page."), h("ul", null, left.map(answer))),
@@ -1917,7 +1966,7 @@ if (parent !== window) {
   addEventListener("message", e => {
     if (e.origin !== EXTENSION || e.source !== parent) return;
     if (e.data.form) return readForm(e.data.form);
-    if (e.data.filled) return gotFilled?.(e.data.filled);
+    if (e.data.filled || e.data.went) return heard?.(e.data.filled || e.data.went);
     if (!isLink(String(e.data.url))) return;
     const {url, text} = e.data, done = doneFor({url});
     if (prepping()) {

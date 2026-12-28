@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- A stand-in for Workday's steps, with its own names for things. test_selvedge.py opens it in Chrome as *.myworkdayjobs.com. -->
+<meta charset="utf-8"><title>Workday</title>
+<main id="main"></main><pre id="out"></pre>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), log = [], main = $("main"); let sent = 0, n = 0;
+const box = (name, label, type = "text", more = "") => { const id = "input-" + ++n; return `<div data-automation-id="formField-${name}"><label for="${id}"><span>${label}<abbr aria-hidden="true">*</abbr></span></label><input id="${id}" type="${type}" data-automation-id="${name}" ${more}></div>`; };
+// As Workday has it: the real button is hidden from people using a screen reader, and a clear one over it takes the click.
+const button = (id, text) => `<div><div role="button" aria-label="${text}" tabindex="0" data-automation-id="click_filter" onclick="this.nextElementSibling.click()" style="position:absolute;width:90px;height:20px"></div><button type="button" data-automation-id="${id}" tabindex="-2" aria-hidden="true">${text}</button></div>`;
+const menu = (name, label, value) => { const id = "input-" + ++n; return `<div data-automation-id="formField-${name}"><label for="${id}"><span>${label}</span></label><button id="${id}" type="button" aria-haspopup="listbox" data-automation-id="${name}" aria-label="${label} ${value}">${value}</button></div>`; };
+function menus(sets, then) { for (const b of main.querySelectorAll("[aria-haspopup=listbox]:not([data-on])")) { b.dataset.on = 1; b.onclick = () => { document.querySelector("[role=listbox]")?.remove(); b.setAttribute("aria-expanded", "true"); const list = document.createElement("ul"); list.role = "listbox"; list.id = "list" + ++n; b.setAttribute("aria-controls", list.id);
+    for (const t of ["Select One", ...sets[b.dataset.automationId]]) { const li = document.createElement("li"); li.role = "option"; li.textContent = t; li.onclick = () => { b.textContent = t; shut(); then?.(b, t); }; list.append(li); } document.body.append(list); };
+    const shut = () => { document.querySelector("[role=listbox]")?.remove(); b.setAttribute("aria-expanded", "false"); b.removeAttribute("aria-controls"); }; b.onkeydown = e => e.key === "Escape" && shut(); } }
+const steps = {
+  create() { main.innerHTML = `<h2>Create Account</h2>${box("email", "Email Address")}${box("password", "Password", "password")}${box("verifyPassword", "Verify New Password", "password")}<div><input id="ok" type="checkbox" data-automation-id="createAccountCheckbox"><label for="ok">I understand and acknowledge the terms of use for Demo.</label></div><div id="err"></div>${button("createAccountSubmitButton", "Create Account")}<button data-automation-id="signInLink">Sign In</button>`;
+    main.querySelector("[data-automation-id=createAccountSubmitButton]").onclick = () => { const v = k => main.querySelector(`[data-automation-id=${k}]`).value, p = v("password");
+      if (!v("email") || p !== v("verifyPassword") || !/^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[^\w]|.*_).{8,}$/.test(p) || !$("ok").checked) return $("err").innerHTML = '<div data-automation-id="errorMessage">Accept the terms and check your password.</div>';
+      log.push("account " + v("email")); setTimeout(steps.information, 300); };
+    main.querySelector("[data-automation-id=signInLink]").onclick = () => setTimeout(steps.signIn, 200); },
+  signIn() { main.innerHTML = `<h2>Sign In</h2>${box("email", "Email Address")}${box("password", "Password", "password")}${button("signInSubmitButton", "Sign In")}`; main.querySelector("[data-automation-id=signInSubmitButton]").onclick = () => { log.push("signed in"); setTimeout(steps.information, 200); }; },
+  information(country = "United Kingdom") { const us = country !== "United Kingdom"; main.innerHTML = `<h2>My Information</h2>${menu("countryDropdown", "Country", country)}${box("first", us ? "First Name" : "Given Name(s)")}${box("last", us ? "Last Name" : "Family Name")}
+      <div data-automation-id="formField-source"><label for="source">How Did You Hear About Us?</label><div data-automation-id="multiSelectContainer"><ul id="chips"></ul><input id="source" data-automation-id="searchBox" placeholder="Search"></div></div>
+      <button data-automation-id="pageFooterNextButton">Save and Continue</button>`;
+    menus({countryDropdown: ["Canada", "United Kingdom", "United States of America"]}, (_, t) => steps.information(t));
+    $("source").onkeydown = e => { if (e.key !== "Enter") return; const q = $("source").value; setTimeout(() => { const o = document.createElement("div"); o.innerHTML = '<div role="option"><div data-automation-id="promptOption" data-automation-label="Company Website">Company Website</div></div>'; if (!/website/i.test(q)) return; document.body.append(o); o.firstChild.onclick = () => { $("chips").innerHTML = '<li data-automation-id="selectedItem">Company Website</li>'; $("source").value = ""; o.remove(); }; }, 200); };
+    main.lastElementChild.onclick = () => { log.push("info " + [country, ...[...main.querySelectorAll("input")].slice(0, 2).map(i => i.value), $("chips").textContent].join()); setTimeout(steps.experience, 300); }; },
+  experience() { const part = (name, id) => `<div role="group" aria-labelledby="${id}"><h3 id="${id}">${name}</h3><div id="${id}-all"></div><button type="button" id="${id}-add">Add</button></div>`;
+    main.innerHTML = `<h2>My Experience</h2>${part("Work Experience", "w")}${part("Education", "e")}<div role="group" aria-labelledby="r"><h3 id="r">Resume/CV</h3><div><button type="button">Select files</button><input type="file" data-automation-id="file-upload-input-ref"></div></div><button data-automation-id="pageFooterNextButton">Save and Continue</button>`;
+    const when = (k, name, months) => `<fieldset data-automation-id="formField-${k}"><legend>${name}</legend>${months ? '<input role="spinbutton" aria-label="Month" data-automation-id="dateSectionMonth-input">' : ""}<input role="spinbutton" aria-label="Year" data-automation-id="dateSectionYear-input"></fieldset>`;
+    const grow = (id, name, inner) => $(id + "-add").onclick = () => { const k = $(id + "-all").children.length + 1, d = document.createElement("div"); d.setAttribute("role", "group"); d.setAttribute("aria-labelledby", `${id}${k}`); d.innerHTML = `<h4 id="${id}${k}">${name} ${k}</h4>` + inner(); $(id + "-all").append(d); $(id + "-add").textContent = "Add Another"; menus({degree: ["BS", "MS", "PhD"]}); const now = d.querySelector("[type=checkbox]"); if (now) now.onchange = () => d.querySelector("[data-automation-id=formField-endDate]").remove(); };
+    grow("w", "Work Experience", () => `${box("jobTitle", "Job Title")}${box("company", "Company")}<div>${`<input type="checkbox" id="c${++n}"><label for="c${n}">I currently work here</label>`}</div>${when("startDate", "From", true)}${when("endDate", "To", true)}`);
+    grow("e", "Education", () => `${box("school", "School or University")}${menu("degree", "Degree", "Select One")}${when("lastYear", "To (Actual or Expected)")}`);
+    main.lastElementChild.onclick = () => { log.push("jobs " + [...main.querySelectorAll("[id$=-all] > div")].map(d => [...d.querySelectorAll("input, [data-automation-id=degree]")].map(i => i.type === "checkbox" ? i.checked : i.value || i.textContent).join("/")).join(" ; ")); setTimeout(steps.review, 300); }; },
+  review() { main.innerHTML = '<h2>Review</h2><p>Look it over.</p><button data-automation-id="pageFooterNextButton">Submit</button>'; main.lastElementChild.onclick = () => sent++; },
+};
+steps.create();
+</script>
+<script>FORM_JS</script>
+<script>DRIVE</script>
