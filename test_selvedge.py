@@ -28,6 +28,7 @@ import app
 import backup
 import engine as e
 import importer
+import logins
 import match
 import postings
 import tracker
@@ -964,7 +965,7 @@ class Web(unittest.TestCase):
         self.assertEqual(len(rows()), 1)
         self.post("/api/roles/applied", {"url": job["url"], "applied": False})
         self.assertEqual(rows(), [])
-        self.assertEqual({tracker.clean(u) for u in ("https://a.example/j/1", "https://A.example/j/1/?utm_source=x&ref=y", "https://a.example/j/1/apply#top")}, {"https://a.example/j/1"})
+        self.assertEqual({tracker.clean(u) for u in ("https://a.example/j/1", "https://A.example/j/1/?utm_source=x&ref=y", "https://a.example/j/1/apply#top", "https://a.example/j/1/apply/applyManually")}, {"https://a.example/j/1"})
         self.assertNotEqual(tracker.clean("https://a.example/jobs?id=1"), tracker.clean("https://a.example/jobs?id=2"))
 
     def test_application_answers(self):
@@ -988,6 +989,11 @@ class Web(unittest.TestCase):
         self.assertNotIn("jo@example.com", told)
         self.assertNotIn("Sample", told)
         self.assertNotIn("terms", told)
+        for phone, short in (("+1 202 456 1111", "202 456 1111"), ("+12024561111", "2024561111"), ("+44 20 7946 0000", "20 7946 0000"), ("202 456 1111", "202 456 1111")):
+            self.post("/api/answers", {"key": "phone", "answer": phone})
+            for more, wanted in (([], phone), ([{**field(20, "Country Phone Code", "choice", ["United States of America (+1)"]), "now": "United States of America (+1)"}], short)):
+                with mock.patch.object(ai, "pick_answers", return_value=[]):
+                    self.assertEqual(self.post("/api/autofill", {"fields": [field(21, "Phone Number"), *more]}).json["found"][0]["value"], wanted)
         with mock.patch.object(ai, "pick_answers", side_effect=AssertionError("not needed")):
             self.assertEqual(len(self.post("/api/autofill", {"fields": fields[:3]}).json["found"]), 3)
         self.assertEqual(self.post("/api/answers", {"id": own["id"]}).json["own"], [])
@@ -1004,6 +1010,80 @@ class Web(unittest.TestCase):
                                         ["School", "choice", ["Example State", "Sample Tech"]], ["City", "search", []], ["Resume/CV", "file", []], ["I agree to the terms", "tick", []]])  # not the hidden, filled in or password ones
         self.assertEqual(got["filled"], [True] * 7 + [False])
         self.assertEqual(got["page"], {"first": "Jo", "country": "us", "visa": "No", "move": "Yes", "school": "Sample Tech", "city": "Springfield, Ohio", "resume": "cv.pdf", "agree": False, "last": "Already here", "trap": "", "sent": 0})
+
+    @unittest.skipUnless(postings._browser(), "needs Chrome")
+    def test_the_extension_goes_through_workday(self):
+        """Every step of the stand-in, up to the last button, which it must never press."""
+        drive = """(async () => { const out = {}, put = async (r, v) => (await selvedge.fill(r.fields.filter(f => f.label in v).map(f => ({id: f.id, value: v[f.label], change: !!f.now})))).map(f => f.ok);
+          let r = await selvedge.scan(); out.create = [r.step, r.fields.map(f => f.label)];
+          out.early = await selvedge.go("create"); out.other = await selvedge.account({host: "evil.example", password: "Aa1!aaaaaaaa", agree: true});
+          await put(r, {"Email Address": "jo@example.com"}); out.account = await selvedge.account({host: location.hostname, password: "Aa1!aaaaaaaa", agree: true}); out.made = await selvedge.go("create");
+          r = await selvedge.scan(); out.country = r.fields.filter(f => f.now).map(f => [f.label, f.now, f.options]); out.changed = await put(r, {Country: "United States of America"});
+          r = await selvedge.scan(); out.info = await put(r, {"First Name": "Jo", "Last Name": "Sample", "How Did You Hear About Us?": "Company website"}); out.next = await selvedge.go("next");
+          r = await selvedge.scan(); out.lists = r.lists; await selvedge.grow([{name: "Work Experience", want: 2}, {name: "Education", want: 1}]); r = await selvedge.scan(); out.lists2 = r.lists; out.asks = r.fields.map(f => f.label);
+          out.history = await put(r, {"Work Experience 1: Job Title": "Lead", "Work Experience 1: I currently work here": "Yes", "Work Experience 1: From Month": "04", "Work Experience 1: From Year": "2024", "Work Experience 2: Job Title": "Intern", "Work Experience 2: To Year": "2023", "Education 1: Degree": "MS", "Education 1: To (Actual or Expected) Year": "2027"});
+          await selvedge.go("next"); out.review = (await selvedge.scan()).step; out.last = await selvedge.go("next"); out.log = log; out.sent = sent; return out;
+        })().then(o => $("out").textContent = JSON.stringify(o), e => $("out").textContent = JSON.stringify({error: String(e.stack)}))"""
+        page = (e.ROOT / "test_workday.html").read_text().replace("FORM_JS", (e.ROOT / "extension/form.js").read_text()).replace("DRIVE", drive).encode()
+
+        class Serve(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(page)
+
+            def log_message(self, *_):
+                pass
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Serve) as web, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            threading.Thread(target=web.serve_forever, daemon=True).start()
+            out = subprocess.run([postings._browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile", "--virtual-time-budget=90000", "--host-resolver-rules=MAP * 127.0.0.1",
+                                  "--dump-dom", f"http://demo.wd5.myworkdayjobs.com:{web.server_address[1]}/"], capture_output=True, text=True, timeout=90).stdout
+            web.shutdown()
+        got = json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', out, re.S)[1]))
+        self.assertEqual(got.get("error"), None)
+        self.assertEqual(got["create"], [{"kind": "create", "terms": "I understand and acknowledge the terms of use for Demo."}, ["Email Address", "I understand and acknowledge the terms of use for Demo."]])
+        self.assertEqual(got["early"], {"moved": False, "errors": ["Accept the terms and check your password."]})
+        self.assertEqual((got["other"], got["account"], got["made"]["moved"]), (False, True, True))  # a password only goes to the site it's for
+        self.assertEqual(got["country"], [["Country", "United Kingdom", ["Canada", "United Kingdom", "United States of America"]]])
+        self.assertEqual((got["changed"], got["info"], got["next"]["moved"]), ([True], [True] * 3, True))
+        self.assertEqual([[l["have"] for l in got[k]] for k in ("lists", "lists2")], [[0, 0], [2, 1]])
+        self.assertIn("Work Experience 2: From Month", got["asks"])
+        self.assertEqual(got["history"], [True] * 8)
+        self.assertEqual(got["log"], ["account jo@example.com", "info United States of America,Jo,Sample,Company Website", "jobs Lead//true/04/2024 ; Intern//false////2023 ; /MS/2027"])
+        self.assertEqual((got["review"], got["last"]["moved"], got["sent"]), ({"kind": "last"}, False, 0))
+
+    def test_accounts_on_employer_sites(self):
+        kept = {}
+        def security(args, **options):
+            if args[1] == "-i":
+                kept[re.search(r'-s "(.*?)"', options["input"])[1]] = re.search(r'-w "(.*?)"', options["input"])[1]
+            if args[1].startswith("delete"):
+                kept.pop(args[args.index("-s") + 1])
+            self.assertFalse(set(kept.values()) & set(args))  # other programs can see these
+            found = kept.get(args[args.index("-s") + 1]) if "-s" in args else ""
+            return subprocess.CompletedProcess(args, 0 if found is not None else 44, f"{found}\n", "")
+        host = "acme.wd5.myworkdayjobs.com"
+        with mock.patch.object(logins.subprocess, "run", side_effect=security):
+            self.assertIn("email", self.post("/api/logins", {"host": host}).json["error"])
+            self.post("/api/answers", {"key": "email", "answer": "jo@example.com"})
+            for bad in ("evil.example", "myworkdayjobs.com.evil.example", 'a"b.myworkdayjobs.com', None):
+                self.assertEqual(self.post("/api/logins", {"host": bad, "use": True, "make": True}).status_code, 422)
+            self.assertEqual(self.post("/api/logins", {"host": host}).json, {"email": "jo@example.com", "saved": False})
+            self.assertEqual(self.post("/api/logins", {"host": host, "use": True}).status_code, 422)
+            one, two = (self.post("/api/logins", {"host": h, "use": True, "make": True}).json["password"] for h in (host, "other.wd1.myworkdayjobs.com"))
+            self.assertNotEqual(one, two)
+            for kind in (r"[a-z]", r"[A-Z]", r"\d", r"[^\w]|_", r"^.{20}$"):
+                self.assertRegex(one, kind)
+            self.assertEqual(self.post("/api/logins", {"host": host, "use": True, "make": True}).json["password"], one)
+            self.assertFalse([p for p in app.DATA.rglob("*") if p.is_file() and one in p.read_text()])
+            self.assertNotIn(host, self.post("/api/logins", {"host": host, "forget": True}).json["logins"])
+        self.assertEqual(self.post("/api/answers/jobs", {"items": [{"from": "Sept 2025"}]}).status_code, 422)
+        self.post("/api/answers/jobs", {"items": [{"title": "Lead", "company": "Acme", "from": "4/2024"}, {}]})
+        fields = [{"id": str(n), "type": "text", "label": f"Work Experience 1: {x}"} for n, x in enumerate(("Job Title", "From Month", "From Year", "To Year"))] + [{"id": "9", "type": "choice", "label": "Work Experience 1: I currently work here", "options": ["Yes"]}]
+        with mock.patch.object(ai, "pick_answers", return_value=[]):
+            self.assertEqual([f["value"] for f in self.post("/api/autofill", {"fields": fields}).json["found"]], ["Lead", "04", "2024", "Yes"])
+        self.assertTrue(self.post("/api/answers/schools", {"resume": True}).json["items"][0]["school"])
 
     def test_setup_marks_and_missing_jobs(self):
         get = lambda path: self.web.get(path, headers={"Host": "127.0.0.1:5050"})

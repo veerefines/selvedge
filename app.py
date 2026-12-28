@@ -25,6 +25,7 @@ import backup
 import details
 import engine
 import importer
+import logins
 import match
 import postings
 import tracker
@@ -899,7 +900,7 @@ def mark_role():
 def saved_answers():
     """What the user filled in for application forms, and the form itself."""
     return jsonify(form=[{"section": s, "note": note, "fields": [dict(zip(("key", "label", "options", "example"), f)) for f in fields]} for s, note, fields in answers.FORM],
-                   **{"values": {}, "own": [], **read(DATA / "answers.json", {})})
+                   **{"values": {}, "own": [], "jobs": [], "schools": [], **read(DATA / "answers.json", {})}, logins=read(DATA / "logins.json", {}))
 
 
 @app.post("/api/answers")
@@ -920,6 +921,71 @@ def save_answer():
             kept["own"] = [o for o in kept["own"] if o["question"]]
         write(DATA / "answers.json", kept)
     return jsonify(values=kept["values"], own=kept["own"])
+
+
+@app.post("/api/answers/<kind>")
+def save_history(kind):
+    """The whole list of jobs or schools. {"resume": true} takes it from the first base resume instead, for the user to check."""
+    if kind not in answers.LISTS:
+        abort(404)
+    items = resume_history()[kind] if request.json.get("resume") else request.json.get("items")
+    items = [{k: str(i.get(k) or "").strip()[:4000] for k in answers.LISTS[kind]} for i in items[:20]]
+    for i in items:
+        for k in ("from", "to"):
+            if i[k] and not re.fullmatch(r"((0?[1-9]|1[0-2])/)?(19|20)\d\d", i[k]):
+                raise ResumeError(f"Write dates as month and year, such as 09/2025. “{i[k]}” can't be used.")
+    with LOCK:
+        kept = {**read(DATA / "answers.json", {}), kind: [i for i in items if any(i.values())]}
+        write(DATA / "answers.json", kept)
+    return jsonify(items=kept[kind])
+
+
+def resume_history():
+    out, org = {"jobs": [], "schools": []}, {}
+    name, tex = next(iter(engine.bases().items()))
+    lines = engine.parse(tex)
+    where = {l.group: l.section for l in lines}
+    def month(text):
+        if m := re.search(r"([A-Z][a-z]{2})[a-z]*\.? (\d{4})", text):
+            return f"{datetime.strptime(m[1], '%b').month:02}/{m[2]}"
+        return (re.search(r"\d{4}", text) or [""])[0]
+    for group, h in engine.headings(tex).items():
+        if "tags" in h:
+            continue
+        org = h if h.get("org") else org
+        place = (org.get("org", "") + " | ").split(" | ")
+        begin, _, end = (h.get("dates") or h.get("org_dates") or "").replace("--", "–").partition("–")
+        if where.get(group) == "Education" or not where.get(group) and h.get("org") and not h.get("dates"):
+            gpa = re.search(r"GPA:? ([\d.]+)", group)
+            degree, _, major = re.sub(r"\s*\(.*?\)", "", group).partition(" in ")
+            out["schools"].append({"school": place[0], "degree": degree, "major": major, "gpa": gpa[1] if gpa else "", "from": month(begin) if end else "", "to": month(end or begin)})
+        elif where.get(group) == "Experience":
+            out["jobs"].append({"title": h.get("title") or group, "company": place[0], "location": place[1], "from": month(begin), "to": month(end),
+                                "description": "\n".join("• " + engine.plain(l.raw) for l in lines if l.group == group)})
+    return out
+
+
+@app.post("/api/logins")
+def login():
+    """What's needed to make or use an account on an employer's site: {"email", "saved"}. {"use": true} also returns the password, made now if there isn't one."""
+    host = logins.site(request.json.get("host"))
+    with LOCK:
+        kept = read(DATA / "logins.json", {})
+        email = kept.get(host, {}).get("email") or (read(DATA / "answers.json", {}).get("values", {}).get("email") or "")
+        if not email:
+            raise ResumeError("Add your email to your answers first.")
+        if request.json.get("forget"):
+            logins.forget(host, email)
+            kept.pop(host, None)
+            write(DATA / "logins.json", kept)
+            return jsonify(logins=kept)
+        secret = logins.password(host, email) if host in kept else None
+        if request.json.get("use") and not secret:
+            if not request.json.get("make"):
+                raise ResumeError("Selvedge has no password for this site. Sign in on the page, or make a new account.")
+            logins.keep(host, email, secret := logins.make())
+            write(DATA / "logins.json", {**kept, host: {"email": email, "made": date.today().isoformat()}})
+    return jsonify(email=email, saved=bool(secret), **({"password": secret} if request.json.get("use") else {}))
 
 
 @app.post("/api/autofill")

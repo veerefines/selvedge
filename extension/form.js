@@ -1,6 +1,6 @@
 // Runs in the page, and only after you choose "Fill this form". It lists the questions, and later puts in the answers you
-// approved. It never presses a button that sends or continues, never ticks a box that agrees to something, and leaves alone
-// whatever already has an answer.
+// approved. It leaves alone whatever already has an answer, unless you choose to change it, and never sends an application.
+// On Workday it can also make your account and go to the next step, each only when you press the button for it.
 globalThis.selvedge ??= (() => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), tidy = t => t.replace(/[*✱]/g, " ").replace(/\s+/g, " ").trim(), same = t => tidy(t).replace(/’/g, "'").toLowerCase();
   const all = (what, root = document) => [...root.querySelectorAll(what), ...[...root.querySelectorAll("*")].filter(e => e.shadowRoot).flatMap(e => all(what, e.shadowRoot))];
@@ -24,13 +24,21 @@ globalThis.selvedge ??= (() => {
     }
     return "";
   }
-  const label = el => byId(el, el.getAttribute("aria-labelledby")).map(e => words(e)).filter(Boolean).join(" ") || [...(el.labels || [])].map(l => words(l)).filter(Boolean).join(" ") || tidy(el.getAttribute("aria-label") || "")
+  const part = el => byId(el, el.getAttribute("aria-labelledby")).map(e => words(e)).filter(Boolean).join(" ") || [...(el.labels || [])].map(l => words(l)).filter(Boolean).join(" ") || tidy(el.getAttribute("aria-label") || "")
     || around([el]) || tidy(el.placeholder || "") || el.name || "";
+  // "Job Title" means little when there are three jobs, and "Month" nothing at all, so the names of the blocks they're in go first.
+  const block = el => { for (let g = el.parentElement?.closest("[role=group]"); g; g = g.parentElement?.closest("[role=group]")) { const t = byId(g, g.getAttribute("aria-labelledby")).map(e => words(e)).join(" "); if (/^\D+ \d+$/.test(t)) return t + ": "; } return ""; };
+  function label(el) {
+    let t = part(el);
+    if (/^(month|day|year)$/i.test(t)) { const box = el.closest("fieldset, [data-automation-id^=formField]"), name = box && words(box.querySelector("legend, label") || document.createElement("i")); if (name && name !== t) t = `${name} ${t}`; }
+    return t && block(el) + t;
+  }
   // The button often only says "Attach", with what to attach further out.
   function fileLabel(el) {
     const what = /resume|résumé|\bcv\b|cover|transcript|portfolio/i;
-    let t = label(el);
-    for (let box = el.parentElement, n = 0; !what.test(t) && box && n < 7 && all("input[type=file]", box).length === 1; box = box.parentElement, n++) if (what.test(words(box))) t = words(box);
+    if (el.closest("[data-automation-id=resumeUpload]")) return "Resume/CV";
+    let t = label(el); if (t.length > 150) t = "File";  // it ran on into the rest of the form
+    for (let box = el.parentElement, n = 0; !what.test(t) && box && n < 7 && all("input[type=file]", box).length === 1 && words(box).length < 300; box = box.parentElement, n++) if (what.test(words(box))) t = words(box);
     return t.replace(/(?<=.)\b(attach|enter manually|accepted file types|drop your)\b.*$/i, "").trim().slice(0, 80);
   }
   const own = el => tidy([...(el.labels || [])].map(l => l.innerText).join(" ") || el.getAttribute("aria-label") || byId(el, el.getAttribute("aria-labelledby")).map(e => e.innerText).join(" ") || (el.matches("input") ? el.value : el.innerText));
@@ -46,6 +54,15 @@ globalThis.selvedge ??= (() => {
     return listed(el);
   }
   const close = el => { if (el.getAttribute("aria-expanded") === "true") for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Escape", code: "Escape", bubbles: true, cancelable: true})); el.blur(); };
+  // Workday's search boxes keep what's picked beside the box, and only search once Enter is pressed.
+  const PROMPT = "[data-automation-id=searchBox], [data-uxi-widget-type=selectinput]", picked = el => el.closest("[data-automation-id=multiSelectContainer], [data-automation-id^=formField]")?.querySelector("[data-automation-id=selectedItem]");
+  const prompts = () => [...document.querySelectorAll("[data-automation-id=promptOption]")].filter(seen).map(x => ({x: x.closest("[role=option], [data-automation-id=promptLeafNode]") || x, text: x.dataset.automationLabel || x.innerText}));
+  async function prompt(el, v, near) {
+    press(el); el.focus(); put(el, v);
+    for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+    for (let n = 0, i; n < 25 && !picked(el); n++) { await wait(150); if ((i = pickFound(prompts(), v, near))) { press(i.x); await wait(300); } }
+    const ok = !!picked(el); if (!ok) put(el, ""); el.blur(); return ok;
+  }
   const chosen = el => el.matches("input") ? !!el.value || !!control(el).querySelector("[class*=single-value i], [class*=singleValue i], [class*=multi-value i], [class*=multiValue i]") : !/^(select|choose|please|$)/i.test(tidy(el.innerText));
 
   const put = (el, value) => {  // the browser's own setter, because React keeps its own copy of the value
@@ -76,6 +93,7 @@ globalThis.selvedge ??= (() => {
         group.forEach(x => done.add(x));
         const labels = group.flatMap(x => [...(x.labels || [])]), box = [el, ...labels, up(el, 1)];
         if (!box.some(seen)) continue;
+        if (group.length === 1 && kind === "checkbox" && /: i (currently|still) (work|study|attend)/i.test(label(el))) { add(el, "choice", label(el), {options: ["Yes"], empty: () => !el.checked, fill: async () => { el.click(); await wait(100); return el.checked; }}); continue; }
         if (group.length === 1) { if (kind === "checkbox") add(el, "tick", label(el), {empty: () => !el.checked, fill: async () => false}); continue; }
         const on = x => kind ? x.checked : x.getAttribute("aria-checked") === "true", items = group.map(x => ({x, text: own(x)}));
         const title = set && set.querySelectorAll("input[type=radio], input[type=checkbox], [role=radio]").length === group.length && (words(set.querySelector("legend") || document.createElement("i")) || byId(set, set.getAttribute("aria-labelledby")).map(e => words(e)).join(" ") || tidy(set.getAttribute("aria-label") || ""));
@@ -88,15 +106,17 @@ globalThis.selvedge ??= (() => {
         add(el, "choice", label(el), {options: items().map(o => tidy(o.text)), empty: () => el.value === "" || el.selectedIndex <= 0 && !/^\s*(yes|no)\s*$/i.test(el.selectedOptions[0]?.text || ""), fill: async v => { const i = pickOne(items(), v); if (!i) return false; put(el, i.value); return el.value === i.value; }});
         continue;
       }
+      if (el.matches(PROMPT)) { if (seen(el)) add(el, "search", label(el), {empty: () => !picked(el), fill: (v, near) => prompt(el, v, near)}); continue; }
       if (el.matches("[role=combobox], [aria-haspopup=listbox]")) {
         if (el.matches("[aria-haspopup=listbox]:not([role=combobox])") && el.querySelector("[role=combobox]") || !seen(control(el))) continue;
         let options = [];
-        if (!chosen(el)) { options = (await open(el)).map(o => tidy(o.innerText)).filter(Boolean); close(el); }
-        add(el, options.length ? "choice" : "search", label(el), {options, empty: () => !chosen(el), fill: async (v, near) => {
+        const set = chosen(el) && el.matches("button") ? tidy(el.innerText) : "";  // Workday picks a country for you, and it's often the wrong one
+        if (!chosen(el) || set) { options = (await open(el)).map(o => tidy(o.innerText)).filter(t => t && !/^select one$/i.test(t)); close(el); }
+        add(el, options.length ? "choice" : "search", label(el), {options, now: set, empty: () => !chosen(el), fill: async (v, near) => {
           let items = (await open(el)).map(x => ({x, text: x.innerText})), i = pickOne(items, v);
           if (!i && el.matches("input")) { put(el, v); for (let n = 0; n < 25 && !i; n++) { await wait(120); items = listed(el).map(x => ({x, text: x.innerText})); i = pickFound(items, v, near); } }
           if (!i) { if (el.matches("input")) put(el, ""); close(el); return false; }
-          i.x.scrollIntoView({block: "nearest"}); press(i.x); await wait(80); const ok = chosen(el); el.blur(); return ok; }});
+          i.x.scrollIntoView({block: "nearest"}); press(i.x); await wait(80); const ok = set ? !el.isConnected || same(el.innerText) === same(v) : chosen(el); el.blur(); return ok; }});
         continue;
       }
       if (el.matches("button")) {  // a Yes and a No button side by side
@@ -111,17 +131,46 @@ globalThis.selvedge ??= (() => {
       add(el, ["number", "date"].includes(kind) ? kind : ["month", "week", "time", "datetime-local"].includes(kind) ? "tick" : "text", label(el), {max: el.maxLength > 0 ? el.maxLength : 0, long: el.matches("textarea"),
         empty: () => !el.value.trim(), fill: async v => { el.focus({preventScroll: true}); put(el, v); el.blur(); return el.value === v || el.value.replace(/\D/g, "") === v.replace(/\D/g, "") && /\d/.test(v); }});
     }
-    return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, auto: (f.el.autocomplete || "").split(" ").pop()})).filter(f => fields[f.id].empty()),
+    return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, now: f.now || "", auto: (f.el.autocomplete || "").split(" ").pop()})).filter(f => f.now || fields[f.id].empty()),
+      step: step(), lists: ["Work Experience", "Education"].map(name => ({name, have: blocks(name), add: !!adder(name)})).filter(l => l.add),
       frames: [...document.querySelectorAll("iframe")].filter(f => seen(f) && f.offsetHeight > 250 && /^https:/.test(f.src) && new URL(f.src).origin !== location.origin).map(f => f.src)};
   }
   async function fill(answers) {
     const out = [];
-    for (const {id, value, near} of answers) {
+    for (const {id, value, near, change} of answers) {
       const f = fields[id]; let ok = false;
-      try { ok = !!f && f.el.isConnected && f.empty() && await f.fill(value, near); } catch {}
+      try { ok = !!f && f.el.isConnected && (change || f.empty()) && await f.fill(value, near); } catch {}
       out.push({id, ok});
     }
     return out;
   }
-  return {scan, fill};
+  // ---- Workday's steps ----
+  const auto = name => all(`[data-automation-id="${name}"]`)[0], WORKDAY = /\.myworkday(jobs|site)\.com$/.test(location.hostname);
+  const footer = () => ["pageFooterNextButton", "bottom-navigation-next-button"].map(auto).find(b => b && seen(b));
+  const next = () => { const b = footer(); return b && /^(save and continue|continue|next)$/i.test(tidy(b.innerText)) ? b : null; };  // on the last step the same button sends the application
+  const step = () => !WORKDAY ? null : auto("createAccountSubmitButton") ? {kind: "create", terms: auto("createAccountCheckbox") ? part(auto("createAccountCheckbox")) || "I agree to the terms" : ""} : auto("signInSubmitButton") ? {kind: "signIn"} : next() ? {kind: "next"} : footer() ? {kind: "last"} : null;
+  const group = name => all("[role=group]").find(g => byId(g, g.getAttribute("aria-labelledby")).some(e => same(e.innerText) === same(name)));
+  const blocks = name => all("[role=group]").filter(g => byId(g, g.getAttribute("aria-labelledby")).some(e => new RegExp(`^${name} \\d+$`, "i").test(tidy(e.innerText)))).length;
+  const adder = name => group(name) && [...group(name).querySelectorAll("button")].filter(b => /^add( another)?$/i.test(tidy(b.innerText))).pop();
+  async function grow(lists) {
+    for (const {name, want} of lists) for (let n = blocks(name); n < want && adder(name); n++) { press(adder(name)); for (let t = 0; t < 20 && blocks(name) <= n; t++) await wait(100); if (blocks(name) <= n) break; }
+  }
+  // The password only goes into Workday's own account form, on the site it was made for.
+  async function account({host, password, agree}) {
+    if (!WORKDAY || host !== location.hostname || !["create", "signIn"].includes(step()?.kind)) return false;
+    const boxes = all("input[type=password]").filter(seen), tick = auto("createAccountCheckbox");
+    for (const box of boxes) { box.focus({preventScroll: true}); put(box, password); box.blur(); }
+    if (agree && tick && !tick.checked) { tick.click(); await wait(50); }
+    return boxes.length > 0 && boxes.every(b => b.value === password) && (!agree || !tick || tick.checked);
+  }
+  const wrong = () => [...new Set(all("[data-automation-id=errorMessage], [data-automation-id=errorBanner], [data-automation-id=inputAlert], [role=alert]").filter(seen).map(e => tidy(e.innerText)).filter(t => t && !/page is loaded/i.test(t)))].slice(0, 6);
+  async function go(kind) {
+    const was = step(), at = () => [location.href, step()?.kind, all("h2, [aria-current=step]").map(e => e.innerText).join()].join("|"), here = at();
+    const button = kind === "toSignIn" ? auto("signInLink") : was?.kind !== kind ? null : kind === "next" ? next() : auto(kind === "create" ? "createAccountSubmitButton" : "signInSubmitButton");
+    if (!button) return {moved: false, errors: ["That button isn't on the page any more."]};
+    (button.parentElement.querySelector("[data-automation-id=click_filter]") || button).click();
+    for (let n = 0; n < 60; n++) { await wait(250); if (at() !== here) { await wait(1500); return {moved: true, errors: []}; } if (n > 5 && wrong().length) break; }
+    return {moved: false, errors: wrong()};
+  }
+  return {scan, fill, grow, account, go};
 })();

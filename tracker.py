@@ -110,7 +110,7 @@ def clean(url):
         query = urlencode([(k, v) for k, v in parse_qsl(u.query, keep_blank_values=True) if not re.fullmatch(r"utm_.*|gh_src|lever-source.*|source|src|ref", k, re.I)])
     except ValueError:
         return url.strip()
-    return urlunsplit((u.scheme, u.netloc.lower(), re.sub(r"/(?:apply|application)?/?$", "", u.path), query, u.fragment if "/" in u.fragment else ""))
+    return urlunsplit((u.scheme, u.netloc.lower(), re.sub(r"(?:/(?:apply|application)(?:/(?:applyManually|autofillWithResume|useMyLastApplication))?)?/?$", "", u.path), query, u.fragment if "/" in u.fragment else ""))
 
 
 def _name(x):

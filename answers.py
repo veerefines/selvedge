@@ -7,7 +7,7 @@ YES_NO = ["Yes", "No"]
 FORM = [
     ("Contact", "", [
         ("first", "First name", None, ""), ("last", "Last name", None, ""), ("preferred", "Preferred name", None, "Only if it's different"),
-        ("email", "Email", None, ""), ("phone", "Phone", None, "+1 555 555 0142"),
+        ("email", "Email", None, ""), ("phone", "Phone", None, "+1 555 555 0142"), ("phonetype", "Kind of phone", ["Mobile", "Home", "Work"], ""),
         ("street", "Street address", None, ""), ("city", "City", None, ""), ("state", "State or region", None, "California"), ("zip", "ZIP or postal code", None, ""),
         ("country", "Country", None, "United States"),
         ("linkedin", "LinkedIn", None, "https://www.linkedin.com/in/…"), ("github", "GitHub", None, "https://github.com/…"), ("website", "Website or portfolio", None, "https://…")]),
@@ -30,11 +30,13 @@ FORM = [
         ("veteran", "Protected veteran?", ["I am a protected veteran", "I am not a protected veteran", "I don't wish to answer"], ""),
         ("disability", "Disability?", ["Yes, I have a disability, or have had one", "No, I don't have a disability", "I don't wish to answer"], "")]),
 ]
+# Kept as lists, for sites such as Workday that ask for each job and school. The words are Workday's own.
+LISTS = {"jobs": ("title", "company", "location", "from", "to", "description"), "schools": ("school", "degree", "major", "gpa", "from", "to")}
 LABELS = {key: label for _, _, fields in FORM for key, label, _, _ in fields}
 PRIVATE = ("first", "last", "preferred", "email", "phone", "street", "zip", "linkedin", "github", "website")  # Claude is told these exist, not what they are
 # Questions that can only mean one thing need no AI. The whole question has to match.
 PLAIN = {k: re.compile(v) for k, v in {
-    "first": r"(legal |your )?(first|given) name", "last": r"(legal |your )?(last|family) name|surname", "full": r"(your |legal )?full( legal)? name|name|your name",
+    "first": r"(legal |your )?(first|given) name(\(s\)|s)?", "last": r"(legal |your )?(last|family) name|surname", "full": r"(your |legal )?full( legal)? name|name|your name",
     "preferred": r"preferred( first)? name", "email": r"(your )?e-?mail( address)?", "phone": r"(your )?(mobile |cell )?(phone|telephone)( number)?|mobile( number)?",
     "street": r"(street )?address( line 1)?", "city": r"city", "zip": r"(zip|postal|zip or postal|zip/postal)( code)?",
     "linkedin": r"(your )?linkedin( (profile|url|profile url|profile link))?", "github": r"(your )?github( (profile|url|profile url|link))?",
@@ -48,13 +50,33 @@ def tidy(text):
     return " ".join(text.split()).casefold()
 
 
+def history(saved):
+    """Each saved job and school as the questions Workday asks about it."""
+    out = {}
+    def put(key, question, answer):
+        if answer:
+            out[key] = {"question": question, "answer": answer}
+    for kind, name, asked in (("jobs", "Work Experience", {"title": "Job Title", "company": "Company", "location": "Location", "description": "Role Description"}),
+                              ("schools", "Education", {"school": "School or University", "degree": "Degree", "major": "Field of Study", "gpa": "Overall Result (GPA)"})):
+        for n, item in enumerate(saved.get(kind, []), 1):
+            for k, label in asked.items():
+                put(f"{kind}{n}.{k}", f"{name} {n}: {label}", item.get(k))
+            for k, label in (("from", "From"), ("to", "To")):
+                month, _, year = item.get(k, "").rpartition("/")
+                put(f"{kind}{n}.{k}.month", f"{name} {n}: {label} Month", month.zfill(2) if month else "")
+                put(f"{kind}{n}.{k}.year", f"{name} {n}: {label} Year", year)
+            if kind == "jobs" and item.get("from") and not item.get("to"):
+                put(f"{kind}{n}.current", f"{name} {n}: I currently work here", "Yes")
+    return out
+
+
 def known(saved):
     """{key: {"question", "answer"}} for everything that has an answer."""
     values = {k: v for k, v in saved.get("values", {}).items() if k in LABELS and v}
     out = {k: {"question": LABELS[k], "answer": values[k]} for k in LABELS if k in values}
     if "first" in values and "last" in values:
         out["full"] = {"question": "Full name", "answer": f"{values['first']} {values['last']}"}
-    return out | {o["id"]: {"question": o["question"], "answer": o["answer"]} for o in saved.get("own", []) if o["answer"]}
+    return out | history(saved) | {o["id"]: {"question": o["question"], "answer": o["answer"]} for o in saved.get("own", []) if o["answer"]}
 
 
 def accepts(field, value):
@@ -71,6 +93,8 @@ def accepts(field, value):
 def match(fields, saved, ask):
     """[{"id", "value", "from", "near"}] for the fields an answer was found for. ask(questions, answers) is Claude, called only if something's left."""
     have, found = known(saved), {}
+    if any(re.search(r"phone.*code|dial.*code", tidy(f["label"])) for f in fields) and "phone" in have:  # the code has a box of its own, and Workday refuses it in both
+        have["phone"]["answer"] = re.sub(r"^\+(1(?=[ (.-]*\d{3}[ ).-]*\d{3}[ .-]*\d{4}$)|\d{1,3}(?=[ (.-]))[ .-]*", "", have["phone"]["answer"])
     said = {tidy(v["question"]): k for k, v in have.items()}
     for f in fields:
         name = tidy(f["label"])
@@ -81,7 +105,7 @@ def match(fields, saved, ask):
     left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["type"] not in ("file", "tick")][:80], 1)}
     if left and have:
         questions = [{"field": n, "question": f["label"], **({"options": f["options"]} if f["options"] else {"kind": f["type"]})} for n, f in left.items()]
-        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in PRIVATE or k == "full" else v["answer"]} for k, v in have.items()]
+        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in PRIVATE or k == "full" else v["answer"][:300]} for k, v in have.items()]
         for p in ask(questions, shown):
             f = left.get(p["field"])
             if not f or p["key"] not in have or f["id"] in found:
@@ -101,5 +125,5 @@ def checked(sent):
         if isinstance(f, dict) and f.get("type") in TYPES and str(f.get("label", "")).strip():
             options = f.get("options") if isinstance(f.get("options"), list) else []
             out.append({"id": str(f.get("id", ""))[:100], "type": f["type"], "label": " ".join(str(f["label"]).split())[:600], "auto": str(f.get("auto", ""))[:40],
-                        "options": [str(o)[:300] for o in options[:300]], "max": f["max"] if isinstance(f.get("max"), int) and f["max"] > 0 else 0})
+                        "options": [str(o)[:300] for o in options[:300]], "now": str(f.get("now", ""))[:300], "max": f["max"] if isinstance(f.get("max"), int) and f["max"] > 0 else 0})
     return out

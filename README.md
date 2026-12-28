@@ -159,9 +159,16 @@ The extension reads a page only when you ask, and passes its address, title and 
 3. Check the list, untick anything you don't want, and choose **Fill in**. If you've tailored a resume for that job, its PDF can be attached too.
 4. Look over the page and send it yourself.
 
-Claude only picks which saved answer fits each question. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends a form, never ticks a box that agrees to something, and leaves anything already filled in alone.
+Claude only picks which saved answer fits each question. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends an application, only accepts a site's terms if you tick them in the panel, and leaves anything already filled in alone unless you choose to change it.
 
-It works on ordinary web forms. It has filled in Greenhouse and Lever forms, and read the questions on Ashby. Other systems, such as Workday, may need more by hand. A form shown inside another site's page has to be opened in its own tab. For a form with several pages, choose **Fill this form** on each.
+**On Workday**, start with **Apply**, then **Apply Manually**. Each employer there needs its own account:
+
+- Selvedge fills in your email and a strong password made for that employer, and shows you the terms to accept. Then you press **Create Account** in the panel. Next time, it signs you in the same way.
+- The password is kept in your Mac's Keychain. You can see it under **Answers**. It's never sent to Claude and isn't in backups. On other systems, make the account on the page yourself.
+- After each step, **Save and continue** goes on and reads the next one. The last step is yours to send.
+- For the experience step, fill in **Work history** and **Schools** under **Answers**, or copy them from your resume there. Selvedge adds a block for each.
+
+It works on ordinary web forms. It has filled in Greenhouse and Lever forms and Workday's contact questions, and read the questions on Ashby. Workday's steps after the account were only tried on a stand-in, so check those closely. A form shown inside another site's page has to be opened in its own tab. For a form with several pages, choose **Fill this form** on each.
 
 If you added the extension before this, press its reload button in `chrome://extensions` once.
 
@@ -224,7 +231,8 @@ Selvedge has no accounts, analytics or server of its own.
 | Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
 | Resume text, files and notes you add, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
-| Your saved form answers | Kept in this folder. When you fill in a form, its questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. What you approve goes into that form. |
+| Your saved form answers | Kept in this folder. When you fill in a form, its questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. What you approve goes into that form. |
+| Passwords for employers' Workday sites | Made by Selvedge and kept in your Mac's Keychain. Each only goes into its own site. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your applications | Kept in this folder. If you connect a Google Sheet, it's read from Google and a copy is kept here. Never sent to Claude. |
@@ -352,6 +360,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `answers.py` | The form for your answers, and matching them to an application's questions. |
+| `logins.py` | Accounts on employers' Workday sites, with passwords in the Mac's Keychain. |
 | `extension/` | The Chrome side panel, and `form.js`, which reads and fills in forms. |
 | `test_selvedge.py` | The tests. They need LaTeX, but not Claude. |
 
