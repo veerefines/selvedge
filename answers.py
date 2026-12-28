@@ -91,7 +91,7 @@ def accepts(field, value):
 
 
 def match(fields, saved, ask):
-    """[{"id", "value", "from", "near"}] for the fields an answer was found for, with "guess" if Claude matched it. ask(questions, answers) is Claude, called only if something's left."""
+    """[{"id", "value", "key", "from", "near"}] for the fields an answer was found for, with "guess" if Claude matched it. ask(questions, answers) is Claude, called only if something's left."""
     have, found = known(saved), {}
     if any(re.search(r"phone.*code|dial.*code", tidy(f["label"])) for f in fields) and "phone" in have:  # the code has a box of its own, and Workday refuses it in both
         have["phone"]["answer"] = re.sub(r"^\+(1(?=[ (.-]*\d{3}[ ).-]*\d{3}[ .-]*\d{4}$)|\d{1,3}(?=[ (.-]))[ .-]*", "", have["phone"]["answer"])
@@ -115,7 +115,7 @@ def match(fields, saved, ask):
             if value:
                 found[f["id"]] = {"id": f["id"], "value": value, "from": p["key"], "guess": True}
     near = (have.get("state") or have.get("country") or {}).get("answer", "")  # tells two cities with one name apart
-    return [{**found[f["id"]], "from": have[found[f["id"]]["from"]], "near": near if found[f["id"]]["from"] == "city" else ""} for f in fields if f["id"] in found]
+    return [{**found[f["id"]], "key": found[f["id"]]["from"], "from": have[found[f["id"]]["from"]], "near": near if found[f["id"]]["from"] == "city" else ""} for f in fields if f["id"] in found]
 
 
 def checked(sent):
