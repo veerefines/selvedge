@@ -48,13 +48,16 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **ATS check** | Reads your finished PDF back in two ways, compares every line, employer, title, school and date with the original, and flags anything lost. A resume that fails is never called Ready. |
 | **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
 | **Browser extension** | Selvedge in a side panel, right beside the job posting. It also works on postings that need a sign-in. |
+| **Form filling** | Answer the usual application questions once. The extension fills them in on each form after you've checked them, and leaves sending to you. |
 | **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
-| **Versions** | Every PDF you build is kept. Mark the one you send as final, and the job as applied. |
+| **Versions** | Every PDF you build is kept. Mark the job as applied and the open one is recorded as the one you sent. |
+| **Applications** | Every job you mark as applied, plus any you add yourself, with its stage, dates, charts and what needs your attention. A Google Sheet is optional. |
+| **Find someone to ask** | LinkedIn searches for people from your school, recruiters and the team at that company, and a short message to copy. Selvedge never opens or reads LinkedIn itself. |
 | **Which resume works best** | How often each resume and each kind of tailoring got further, with a plain warning when there are too few to tell. |
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends anything. |
 | **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. When you come back from applying, Selvedge asks whether you did and marks it. |
+| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. Filter by kind, remote or visa rules, save the ones you like and hide the rest. When you come back from applying, Selvedge asks whether you did and marks it. |
 | **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
@@ -73,7 +76,7 @@ Claude reads, researches and suggests. Checking edits, building the PDF, adding 
 
 ## Track every application
 
-Connect a Google Sheet and Selvedge charts it each time you open the app. Each patch is one application. Click a chart to see the applications behind it.
+Mark a job or listing as applied, or add one you sent elsewhere, and keep its stage up to date. If you already use a Google Sheet, connect it and both are counted together. Each patch is one application. Click a chart to see the applications behind it.
 
 ![250 applications as coloured patches, grouped by month, with totals above](docs/applications.png)
 
@@ -107,7 +110,9 @@ This installs what's needed inside the folder and nothing outside it, with no pa
 .venv/bin/python app.py
 ```
 
-Open **http://127.0.0.1:5050** and paste a job. It starts with the sample resumes, so you can try it before adding your own.
+Open **http://127.0.0.1:5050** and paste a job. It starts with the sample resumes, so you can try it before adding your own. The home page lists anything that still has to be set up.
+
+For new roles, open **New roles** and choose **Check now**.
 
 > [!NOTE]
 > Selvedge is developed on a Mac. Its tests also run on Linux, though using it there day to day is untried. Windows isn't expected to work yet, and notifications are Mac only.
@@ -140,22 +145,38 @@ They're `.tex` files in `BASE Resumes`, a folder Git ignores, so you can also ed
 
 On a job posting, click the Selvedge icon, then **Tailor for this page**. To use only part of a page, select it first. Selvedge has to be running, and your jobs and versions are the same as in its own tab.
 
-The extension reads a page only when you ask, never fills in an application, and can't see your resumes: it just passes the page's address, title and text to Selvedge. With a job's **Prep** tab open, the button adds the page you're reading, such as a Reddit thread, to your interview prep.
+The extension reads a page only when you ask, and passes its address, title and text to Selvedge. With a job's **Prep** tab open, the button adds the page you're reading, such as a Reddit thread, to your interview prep.
 
 </details>
 
 <details>
-<summary><b>Connect your application tracker</b></summary>
+<summary><b>Fill in application forms</b></summary>
+
+<br>
+
+1. Open **Answers** in Selvedge and fill in what you want to use: contact details, work authorization, education, the voluntary questions, and any of your own. Everything is optional.
+2. On an application form, click the Selvedge icon, then **Fill this form**.
+3. Check the list, untick anything you don't want, and choose **Fill in**. If you've tailored a resume for that job, its PDF can be attached too.
+4. Look over the page and send it yourself.
+
+Claude only picks which saved answer fits each question. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends a form, never ticks a box that agrees to something, and leaves anything already filled in alone.
+
+It works on ordinary web forms. It has filled in Greenhouse and Lever forms, and read the questions on Ashby. Other systems, such as Workday, may need more by hand. A form shown inside another site's page has to be opened in its own tab. For a form with several pages, choose **Fill this form** on each.
+
+If you added the extension before this, press its reload button in `chrome://extensions` once.
+
+</details>
+
+<details>
+<summary><b>Connect a Google Sheet you already keep</b></summary>
 
 <br>
 
 1. Your Google Sheet needs the columns **Date Applied**, **Company**, **Job Title** and **Current Stage**. Selvedge also uses Source, Resume Version, and the assessment and interview dates if you have them.
 2. Share it as "Anyone with the link, Viewer". Anyone who gets that link can read every tab.
-3. Open the applications tab and save its address in `data/sheet.json`:
+3. Open the applications tab, copy its address, and paste it in Selvedge under **Settings**, **Google Sheet**.
 
-   ```json
-   {"url": "https://docs.google.com/spreadsheets/d/.../edit?gid=..."}
-   ```
+An application that's in both counts once, with the sheet's stage. If you never connect a sheet, everything above works from what you mark in Selvedge.
 
 Selvedge never writes to the sheet, and doesn't keep recruiter details or notes. It does look in Next Action and Notes for the date of a rejection, and keeps only that date.
 
@@ -182,12 +203,9 @@ In Claude, go to Settings, Privacy, Export data. Unzip the export into a folder 
 
 <br>
 
-```sh
-.venv/bin/python watch.py install      # check every 10 minutes, also after a restart
-.venv/bin/python watch.py uninstall    # stop
-```
+Open **Settings** and choose **Turn on** under Notifications. It checks every 10 minutes, also after a restart, until you turn it off. From Terminal, that's `.venv/bin/python watch.py install` and `uninstall`.
 
-Installing builds a small Selvedge app in `data`, so alerts carry its logo. Choose **Allow** when your Mac asks. Click an alert to open the page it's about, if Selvedge is running. Sound and style are under System Settings, Notifications, Selvedge.
+Turning them on builds a small Selvedge app in `data`, so alerts carry its logo. Choose **Allow** when your Mac asks. Click an alert to open the page it's about, if Selvedge is running. Sound and style are under System Settings, Notifications, Selvedge.
 
 You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
@@ -206,9 +224,10 @@ Selvedge has no accounts, analytics or server of its own.
 | Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
 | Resume text, files and notes you add, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
+| Your saved form answers | Kept in this folder. When you fill in a form, its questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. What you approve goes into that form. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
-| Your tracker | Read from Google, with a copy kept in this folder. Never sent to Claude. |
+| Your applications | Kept in this folder. If you connect a Google Sheet, it's read from Google and a copy is kept here. Never sent to Claude. |
 
 > [!IMPORTANT]
 > Don't put Selvedge on a public address, or let others use it through your Claude login. It's made for one person and has no passwords.
@@ -325,14 +344,15 @@ Bug reports, ideas and code are welcome. These would help most:
 | `engine.py` | Reads the LaTeX, checks edits and cover letters, builds PDFs, scores. No AI. |
 | `ai.py` | Every Claude call. |
 | `postings.py` | Reads job postings from hiring systems and web pages. |
-| `tracker.py` | Reads the tracker sheet and works out the insights and follow-ups. No AI. |
+| `tracker.py` | Reads the tracker sheet, adds what you marked in Selvedge, and works out the insights and follow-ups. No AI. |
 | `backup.py` | Makes and restores backups. No AI. |
 | `watch.py` | Finds new roles and upcoming dates, and sends the alerts. No AI. |
 | `importer.py` | Moves a Word, PDF or LaTeX resume into Selvedge's layout, and lists what was lost or added. |
 | `details.py` | Pulls pay, dates, visa rules and sections out of a posting. No AI. |
 | `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
-| `extension/` | The Chrome side panel. |
+| `answers.py` | The form for your answers, and matching them to an application's questions. |
+| `extension/` | The Chrome side panel, and `form.js`, which reads and fills in forms. |
 | `test_selvedge.py` | The tests. They need LaTeX, but not Claude. |
 
 </details>
