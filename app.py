@@ -967,30 +967,38 @@ def resume_history():
 
 @app.post("/api/logins")
 def login():
-    """What's needed to make or use an account on an employer's site: {"email", "saved"}. {"use": true} also returns the password, made now if there isn't one."""
-    host = logins.site(request.json.get("host"))
+    """What's needed to make or use an account on an employer's site, sent as the page's "url" or the "host" it's kept under: {"email", "saved", "made"}.
+    {"use": true} also returns the password, and with "make" one is made if there isn't one. {"made": true} is for once the account exists."""
+    sent = request.json
+    host = logins.place(sent["url"]) if sent.get("url") else logins.site(sent.get("host"))
     with LOCK:
         kept = read(DATA / "logins.json", {})
+        same = [k for k in kept if k.partition("/")[0] == host]
+        if host not in kept and len(same) == 1 and not sent.get("make"):  # a sign-in page that doesn't say which employer it's for
+            host = same[0]
         email = kept.get(host, {}).get("email") or (read(DATA / "answers.json", {}).get("values", {}).get("email") or "")
         if not email:
             raise ResumeError("Add your email to your answers first.")
-        if request.json.get("forget"):
+        if sent.get("forget"):
             logins.forget(host, email)
             kept.pop(host, None)
             write(DATA / "logins.json", kept)
             return jsonify(logins=kept)
         secret = logins.password(host, email) if host in kept else None
-        if request.json.get("use") and not secret:
-            if not request.json.get("make"):
+        if secret and sent.get("made"):
+            kept[host]["made"] = date.today().isoformat()
+            write(DATA / "logins.json", kept)
+        if sent.get("use") and not secret:
+            if not sent.get("make"):
                 raise ResumeError("Selvedge has no password for this site. Sign in on the page, or make a new account.")
             logins.keep(host, email, secret := logins.make())
-            write(DATA / "logins.json", {**kept, host: {"email": email, "made": date.today().isoformat()}})
-    return jsonify(email=email, saved=bool(secret), **({"password": secret} if request.json.get("use") else {}))
+            write(DATA / "logins.json", {**kept, host: {"email": email, "made": ""}})
+    return jsonify(email=email, saved=bool(secret), made=bool(secret and kept.get(host, {}).get("made")), **({"password": secret} if sent.get("use") else {}))
 
 
 @app.post("/api/autofill")
 def autofill():
-    """The saved answers that fit a form's questions. Nothing is filled in here: the page shows them first."""
+    """The saved answers that fit a form's questions. The extension puts them in, and the page lists what went where."""
     saved = read(DATA / "answers.json", {})
     if not answers.known(saved):
         raise ResumeError("You haven't saved any answers yet. Fill in your answers once, then try this form again.")

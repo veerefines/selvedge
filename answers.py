@@ -37,7 +37,7 @@ PRIVATE = ("first", "last", "preferred", "email", "phone", "street", "zip", "lin
 # Questions that can only mean one thing need no AI. The whole question has to match.
 PLAIN = {k: re.compile(v) for k, v in {
     "first": r"(legal |your )?(first|given) name(\(s\)|s)?", "last": r"(legal |your )?(last|family) name|surname", "full": r"(your |legal )?full( legal)? name|name|your name",
-    "preferred": r"preferred( first)? name", "email": r"(your )?e-?mail( address)?", "phone": r"(your )?(mobile |cell )?(phone|telephone)( number)?|mobile( number)?",
+    "preferred": r"preferred( first)? name", "email": r"((your|re-?type|re-?enter|confirm|verify|repeat) )?(your )?e-?mail( address)?( again)?", "phone": r"(your )?(mobile |cell )?(phone|telephone)( number)?|mobile( number)?",
     "street": r"(street )?address( line 1)?", "city": r"city", "zip": r"(zip|postal|zip or postal|zip/postal)( code)?",
     "linkedin": r"(your )?linkedin( (profile|url|profile url|profile link))?", "github": r"(your )?github( (profile|url|profile url|link))?",
     "website": r"(personal )?(website|portfolio)( url| link)?|other website|portfolio website", "pronouns": r"(your )?pronouns"}.items()}
@@ -91,7 +91,7 @@ def accepts(field, value):
 
 
 def match(fields, saved, ask):
-    """[{"id", "value", "from", "near"}] for the fields an answer was found for. ask(questions, answers) is Claude, called only if something's left."""
+    """[{"id", "value", "from", "near"}] for the fields an answer was found for, with "guess" if Claude matched it. ask(questions, answers) is Claude, called only if something's left."""
     have, found = known(saved), {}
     if any(re.search(r"phone.*code|dial.*code", tidy(f["label"])) for f in fields) and "phone" in have:  # the code has a box of its own, and Workday refuses it in both
         have["phone"]["answer"] = re.sub(r"^\+(1(?=[ (.-]*\d{3}[ ).-]*\d{3}[ .-]*\d{4}$)|\d{1,3}(?=[ (.-]))[ .-]*", "", have["phone"]["answer"])
@@ -113,7 +113,7 @@ def match(fields, saved, ask):
             private = p["key"] in PRIVATE or p["key"] == "full"
             value = p["option"] if f["options"] and not private and p["option"] in f["options"] else accepts(f, have[p["key"]]["answer"])
             if value:
-                found[f["id"]] = {"id": f["id"], "value": value, "from": p["key"]}
+                found[f["id"]] = {"id": f["id"], "value": value, "from": p["key"], "guess": True}
     near = (have.get("state") or have.get("country") or {}).get("answer", "")  # tells two cities with one name apart
     return [{**found[f["id"]], "from": have[found[f["id"]]["from"]], "near": near if found[f["id"]]["from"] == "city" else ""} for f in fields if f["id"] in found]
 

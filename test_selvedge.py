@@ -408,9 +408,11 @@ class Web(unittest.TestCase):
         for path in ("/", "/api/state"):
             with self.web.get(path, headers={"Host": "127.0.0.1:5050"}) as res:
                 self.assertEqual(res.headers["Content-Security-Policy"], f"frame-ancestors 'self' {own}")
-        # It can read a tab only after a click there, no site in advance, and can't call the server itself.
+        # It can't call the server itself.
         self.assertEqual(sorted(manifest["permissions"]), ["activeTab", "scripting", "sidePanel"])
-        self.assertFalse({"host_permissions", "optional_host_permissions", "content_scripts"} & set(manifest))
+        # It can read any https page, since jobs are posted everywhere. Only card.js runs without being asked, and it has no way to send anything out.
+        self.assertEqual((manifest["host_permissions"], [c["js"] for c in manifest["content_scripts"]]), (["https://*/*"], [["card.js"]]))
+        self.assertNotRegex((e.ROOT / "extension/card.js").read_text(), r"fetch|XMLHttp|WebSocket|Beacon|innerText|\.value\b|127\.0\.0\.1")
         self.assertEqual(self.post("/api/jobs", {}, Origin=own).status_code, 403)
 
     def test_logo_files_and_nothing_else(self):
@@ -1011,20 +1013,12 @@ class Web(unittest.TestCase):
         self.assertEqual(got["filled"], [True] * 7 + [False])
         self.assertEqual(got["page"], {"first": "Jo", "country": "us", "visa": "No", "move": "Yes", "school": "Sample Tech", "city": "Springfield, Ohio", "resume": "cv.pdf", "agree": False, "last": "Already here", "trap": "", "sent": 0})
 
-    @unittest.skipUnless(postings._browser(), "needs Chrome")
-    def test_the_extension_goes_through_workday(self):
-        """Every step of the stand-in, up to the last button, which it must never press."""
-        drive = """(async () => { const out = {}, put = async (r, v) => (await selvedge.fill(r.fields.filter(f => f.label in v).map(f => ({id: f.id, value: v[f.label], change: !!f.now})))).map(f => f.ok);
-          let r = await selvedge.scan(); out.create = [r.step, r.fields.map(f => f.label)];
-          out.early = await selvedge.go("create"); out.other = await selvedge.account({host: "evil.example", password: "Aa1!aaaaaaaa", agree: true});
-          await put(r, {"Email Address": "jo@example.com"}); out.account = await selvedge.account({host: location.hostname, password: "Aa1!aaaaaaaa", agree: true}); out.made = await selvedge.go("create");
-          r = await selvedge.scan(); out.country = r.fields.filter(f => f.now).map(f => [f.label, f.now, f.options]); out.changed = await put(r, {Country: "United States of America"});
-          r = await selvedge.scan(); out.info = await put(r, {"First Name": "Jo", "Last Name": "Sample", "How Did You Hear About Us?": "Company website"}); out.next = await selvedge.go("next");
-          r = await selvedge.scan(); out.lists = r.lists; await selvedge.grow([{name: "Work Experience", want: 2}, {name: "Education", want: 1}]); r = await selvedge.scan(); out.lists2 = r.lists; out.asks = r.fields.map(f => f.label);
-          out.history = await put(r, {"Work Experience 1: Job Title": "Lead", "Work Experience 1: I currently work here": "Yes", "Work Experience 1: From Month": "04", "Work Experience 1: From Year": "2024", "Work Experience 2: Job Title": "Intern", "Work Experience 2: To Year": "2023", "Education 1: Degree": "MS", "Education 1: To (Actual or Expected) Year": "2027"});
-          await selvedge.go("next"); out.review = (await selvedge.scan()).step; out.last = await selvedge.go("next"); out.log = log; out.sent = sent; return out;
-        })().then(o => $("out").textContent = JSON.stringify(o), e => $("out").textContent = JSON.stringify({error: String(e.stack)}))"""
-        page = (e.ROOT / "test_workday.html").read_text().replace("FORM_JS", (e.ROOT / "extension/form.js").read_text()).replace("DRIVE", drive).encode()
+    def in_chrome(self, name, drive, address):
+        """What `drive` gives when it runs in a stand-in page, with every address pointing here."""
+        scripts = "\n".join((e.ROOT / "extension" / f).read_text() for f in ("form.js", "card.js"))
+        chrome = "globalThis.chrome = {runtime: {id: 1, sendMessage: async () => null, onMessage: {addListener() {}}}};\n"
+        drive += """.then(o => $("out").textContent = JSON.stringify(o), e => $("out").textContent = JSON.stringify({error: String(e.stack)}))"""
+        page = (e.ROOT / name).read_text().replace("FORM_JS", chrome + scripts).replace("DRIVE", drive).encode()
 
         class Serve(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
@@ -1038,11 +1032,55 @@ class Web(unittest.TestCase):
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Serve) as web, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             threading.Thread(target=web.serve_forever, daemon=True).start()
             out = subprocess.run([postings._browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile", "--virtual-time-budget=90000", "--host-resolver-rules=MAP * 127.0.0.1",
-                                  "--dump-dom", f"http://demo.wd5.myworkdayjobs.com:{web.server_address[1]}/"], capture_output=True, text=True, timeout=90).stdout
+                                  "--dump-dom", f"http://{address.replace('/', f':{web.server_address[1]}/', 1)}"], capture_output=True, text=True, timeout=90).stdout
             web.shutdown()
-        got = json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', out, re.S)[1]))
+        return json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', out, re.S)[1]))
+
+    @unittest.skipUnless(postings._browser(), "needs Chrome")
+    def test_the_extension_makes_an_account_elsewhere(self):
+        """A sign-up like SuccessFactors', which takes no more than 18 characters."""
+        drive = """(async () => { const out = {}, r = await selvedge.scan(), id = l => r.fields.find(f => f.label.startsWith(l)).id, me = {host: location.hostname};
+          to = step => { out.went = step; $("main").innerHTML = "<h1>Done</h1>"; history.pushState(null, "", "?step=" + step); };
+          out.kind = selvedgePage().kind; out.step = r.step; out.asks = r.fields.map(f => f.label);
+          await selvedge.fill([["Email", "jo@example.com"], ["Retype Email", "jo@example.com"], ["First", "Jo"], ["Last", "Sample"], ["Country", "United States"]].map(([l, value]) => ({id: id(l), value})));
+          out.long = await selvedge.account({...me, password: "Aa1!aaaaaaaaaaaaaaaaa"}); out.account = await selvedge.account({...me, password: "Aa1!aaaaaaaaaaaa"});
+          out.search = document.querySelector("[name=q]").value; out.other = await selvedge.go("create", "Something else"); out.ticked = $("terms").checked;
+          out.made = await selvedge.go("create", r.step.terms); out.log = log; return out; })()"""
+        got = self.in_chrome("test_account.html", drive, "career4.successfactors.com/career?company=ACME")
         self.assertEqual(got.get("error"), None)
-        self.assertEqual(got["create"], [{"kind": "create", "terms": "I understand and acknowledge the terms of use for Demo."}, ["Email Address", "I understand and acknowledge the terms of use for Demo."]])
+        self.assertEqual((got["kind"], got["step"]), ("create", {"kind": "create", "terms": "I accept the data privacy statement."}))
+        self.assertEqual(got["asks"][:5], ["Email Address:", "Retype Email Address:", "First Name:", "Last Name:", "Country/Region of Residence:"])
+        self.assertEqual((got["long"], got["account"], got["search"]), (False, True, ""))
+        self.assertEqual((got["other"], got["ticked"]), ({"moved": False, "errors": ["Accept the statement."]}, False))  # only terms that were shown are accepted
+        self.assertEqual((got["made"]["moved"], got["went"], got["log"]), (True, "signIn", ["account jo@example.com Jo Sample United States news true"]))
+
+    @unittest.skipUnless(postings._browser(), "needs Chrome")
+    def test_which_pages_get_the_card(self):
+        drive = """(async () => { const kinds = {}, body = html => { $("main").innerHTML = html; }, posting = '<script type="application/ld+json">{"@type": "JobPosting"}<' + "/script>", form = "<input type=email><input><input type=file>";
+          for (const [path, html] of [["/about", ""], ["/about", "<input type=password>"], ["/about", form], ["/about", posting], ["/careers/42", form], ["/careers", ""], ["/careers/42", posting + "<input type=password>"], ["/x?gh_jid=12", ""]]) { history.pushState(null, "", path); body(html); kinds[path + " " + html.replace(/<script.*script>/, "POSTING")] = selvedgePage()?.kind || null; }
+          return kinds; })()"""
+        frames = """(async () => [["https://www.example.com", "/form"], ["https://boards.greenhouse.io", "/embed/job_app?token=1"], ["https://ads.example.com", "/careers/1?gh_jid=1"], ["https://ads.example.com", "/x.clearcompany.com/careers"], ["https://evil-amazon.jobs", "/en/jobs/1"],
+            ["https://evilrecruitingbypaycor.com", "/"], ["https://boards.greenhouse.io.evil.com", "/embed/job_app"]].map(([origin, path]) => { const u = new URL(origin + path); return selvedgeTrusts({origin, hostname: u.hostname, pathname: u.pathname, search: u.search, ancestorOrigins: ["https://www.example.com"]}); }))()"""
+        self.assertEqual(self.in_chrome("test_account.html", frames, "www.example.com/about"), [True, True] + [False] * 5)
+        self.assertEqual(list(self.in_chrome("test_account.html", drive, "www.example.com/about").values()), [None, None, None, "posting", "form", None, "signIn", "posting"])
+
+    @unittest.skipUnless(postings._browser(), "needs Chrome")
+    def test_the_extension_goes_through_workday(self):
+        """Every step of the stand-in, up to the last button, which it must never press."""
+        drive = """(async () => { const out = {}, put = async (r, v) => (await selvedge.fill(r.fields.filter(f => f.label in v).map(f => ({id: f.id, value: v[f.label], change: !!f.now})))).map(f => f.ok);
+          let r = await selvedge.scan(); out.create = [r.step, r.fields.map(f => f.label)];
+          out.early = await selvedge.go("create"); await selvedge.go("toSignIn"); out.signIn = (await selvedge.scan()).step.kind; steps.create(); r = await selvedge.scan(); out.other = await selvedge.account({host: "evil.example", password: "Aa1!aaaaaaaa"});
+          await put(r, {"Email Address": "jo@example.com"}); out.account = await selvedge.account({host: location.hostname, password: "Aa1!aaaaaaaa"}); out.made = await selvedge.go("create", r.step.terms);
+          r = await selvedge.scan(); out.country = r.fields.filter(f => f.now).map(f => [f.label, f.now, f.options]); out.changed = await put(r, {Country: "United States of America"});
+          r = await selvedge.scan(); out.info = await put(r, {"First Name": "Jo", "Last Name": "Sample", "How Did You Hear About Us?": "Company website"}); out.next = await selvedge.go("next");
+          r = await selvedge.scan(); out.lists = r.lists; await selvedge.grow([{name: "Work Experience", want: 2}, {name: "Education", want: 1}]); r = await selvedge.scan(); out.lists2 = r.lists; out.asks = r.fields.map(f => f.label);
+          out.history = await put(r, {"Work Experience 1: Job Title": "Lead", "Work Experience 1: I currently work here": "Yes", "Work Experience 1: From Month": "04", "Work Experience 1: From Year": "2024", "Work Experience 2: Job Title": "Intern", "Work Experience 2: To Year": "2023", "Education 1: Degree": "MS", "Education 1: To (Actual or Expected) Year": "2027"});
+          await selvedge.go("next"); out.review = (await selvedge.scan()).step; out.last = await selvedge.go("next"); out.log = log; out.sent = sent; return out;
+        })()"""
+        got = self.in_chrome("test_workday.html", drive, "demo.wd5.myworkdayjobs.com/")
+        self.assertEqual(got.get("error"), None)
+        self.assertEqual(got["create"], [{"kind": "create", "terms": "I understand and acknowledge the terms of use for Demo.", "signIn": True}, ["Email Address", "I understand and acknowledge the terms of use for Demo."]])
+        self.assertEqual(got["signIn"], "signIn")
         self.assertEqual(got["early"], {"moved": False, "errors": ["Accept the terms and check your password."]})
         self.assertEqual((got["other"], got["account"], got["made"]["moved"]), (False, True, True))  # a password only goes to the site it's for
         self.assertEqual(got["country"], [["Country", "United Kingdom", ["Canada", "United Kingdom", "United States of America"]]])
@@ -1067,16 +1105,24 @@ class Web(unittest.TestCase):
         with mock.patch.object(logins.subprocess, "run", side_effect=security):
             self.assertIn("email", self.post("/api/logins", {"host": host}).json["error"])
             self.post("/api/answers", {"key": "email", "answer": "jo@example.com"})
-            for bad in ("evil.example", "myworkdayjobs.com.evil.example", 'a"b.myworkdayjobs.com', None):
+            for bad in ("localhost", "127.0.0.1", 'a"b.myworkdayjobs.com', "a.example/x y", None):
                 self.assertEqual(self.post("/api/logins", {"host": bad, "use": True, "make": True}).status_code, 422)
-            self.assertEqual(self.post("/api/logins", {"host": host}).json, {"email": "jo@example.com", "saved": False})
+            self.assertEqual(self.post("/api/logins", {"host": host}).json, {"email": "jo@example.com", "saved": False, "made": False})
             self.assertEqual(self.post("/api/logins", {"host": host, "use": True}).status_code, 422)
             one, two = (self.post("/api/logins", {"host": h, "use": True, "make": True}).json["password"] for h in (host, "other.wd1.myworkdayjobs.com"))
             self.assertNotEqual(one, two)
-            for kind in (r"[a-z]", r"[A-Z]", r"\d", r"[^\w]|_", r"^.{20}$"):
+            for kind in (r"[a-z]", r"[A-Z]", r"\d", r"[^\w]|_", r"^.{16}$"):
                 self.assertRegex(one, kind)
             self.assertEqual(self.post("/api/logins", {"host": host, "use": True, "make": True}).json["password"], one)
             self.assertFalse([p for p in app.DATA.rglob("*") if p.is_file() and one in p.read_text()])
+            self.assertEqual([self.post("/api/logins", {"url": f"https://{host}/en-US/x", **more}).json["made"] for more in ({}, {"made": True}, {})], [False, True, True])
+            self.assertEqual(self.post("/api/logins", {"url": f"http://{host}/", "use": True}).status_code, 422)
+            shared = "https://career4.successfactors.com/career?company="
+            first, second = (self.post("/api/logins", {"url": shared + c, "use": True, "make": True}).json["password"] for c in ("ACME", "Birch"))
+            self.assertNotEqual(first, second)  # one address, two employers
+            self.assertFalse(self.post("/api/logins", {"url": shared}).json["saved"])
+            self.post("/api/logins", {"host": "career4.successfactors.com/Birch", "forget": True})
+            self.assertEqual(self.post("/api/logins", {"url": shared, "use": True}).json["password"], first)
             self.assertNotIn(host, self.post("/api/logins", {"host": host, "forget": True}).json["logins"])
         self.assertEqual(self.post("/api/answers/jobs", {"items": [{"from": "Sept 2025"}]}).status_code, 422)
         self.post("/api/answers/jobs", {"items": [{"title": "Lead", "company": "Acme", "from": "4/2024"}, {}]})
@@ -1576,6 +1622,9 @@ class Tracker(unittest.TestCase):
         self.assertEqual([r["job"] for r in got], ["a", "", "", "", "", "b", ""])
         self.assertEqual([r["resume"] for r in got][:3], ["AI", "SWE", "swe"])
         self.assertEqual({r["job"] for r in tracker.match(rows, [job, {**job, "id": "e"}])}, {""})  # two jobs for one posting
+        row = lambda role: {"company": "Acme", "role": role, "date": "2026-12-27", "url": "", "apply_url": ""}
+        self.assertEqual(len(tracker.together([row("Dev Intern, Year-Round (Remote)")], [row("Dev Intern - Year-Round - Remote")])), 1)
+        self.assertEqual(len(tracker.together([row("C++ Developer")], [row("C Developer"), row("C# Developer")])), 3)
 
     def test_only_sheets_are_fetched(self):
         with mock.patch.object(tracker.urllib.request, "urlopen") as net:

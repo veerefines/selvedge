@@ -1,6 +1,6 @@
-// Runs in the page, and only after you choose "Fill this form". It lists the questions, and later puts in the answers you
-// approved. It leaves alone whatever already has an answer, unless you choose to change it, and never sends an application.
-// On Workday it can also make your account and go to the next step, each only when you press the button for it.
+// Runs in the page, and only after you press a button to fill it in. It lists the questions, and puts in your saved answers.
+// It leaves alone whatever already has one, except a country that isn't yours, and never sends an application.
+// It can also make your account, sign in, and go to Workday's next step, when you press the button that says so.
 globalThis.selvedge ??= (() => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), tidy = t => t.replace(/[*✱]/g, " ").replace(/\s+/g, " ").trim(), same = t => tidy(t).replace(/’/g, "'").toLowerCase();
   const all = (what, root = document) => [...root.querySelectorAll(what), ...[...root.querySelectorAll("*")].filter(e => e.shadowRoot).flatMap(e => all(what, e.shadowRoot))];
@@ -132,7 +132,7 @@ globalThis.selvedge ??= (() => {
         empty: () => !el.value.trim(), fill: async v => { el.focus({preventScroll: true}); put(el, v); el.blur(); return el.value === v || el.value.replace(/\D/g, "") === v.replace(/\D/g, "") && /\d/.test(v); }});
     }
     return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, now: f.now || "", auto: (f.el.autocomplete || "").split(" ").pop()})).filter(f => f.now || fields[f.id].empty()),
-      step: step(), lists: ["Work Experience", "Education"].map(name => ({name, have: blocks(name), add: !!adder(name)})).filter(l => l.add),
+      step: step(), errors: wrong(), lists: ["Work Experience", "Education"].map(name => ({name, have: blocks(name), add: !!adder(name)})).filter(l => l.add),
       frames: [...document.querySelectorAll("iframe")].filter(f => seen(f) && f.offsetHeight > 250 && /^https:/.test(f.src) && new URL(f.src).origin !== location.origin).map(f => f.src)};
   }
   async function fill(answers) {
@@ -148,28 +148,38 @@ globalThis.selvedge ??= (() => {
   const auto = name => all(`[data-automation-id="${name}"]`)[0], WORKDAY = /\.myworkday(jobs|site)\.com$/.test(location.hostname);
   const footer = () => ["pageFooterNextButton", "bottom-navigation-next-button"].map(auto).find(b => b && seen(b));
   const next = () => { const b = footer(); return b && /^(save and continue|continue|next)$/i.test(tidy(b.innerText)) ? b : null; };  // on the last step the same button sends the application
-  const step = () => !WORKDAY ? null : auto("createAccountSubmitButton") ? {kind: "create", terms: auto("createAccountCheckbox") ? part(auto("createAccountCheckbox")) || "I agree to the terms" : ""} : auto("signInSubmitButton") ? {kind: "signIn"} : next() ? {kind: "next"} : footer() ? {kind: "last"} : null;
+  // Other sites' account forms are told by their password boxes: two to make an account, one to sign in. A page can have both, so the bigger form counts.
+  const secrets = () => { const boxes = all("input[type=password]").filter(seen), sets = [...new Set(boxes.map(b => b.form))].map(f => boxes.filter(b => b.form === f)); return sets.sort((a, b) => b.length - a.length)[0] || []; };
+  const says = {create: /^(create( an?| my| your)?( new)?( candidate)? account|register|sign up)$/i, signIn: /^(sign ?in|log ?in)$/i};
+  const presser = kind => auto(kind === "create" ? "createAccountSubmitButton" : "signInSubmitButton") || [secrets()[0]?.form, document].filter(Boolean).flatMap(r => all("button, input[type=submit], input[type=button], a[role=button], [role=button]", r)).find(b => seen(b) && !b.closest("header, nav") && says[kind].test(tidy(b.value || b.innerText || "")));
+  const consent = () => auto("createAccountCheckbox") || (!WORKDAY && secrets().length > 1 ? all("input[type=checkbox]").filter(c => c.form === secrets()[0].form && /\b(agree|accept|consent|acknowledge)\b|terms of/i.test(part(c)) && !/news|notif|market|offers|text message|\bsms\b/i.test(part(c))).find((c, _, them) => them.length === 1) : null);
+  const terms = () => consent() ? part(consent()) || "I agree to the terms" : "";
+  const step = () => !WORKDAY ? secrets().length > 1 || secrets()[0]?.autocomplete === "new-password" ? {kind: "create", terms: terms()} : secrets().length ? {kind: "signIn"} : null
+    : auto("createAccountSubmitButton") ? {kind: "create", terms: terms(), signIn: !!auto("signInLink")} : auto("signInSubmitButton") ? {kind: "signIn"} : next() ? {kind: "next"} : footer() ? {kind: "last"} : null;
   const group = name => all("[role=group]").find(g => byId(g, g.getAttribute("aria-labelledby")).some(e => same(e.innerText) === same(name)));
   const blocks = name => all("[role=group]").filter(g => byId(g, g.getAttribute("aria-labelledby")).some(e => new RegExp(`^${name} \\d+$`, "i").test(tidy(e.innerText)))).length;
   const adder = name => group(name) && [...group(name).querySelectorAll("button")].filter(b => /^add( another)?$/i.test(tidy(b.innerText))).pop();
   async function grow(lists) {
     for (const {name, want} of lists) for (let n = blocks(name); n < want && adder(name); n++) { press(adder(name)); for (let t = 0; t < 20 && blocks(name) <= n; t++) await wait(100); if (blocks(name) <= n) break; }
   }
-  // The password only goes into Workday's own account form, on the site it was made for.
-  async function account({host, password, agree}) {
-    if (!WORKDAY || host !== location.hostname || !["create", "signIn"].includes(step()?.kind)) return false;
-    const boxes = all("input[type=password]").filter(seen), tick = auto("createAccountCheckbox");
+  // The password only goes into the account form, on the site it was made for.
+  async function account({host, password}) {
+    if (host !== location.hostname || !["create", "signIn"].includes(step()?.kind)) return false;
+    const boxes = secrets();
     for (const box of boxes) { box.focus({preventScroll: true}); put(box, password); box.blur(); }
-    if (agree && tick && !tick.checked) { tick.click(); await wait(50); }
-    return boxes.length > 0 && boxes.every(b => b.value === password) && (!agree || !tick || tick.checked);
+    return boxes.length > 0 && boxes.every(b => b.value === password && (b.maxLength < 1 || password.length <= b.maxLength));
   }
-  const wrong = () => [...new Set(all("[data-automation-id=errorMessage], [data-automation-id=errorBanner], [data-automation-id=inputAlert], [role=alert]").filter(seen).map(e => tidy(e.innerText)).filter(t => t && !/page is loaded/i.test(t)))].slice(0, 6);
-  async function go(kind) {
+  const wrong = () => [...new Set(all("[data-automation-id=errorMessage], [data-automation-id=errorBanner], [data-automation-id=inputAlert], [role=alert], [class*=error i]:not(input, select, textarea, body, form)").filter(seen).map(e => tidy(e.innerText)).filter(t => t && t.length < 250 && !/page is loaded/i.test(t)))].slice(0, 6);
+  // agreed: the terms shown beside the button that was pressed. Anything else on the page isn't accepted.
+  async function go(kind, agreed = "") {
     const was = step(), at = () => [location.href, step()?.kind, all("h2, [aria-current=step]").map(e => e.innerText).join()].join("|"), here = at();
-    const button = kind === "toSignIn" ? auto("signInLink") : was?.kind !== kind ? null : kind === "next" ? next() : auto(kind === "create" ? "createAccountSubmitButton" : "signInSubmitButton");
-    if (!button) return {moved: false, errors: ["That button isn't on the page any more."]};
-    (button.parentElement.querySelector("[data-automation-id=click_filter]") || button).click();
-    for (let n = 0; n < 60; n++) { await wait(250); if (at() !== here) { await wait(1500); return {moved: true, errors: []}; } if (n > 5 && wrong().length) break; }
+    const button = kind === "toSignIn" ? auto("signInLink") : was?.kind !== kind ? null : kind === "next" ? next() : presser(kind);
+    if (!button) return {moved: false, errors: ["Its button wasn't found. Press it on the page."]};
+    const tick = kind === "create" && consent();
+    if (tick && !tick.checked && agreed === terms()) { tick.click(); await wait(50); }
+    ([...button.parentElement.children].find(b => b.dataset.automationId === "click_filter") || button).click();  // only its own cover, never the one over another button
+    const before = wrong().join();
+    for (let n = 0; n < 60; n++) { await wait(250); if (at() !== here) { await wait(1500); return {moved: true, errors: []}; } if (n > 5 && wrong().length && (n > 20 || wrong().join() !== before)) break; }
     return {moved: false, errors: wrong()};
   }
   return {scan, fill, grow, account, go};
