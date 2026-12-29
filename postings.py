@@ -390,18 +390,42 @@ class _Filter(socketserver.StreamRequestHandler):
         with there, contextlib.suppress(OSError):
             if tunnel:
                 self.wfile.write(b"HTTP/1.1 200 OK\r\n\r\n")
-            else:  # one request per connection, so the next one is checked too
-                kept = [h for h in headers if not re.match(rb"(?:proxy-)?connection:", h, re.I)]
-                path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-                there.sendall(f"{method} {path} HTTP/1.1\r\n".encode("latin-1") + b"".join(kept) + b"Connection: close\r\n\r\n")
-            if early := self.rfile.peek() if select.select([self.connection], [], [], 0)[0] else b"":
-                there.sendall(self.rfile.read1(len(early)))
-            ways = {self.connection: there, there: self.connection}
-            while ready := select.select(list(ways), [], [], 30)[0]:
-                for one in ready:
-                    if not (data := one.recv(65536)):
-                        return
-                    ways[one].sendall(data)
+                return self._pass_on(there)
+            # One request per connection, so the next one is checked too.
+            kept = [h for h in headers if not re.match(rb"(?:proxy-[\w-]*|connection|expect):", h, re.I)]
+            path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
+            there.sendall(f"{method} {path} HTTP/1.1\r\n".encode("latin-1") + b"".join(kept) + b"Connection: close\r\n\r\n")
+            left = next((int(h.split(b":")[1]) for h in headers if re.match(rb"content-length: *\d+\s*$", h, re.I)), 0)
+            while left > 0 and (data := self.rfile.read1(min(left, 65536))):
+                there.sendall(data)
+                left -= len(data)
+            self._answer(there)
+
+    def _pass_on(self, there):
+        if early := self.rfile.peek() if select.select([self.connection], [], [], 0)[0] else b"":
+            there.sendall(self.rfile.read1(len(early)))
+        ways = {self.connection: there, there: self.connection}
+        while ready := select.select(list(ways), [], [], 30)[0]:
+            for one in ready:
+                if not (data := one.recv(65536)):
+                    return
+                ways[one].sendall(data)
+
+    def _answer(self, there):
+        """One answer from a site without encryption. It may not ask for a sign-in as if it were this proxy: on Windows, a browser would answer with the user's own."""
+        there.settimeout(30)
+        with there.makefile("rb") as said:
+            code = b"100"
+            while code[:1] == b"1":  # "wait", before the real one
+                first, head = re.match(rb"HTTP/1\.[01] (\d{3})\b", said.readline(65536)), []
+                code = first[1] if first else b"407"
+                while (line := said.readline(65536)) not in (b"\r\n", b"\n", b"") and len(head) < 500:
+                    head.append(line)
+            if code == b"407":
+                return self.wfile.write(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            self.wfile.write(b"HTTP/1.1 " + code + b" \r\n" + b"".join(h for h in head if not re.match(rb"(?:proxy-[\w-]*|connection|keep-alive)\s*:", h, re.I)) + b"Connection: close\r\n\r\n")
+            while data := said.read1(65536):
+                self.wfile.write(data)
 
 
 class _Proxy(socketserver.ThreadingTCPServer):

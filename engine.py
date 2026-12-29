@@ -608,13 +608,33 @@ def has_latex():
     return str(LOCAL_TEX or "") or shutil.which("pdflatex") or ""
 
 
+# What resumes and letters in Selvedge's layout are written with. None of these can open a file or put a command's name together from pieces.
+KNOWN = set("""MakeUppercase atsfill atsspace begin bfseries bodysize centering char def dimexpr documentclass end enspace entry entrygap font fontsize hbox hfill hline href hsize
+    hskip hspace hypersetup input item itshape kern large leaders linewidth makebox mdseries metric newcommand newgeometry newline newlist noindent pagestyle par parbox parindent parskip pdfgentounicode
+    prevgraf project quad raggedright relax renewcommand role rule scshape section selectfont setbox setlength setlist small smallskip svlines tabcolsep tech textasciicircum textasciitilde textbackslash
+    textbar textbf textbullet textemdash textendash textgreater textit textless textmd textsc textsterling textup textwidth the thispagestyle titleformat titlerule titlespacing typeout underline upshape
+    usepackage vbox vskip vspace wd xdef""".split()) | set("#$%&\\_{} \n,;!-/'\"`^~")
+# These would take a file's name, so it has to be spelled out, and be a plain one.
+NAMED = re.compile(r"\\(?:(?:usepackage|documentclass)(?:\[[\w=.,\s-]*\])?\{[\w,\s-]+\}|input\{glyphtounicode\}|(?:begin|end)\{(?:document|center|bullets|itemize|minipage|tabularx?|flushleft|flushright)\}|font\\\w+=\w+ at )")
+
+
+def only_known(tex):
+    """Refuses a resume that could open other files, before LaTeX sees it. Windows needs this: opening one on another computer there also sends that
+    computer a form of your password, so looking at the record afterwards is too late."""
+    odd = next((c for c in re.findall(r"\\([A-Za-z@]+|.)", tex, re.S) if c not in KNOWN), None)
+    if odd is None and "^^" not in tex and len(re.findall(r"\\(?:usepackage|documentclass|input|begin|end|font)(?![A-Za-z])", tex)) == len(NAMED.findall(tex)):
+        return
+    raise ResumeError("This resume uses LaTeX that could read or change other files on your computer, so it wasn't built"
+                      + (f": \\{odd}." if odd else ".") + " On Windows, only the commands in Selvedge's own layout are allowed.")
+
+
 def _latex(tex, folder):
     exe = has_latex()
     if not exe:
         raise ResumeError("LaTeX isn't installed, so PDFs can't be built. Run setup.sh, or setup.cmd on Windows.")
+    if os.name == "nt":
+        only_known(tex)
     (folder / "resume.tex").write_text(tex)
-    if os.name == "nt":  # what umask does below: files made in here can't be opened for writing a second time
-        subprocess.run(["icacls", str(folder), "/deny", "*S-1-1-0:(OI)(IO)(WD,AD)"], check=True, capture_output=True, timeout=60)
     try:
         run = subprocess.run([exe, "-recorder", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],
                              cwd=folder, capture_output=True, text=True, errors="replace", timeout=60,
@@ -626,7 +646,7 @@ def _latex(tex, folder):
     record = folder / "resume.fls"
     opened = re.findall(r"^(?:INPUT|OUTPUT) (.+)$", _heard(record.read_bytes()).replace("\r", "") if record.exists() else "", re.M)
     fine = [folder.resolve(), *_tex_folders(exe)]
-    if any(not any((folder / name).resolve().is_relative_to(d) for d in fine) for name in opened):
+    if any(re.match(r"[\\/]{2}", name) or not any((folder / name).resolve().is_relative_to(d) for d in fine) for name in opened):
         raise ResumeError("This resume tries to read or change other files on your computer, so it wasn't built.")
     if run.returncode or not opened:
         found = re.search(r"^!.*?(?=\n\n|\Z)", run.stdout, re.M | re.S)
