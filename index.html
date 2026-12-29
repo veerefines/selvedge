@@ -2080,6 +2080,7 @@ function drawResume() {
     open && !now.resume && !(r && !r.done) && state.jobs.filter(j => j.general && (j.version || j.final)).slice(0, 1).map(j => h("button.text.small", {onclick: () => run("Attaching it.", async () => { await resumeOf(now, j); if (!now.resume) throw new Error("That resume has no PDF yet."); await put(now, [await resumeFor(now)]); })}, `Attach my ${j.company} resume instead`)),
     open && !now.resume && !(r && !r.done) && !state.samples && h("button.text.small", {onclick: () => run("Attaching it.", async () => { now.resume = {base}; try { await put(now, [await resumeFor(now)]); } catch (e) { now.resume = null; throw e; } })}, `Attach my ${base} resume as it is`)].flat().filter(Boolean));
 }
+const answered = now => JSON.stringify(now.all.map(f => [f.id, !!f.on, f.on && f.value]));
 const counts = now => { const all = now.all.filter(f => f.type !== "tick" || f.required), open = all.filter(f => !f.on && f.label !== now.step?.terms); return {all: all.length, on: all.filter(f => f.on).length, need: open.filter(f => f.required || f.trap), open}; };
 const see = (now, f) => f.id && parent.postMessage({show: f.id, read: now.id}, EXTENSION);
 // The one button, and how much of the form is done. Drawn again whenever an answer lands, here or on the page.
@@ -2094,7 +2095,9 @@ function drawStep() {
   }
   if (!now.result) return;
   const kind = now.step?.kind, c = counts(now), {job: mine} = about(), account = ["create", "signIn"].includes(kind);
-  const go = (says, task) => () => run(now.adding ? "Adding the rest of your skills first." : says, async () => { unasked = false; await now.rest; await fixes; if (now.bad?.size) throw new Error(`The page didn't take your change to “${[...now.bad][0].label}”. Fix it there first.`); await task(); });
+  const go = (says, task) => () => run(now.adding ? "Adding the rest of your skills first." : says, async () => { unasked = false; const saw = answered(now); await now.rest; await fixes;
+    if (kind === "send" && answered(now) !== saw) { drawFill(); throw new Error("More answers went in after you pressed Submit, so nothing was sent. Look them over, then press it again."); }
+    if (now.bad?.size) throw new Error(`The page didn't take your change to “${[...now.bad][0].label}”. Fix it there first.`); await task(); });
   const task = {create: ["Create account", go("Creating your account.", () => press(now, "create"))], signIn: ["Sign in", go("Signing in.", () => press(now, "signIn"))], next: ["Save and continue", go("Going to the next step.", () => press(now, "next"))], send: ["Submit application", go("Sending your application.", () => sendIt(now))]}[kind];
   const left = !account && task && c.need.length, still = [now.adding, now.more && `Claude is matching ${count(now.more, "more question")}`].filter(Boolean).join(". ");
   drawCount(now);

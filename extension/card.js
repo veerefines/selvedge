@@ -46,9 +46,9 @@
     return [box, root, () => { document.documentElement.append(box); box.popover = "manual"; box.showPopover?.(); }];
   }
   // An application, as opposed to a posting: on a job system known here, its form, or an account it wants first. auto: it can be filled in without a press.
-  // Signing in is always yours to press, since a wrong password a few times over can lock an account.
+  // Making an account and signing in are always yours to start, so your password never goes into a page only because it opened.
   const applying = (at = now) => !!at && at.kind !== "posting" && saved.auto !== false && !saved.hidden?.includes(location.hostname) && selvedgeKnows() && (at.kind === "form" || /\/apply\b/i.test(location.pathname));
-  const told = at => at && {...at, auto: at.kind !== "signIn" && applying(at)};
+  const told = at => at && {...at, auto: at.kind === "form" && applying(at)};
   function panel(open, still) {
     clearTimeout(slow); frame?.remove(); frame = null; lost = false; want = null;
     if (open) {
