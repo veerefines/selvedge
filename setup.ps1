@@ -42,7 +42,8 @@ if (!(Builds)) {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("selvedge-" + [Guid]::NewGuid())
     New-Item -ItemType Directory $tmp | Out-Null
     try {
-      Invoke-WebRequest -UseBasicParsing "https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip" -OutFile "$tmp\install-tl.zip" -ErrorAction Stop
+      $got = Invoke-WebRequest -UseBasicParsing "https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip" -OutFile "$tmp\install-tl.zip" -PassThru -ErrorAction Stop
+      if ($got.BaseResponse.ResponseUri.Scheme -ne "https") { throw "The download didn't come over a safe connection." }  # it's sent on to a mirror
       Expand-Archive -LiteralPath "$tmp\install-tl.zip" -DestinationPath $tmp -ErrorAction Stop
       $to = ($here -replace "\\", "/") + "/.texlive"
       Set-Location -LiteralPath (Get-ChildItem -Directory $tmp | Select-Object -First 1).FullName

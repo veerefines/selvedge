@@ -29,7 +29,7 @@ if ! builds; then
   ls .texlive/bin/*/pdflatex >/dev/null 2>&1 || rm -rf .texlive  # left over from a download that stopped halfway
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   if [ ! -d .texlive ]; then
-    curl -fsSL https://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz | tar -xz -C "$tmp" --strip-components 1
+    curl -fsSL --proto =https https://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz | tar -xz -C "$tmp" --strip-components 1
     cat > "$tmp/profile" <<END
 selected_scheme scheme-basic
 TEXDIR $PWD/.texlive
