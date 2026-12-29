@@ -1,10 +1,20 @@
-// Little happens here on purpose. Chrome stops this file when it's idle, and after an update it can keep running an old copy of it.
-// So the logo opens the panel itself (logo.js), and the panel tells pages when it's open (panel.js).
-chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true});
-// Pages that were open before an install or an update get the logo too, without having to be reloaded.
-chrome.runtime.onInstalled.addListener(async () => {
-  for (const tab of await chrome.tabs.query({url: "https://*/*"})) if (!tab.discarded) chrome.scripting.executeScript({target: {tabId: tab.id, allFrames: true}, files: ["card.js"]}).catch(() => {});
-});
-// Selvedge's own Settings page. The manifest lets no other address send these.
+// Little happens here on purpose, since Chrome stops this file when it's idle. The logo opens the panel without it (card.js).
+const APP = "http://127.0.0.1:5050";
 importScripts("setting.js");
+const giveCard = tab => chrome.scripting.executeScript({target: {tabId: tab, allFrames: true}, files: ["card.js"]});
+// Pages that were open before an install or an update get the logo too, without having to be reloaded.
+chrome.runtime.onInstalled.addListener(async () => { for (const tab of await chrome.tabs.query({url: "https://*/*"})) if (!tab.discarded) giveCard(tab.id).catch(() => {}); });
+// The icon in Chrome's toolbar. A page that can't hold the panel, such as a new tab, gets Selvedge in a tab instead.
+chrome.action.onClicked.addListener(async tab => {
+  const press = () => chrome.tabs.sendMessage(tab.id, {toggle: true}, {frameId: 0});
+  try { if (await press().catch(() => giveCard(tab.id).then(press)) === false) chrome.storage.session.remove([String(tab.id), "prep"]); } catch { chrome.tabs.create({url: APP}); }
+});
+// The panel is part of the page, so it goes when the page does. What's noted here, by tab, brings it back on the next one.
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  if (!m.entry) return;
+  chrome.storage.session.get([String(sender.tab.id), "prep"]).then(s => reply({...s[sender.tab.id], prep: !!s.prep})); return true;
+});
+chrome.tabs.onCreated.addListener(async tab => { const from = String(tab.openerTabId), s = await chrome.storage.session.get(from); if (s[from]) chrome.storage.session.set({[tab.id]: {open: true}}); });
+chrome.tabs.onRemoved.addListener(tab => chrome.storage.session.remove(String(tab)));
+// Selvedge's own Settings page. The manifest lets no other address send these.
 chrome.runtime.onMessageExternal.addListener((m, _, reply) => { setting(m).then(reply); return true; });

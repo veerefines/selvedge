@@ -10,10 +10,9 @@
   .brand { display: flex; align-items: center; gap: 7px; font-weight: 700; font-size: 14.5px; margin-right: auto; } .brand img { display: block; }
   .icon { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 9px; background: none; color: #566083; } .icon:hover { background: #f1f4fc; color: #1d2a78; filter: none; }
   #use { flex: 1 0 100%; font-size: 14px; margin-right: 6px; }
-  #update { flex: 0 0 calc(100% - 6px); display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #fff6d6; border-radius: 10px; padding: 6px 6px 6px 12px; } #renew { padding: 6px 12px; }
   p { margin: 0; flex: 0 0 100%; } p:empty { display: none; }
   iframe { flex: 1; border: 0; width: 100%; }
-  #off { margin: auto; padding: 24px; max-width: 320px; } #off p { margin: 8px 0 16px; }
+  #off, #update { margin: auto; padding: 24px; max-width: 320px; } #off p, #update p { margin: 8px 0 16px; }
   [hidden] { display: none !important; }
 </style>
 <header id="top" hidden>
@@ -21,16 +20,20 @@
   <button class="icon" id="settings" title="Settings" aria-label="Settings"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 5.5h7M13.5 5.5h2M2.5 12.5h2M8.5 12.5h7"/><circle cx="11.5" cy="5.5" r="2"/><circle cx="6.5" cy="12.5" r="2"/></svg></button>
   <a class="icon" href="http://127.0.0.1:5050/" target="_blank" rel="noreferrer" title="Open Selvedge in a tab" aria-label="Open Selvedge in a tab"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 3H15v4.5M15 3 8.6 9.4M7.5 4H4.6A1.6 1.6 0 0 0 3 5.6v7.8A1.6 1.6 0 0 0 4.6 15h7.8a1.6 1.6 0 0 0 1.6-1.6v-2.9"/></svg></a>
   <button class="icon" id="close" title="Close the panel" aria-label="Close the panel"><svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 4.5 8 9l-4.5 4.5M10 4.5 14.5 9 10 13.5"/></svg></button>
-  <div id="update" hidden><span>There's a new version. Press the round arrow on the page this opens.</span><button id="renew">Update</button></div>
   <button id="use" hidden>Add this page to my prep</button>
   <p id="note" role="status"></p>
 </header>
 <div id="off" hidden>
   <b>Selvedge isn't running</b>
-  <p>Start it on this computer, as its README describes, then try again.</p>
+  <p>Start it on this computer, as its README describes, then try again. If you've just updated it, restart it first.</p>
   <button id="again">Try again</button>
 </div>
-<iframe id="app" title="Selvedge" allow="clipboard-write"></iframe>
+<div id="update" hidden>
+  <b>Selvedge has a new version</b>
+  <p>Press Update, then the round arrow on Selvedge's card. After that, it opens here again.</p>
+  <button id="renew">Update</button>
+</div>
+<iframe id="app" title="Selvedge" allow="clipboard-write; local-network-access; loopback-network; local-network"></iframe>
 <script src="setting.js"></script>
 <script src="panel.js"></script>
 </html>

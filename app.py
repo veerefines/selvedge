@@ -1,6 +1,7 @@
 """Selvedge: tailor a resume to one job. Runs on this Mac only: python app.py"""
 import copy
 import hashlib
+import io
 import json
 import os
 import queue
@@ -13,7 +14,7 @@ import tempfile
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import lru_cache, wraps
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -52,6 +53,8 @@ ALERTS = Path.home() / "Library/LaunchAgents/local.selvedge.watch.plist"  # ther
 CHECKING = None  # the check for new roles started from the page
 EXTENSION = "chrome-extension://aofpchklnbkoooecegijolokhcbfekjp"  # fixed by "key" in extension/manifest.json
 
+PANEL = secrets.token_urlsafe(24)  # only the extension is told this, and with it Selvedge may be shown in the panel on an employer's page
+
 app = Flask(__name__)
 app.json.sort_keys = False  # the page shows score groups in this order
 
@@ -69,7 +72,8 @@ def only_this_page():
         # Like JSON, these types make a browser ask first when another site sends it, and that's never allowed.
         a_file = (request.path, request.mimetype) in (("/api/restore", "application/zip"), ("/api/resumes/read", "application/octet-stream"),
                                                      ("/api/documents", "application/octet-stream"))
-        if not (request.is_json or a_file) or (origin and origin.removeprefix("http://") not in here):
+        the_panel = request.path == "/api/panel" and origin == EXTENSION
+        if not (request.is_json or a_file) or (origin and origin.removeprefix("http://") not in here and not the_panel):
             abort(403)
         request.environ["selvedge.ticket"] = ticket = object()
         RUNNING.add(ticket)
@@ -82,8 +86,10 @@ def finished(_):
 
 @app.after_request
 def only_our_frames(response):
-    """Only this page and the browser extension may show Selvedge inside theirs, so no website can trick a click out of it."""
-    response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {EXTENSION}"
+    """Only this page and the browser extension may show Selvedge inside theirs, so no website can trick a click out of it.
+    The extension's panel sits in the page you're on, and a browser checks every page around a frame. So with its key, that's allowed too."""
+    panel = secrets.compare_digest(request.args.get("panel", "").encode(), PANEL.encode())
+    response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {EXTENSION}{' https:' if panel else ''}"
     return response
 
 
@@ -783,6 +789,13 @@ def view(job):
 
 # ---------- pages ----------
 
+@app.post("/api/panel")
+def panel_key():
+    if request.headers.get("Origin") != EXTENSION:
+        abort(403)
+    return jsonify(key=PANEL)
+
+
 @app.get("/")
 def page():
     return send_file(ROOT / "index.html")
@@ -801,7 +814,7 @@ def stale():
 
 @app.get("/api/state")
 def state():
-    return jsonify(bases=list(engine.bases()), groups=groups(), facts=len(facts()), sent={a["url"]: a["on"] for a in sent_roles().values() if a["url"]}, marks=read(DATA / "role_marks.json", {}), sheet=(DATA / "sheet.json").exists(), person=next(map(engine.person, engine.bases().values())), schools=schools(), stages=list(tracker.STAGES), stale=stale(), started=STARTED,
+    return jsonify(bases=list(engine.bases()), samples=all(r["sample"] for r in resume_list()), groups=groups(), facts=len(facts()), sent={a["url"]: a["on"] for a in sent_roles().values() if a["url"]}, marks=read(DATA / "role_marks.json", {}), sheet=(DATA / "sheet.json").exists(), person=next(map(engine.person, engine.bases().values())), schools=schools(), stages=list(tracker.STAGES), stale=stale(), started=STARTED,
                    jobs=[{**j, "final": final(j["id"]) is not None, "applied": applied(j["id"]), "stage": (application(j["id"]) or {}).get("stage", "")} for j in summaries()])
 
 
@@ -1006,7 +1019,34 @@ def autofill():
     saved = read(DATA / "answers.json", {})
     if not answers.known(saved):
         raise ResumeError("You haven't saved any answers yet. Fill in your answers once, then try this form again.")
-    return jsonify(found=answers.match(answers.checked(request.json.get("fields")), saved, ai.pick_answers))
+    missed = []  # why Claude couldn't help, if it couldn't. Everything else is still filled in
+    return jsonify(found=answers.match(answers.checked(request.json.get("fields")), saved, lambda q, a: matched_before(q, a, missed)), missed="".join(missed))
+
+
+def matched_before(questions, shown, missed):
+    """ai.pick_answers, but only for questions that haven't been matched yet. Employers ask the same ones in the same words.
+    A match is good for as long as that answer stays the same. That nothing fits is good until any answer changes."""
+    path, answer = DATA / "matched.json", {a["key"]: [a["question"], a["answer"]] for a in shown}
+    everything = hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()
+    name = lambda q: json.dumps({k: v for k, v in q.items() if k != "field"}, sort_keys=True)
+    good = lambda e: e["key"] == answers.FOR_A_PERSON or (e["fits"] == answer.get(e["key"]) if e["key"] else e["fits"] == everything)
+    old = {q: e for q, e in read(path, {}).items() if good(e)}
+    todo = [q for q in questions if name(q) not in old]
+    try:
+        got = ai.pick_answers(todo, shown) if todo else []
+    except ai.AIError as e:
+        missed.append(str(e))
+        todo = []
+    if todo:
+        picks = {p["field"]: p for p in sorted(got, key=lambda p: p["key"] == answers.FOR_A_PERSON)}  # last, so that verdict wins
+        for q in todo:
+            p = picks.get(q["field"], {"key": "", "option": ""})
+            if p["key"] and p["key"] != answers.FOR_A_PERSON and p["key"] not in answer:
+                continue  # a key that doesn't exist, so worth asking again
+            old[name(q)] = {"key": p["key"], "option": p["option"], "fits": answer.get(p["key"]) if p["key"] else everything}
+        with LOCK:
+            write(path, dict(list({**read(path, {}), **old}.items())[-3000:]))
+    return [{"field": q["field"], "key": e["key"], "option": e["option"]} for q in questions if (e := old.get(name(q))) and e["key"]]
 
 
 @app.get("/api/applications")
@@ -1267,17 +1307,29 @@ def tailor():
             del TAILOR[r["id"]]
         run = {"id": secrets.token_hex(6), "url": url, "company": job["company"] if job else said("company", 200), "role": job["role"] if job else said("role", 300), "job": job["id"] if job else "",
                "step": "Waiting for the one before it." if any(not r["done"] for r in TAILOR.values()) else "Starting.", "done": "", "error": "", "score": None, "text": str(sent.get("text", ""))[:200_000], "sure": bool(sent.get("job"))}
-        TAILOR[run["id"]] = run
-        RUNNING.add(run["id"])  # so Restart waits for it
-        TODO.put(run)
-        global WORKER
-        if not WORKER or not WORKER.is_alive():
-            WORKER = threading.Thread(target=work, daemon=True)
-            WORKER.start()
+        line_up(run)
     return tailor_runs()
 
 
 WORKER = None
+
+
+def line_up(run):
+    global WORKER
+    TAILOR[run["id"]] = run
+    RUNNING.add(run["id"])  # so Restart waits for it
+    TODO.put(run)
+    if not WORKER or not WORKER.is_alive():
+        WORKER = threading.Thread(target=work, daemon=True)
+        WORKER.start()
+
+
+def waiting(run, on=True):
+    """Jobs held up by the plan's limit. That can take hours, so they're kept in case Selvedge stops before then."""
+    with LOCK:
+        kept = [r for r in read(DATA / "waiting.json", []) if r["id"] != run["id"]] + [run] * on
+        if on or (DATA / "waiting.json").exists():
+            write(DATA / "waiting.json", kept)
 
 
 def notify(*args, **more):
@@ -1291,12 +1343,22 @@ def work():
         run = TODO.get()
         try:
             tailor_one(run)
+        except ai.Limit as e:  # it keeps its place, and goes on from the last finished step
+            wait = max(e.until - time.time(), 0) + 60 if e.until else 1800
+            run["step"] = f"{e} Selvedge goes on with this by itself then." if e.until else f"{e} Selvedge tries again every half hour."
+            waiting(run)
+            again = threading.Timer(wait, line_up, [run])
+            again.daemon = True
+            again.start()
+            RUNNING.discard(run["id"])
+            continue
         except (ResumeError, ai.AIError) as e:
             run.update(done="failed", error=str(e))
         except Exception:
             app.logger.exception("Tailoring in the background failed")
             run.update(done="failed", error="Something broke in the app. Its log shows the details.")
         run.pop("text", None)
+        waiting(run, False)
         RUNNING.discard(run["id"])
         who = run["company"] or urlsplit(run["url"]).hostname or "that job"
         title, body = {"ready": (f"{who}: your resume is ready", f"{run['role']}." + (f" It scores {run['score']}." if run["score"] is not None else "") + " Read it over before you send it."),
@@ -1363,6 +1425,8 @@ def check_fit(job_id):
     try:
         out = ai.fit_check(asks, [{"about": about, "text": text} for about, text in own["items"] + own["heads"]], about,
                            f"{datetime.now():%B %-d, %Y}")
+    except ai.Limit:
+        raise
     except ai.AIError as e:
         got = {"error": str(e)}
     else:
@@ -1406,6 +1470,22 @@ def save_about():
     return jsonify(about=about_me())
 
 
+def kind_of_role(job):
+    """"Software Engineer Intern, Summer 2027 (Remote)" and "Intern - Software Engineer" are the same kind of role."""
+    words = re.sub(r"\([^)]*\)", " ", f"{job['role']} {job['level']}".lower())
+    return " ".join(sorted(set(re.findall(r"[a-z+#]{2,}", words)) - {"the", "and", "of", "for", "in", "at", "summer", "fall", "spring", "winter", "autumn", "remote", "hybrid", "onsite", "program", "position", "role", "not", "stated"}))
+
+
+def known_company(job):
+    """What was found out about the company for another job there. The advice in it was for that role, so it only comes along for the same kind."""
+    since = (date.today() - timedelta(days=30)).isoformat()
+    for path in (DATA / "jobs").glob("*/job.json"):
+        other = read(path) or {}
+        found = other.get("research") or {}
+        if found.get("claims") and other["id"] != job["id"] and other["company"].casefold().strip() == job["company"].casefold().strip() != "" and (found.get("on") or other["created"][:10]) >= since:
+            return {"on": other["created"][:10], **found, "angles": found.get("angles", []) if kind_of_role(other) == kind_of_role(job) else []}
+
+
 @app.post("/api/jobs/<job_id>/research")
 @busy("Researching the company.")
 def research(job_id):
@@ -1416,20 +1496,30 @@ def research(job_id):
     def attempt(call, *args):
         try:
             return call(*args), ""
+        except ai.Limit:
+            raise  # the rest couldn't go on either, so this is done again later
         except ai.AIError as e:
             return None, str(e)
 
+    kinds, same = DATA / "markets.json", kind_of_role(job)
+    # Asking again looks again. Otherwise what was found for another job is used: the company's for a month, a kind of role's for two weeks.
+    past = None if "postings" in job else (read(kinds, {}).get(same) or {})
+    past = past.get("read") if past and past["on"] >= (date.today() - timedelta(days=14)).isoformat() else None
     with ThreadPoolExecutor() as pool:
-        known = None if job.get("research") else read(DATA / "companies.json", {}).get(job["url"])  # looked up from the listing. Asking again looks again
+        known = None if job.get("research") else read(DATA / "companies.json", {}).get(job["url"]) or known_company(job)  # the first is from the listing
         about = pool.submit(lambda: (known, "")) if known else pool.submit(attempt, ai.company, job["company"], job["role"], job["jd"])
-        trends = pool.submit(attempt, ai.market, job["company"], job["role"], job["level"], own)
+        trends = pool.submit(attempt, ai.market, job["company"], job["role"], job["level"], own, past)
     (company, company_error), (market, market_error) = about.result(), trends.result()
 
     job = load(job_id)  # these calls take minutes, so start from what's saved now
     job.update(company_error=company_error, market_error=market_error)
     if company:
-        job["research"] = company
+        job["research"] = {"on": date.today().isoformat(), **company}
     if market:
+        if market["postings"] and not past:
+            with LOCK:
+                recent = {k: m for k, m in read(kinds, {}).items() if m["on"] >= (date.today() - timedelta(days=14)).isoformat()}
+                write(kinds, {**recent, same: {"on": date.today().isoformat(), "read": market["read"]}})
         job["postings"] = market["postings"]
         job["keywords"] = [{**k, "seen": market["seen"].get(k["term"], [])} for k in job["keywords"] if k["from"] == "job"]
         job["keywords"] += [{**k, "need": "nice", "from": "market"} for k in market["terms"]]
@@ -2427,6 +2517,14 @@ def edit_resume(name):
     return preview(engine.render(tex, draft, [c["id"] for c in draft["changes"]]))
 
 
+@app.get("/api/resumes/<name>/resume.pdf")
+def base_pdf(name):
+    """A base resume as it is, to attach to a form without tailoring."""
+    tex = engine.bases().get(name) or abort(404)
+    who = "_".join(re.findall(r"\w+", engine.person(tex)))
+    return send_file(io.BytesIO(engine._built(tex)[1]), mimetype="application/pdf", download_name=f"{who}_Resume.pdf", as_attachment=True)
+
+
 @app.get("/api/resumes/read.pdf")
 def read_resume_pdf():
     path = DATA / "import/resume.pdf"
@@ -2493,4 +2591,6 @@ def restore_backup():
 
 if __name__ == "__main__":
     adopt()  # versions before this one could keep an application in both places
+    for run in read(DATA / "waiting.json", []):
+        line_up(run)
     app.run(host="127.0.0.1", port=PORT, threaded=True)

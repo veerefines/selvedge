@@ -42,6 +42,47 @@ PLAIN = {k: re.compile(v) for k, v in {
     "linkedin": r"(your )?linkedin( (profile|url|profile url|profile link))?", "github": r"(your )?github( (profile|url|profile url|link))?",
     "website": r"(personal )?(website|portfolio)( url| link)?|other website|portfolio website", "pronouns": r"(your )?pronouns"}.items()}
 AUTO = {"given-name": "first", "family-name": "last", "name": "full", "email": "email", "tel": "phone", "street-address": "street", "address-line1": "street", "postal-code": "zip"}
+# The questions most forms ask, however they put it. The whole question has to match here too, so one that's worded the other way round, or is
+# about another country, is left for Claude. "no": the question is the opposite of the saved one.
+_US = r"(?:the )?(?:us|u\.s\.?|usa|u\.s\.a\.?|united states)(?: of america)?"
+_ASK = r"(?:please (?:select|indicate|provide|enter|state|share|tell us) )?(?:what (?:is|are) )?(?:your |the )?"
+_NEED = r"(?:need|require)(?: (?:visa|immigration|employment|work|employment-based|employment visa|work visa))*(?: sponsorship| a visa sponsorship)"
+RULES = [(k, no, re.compile(v)) for k, no, v in (
+    ("authorized", False, rf"(?:are you |do you have )(?:currently )?(?:legally |the legal right |legal |lawfully )?(?:authorized|eligible|permitted|allowed|authorization|right)?(?: ?to)? ?work(?:ing)?(?: legally| lawfully)? in {_US}"),
+    ("sponsorship", False, rf"(?:do|will) you(?: now| currently)?,?(?: or| and)?(?: will you)?(?: at any time)?(?: in the future)?,? {_NEED}(?:,? (?:now or (?:in the future|later)|for (?:an )?employment(?: visa status)?(?: \(.{{1,60}}\))?|to work(?: legally)? in {_US}|from (?:us|the company|an employer)))*"),
+    ("sponsorship", True, rf"(?:are you |can you )(?:currently )?(?:legally )?(?:able to |authorized to |eligible to )?work in {_US} without (?:the need for |needing |requiring )?(?:visa |employment |company |employer )*sponsorship(?:,? now (?:or|and) in the future)?"),
+    ("heard", False, r"how did you (?:first )?(?:hear|find out|learn) about (?:us|this|the|our)(?: (?:job|role|position|opportunity|opening|company|posting))*"),
+    ("adult", False, r"are you (?:at least |over )?(?:the age of )?18(?: years)?(?: of age| old)?(?: or (?:older|over|above))?"),
+    ("relocate", False, r"(?:are|would) you (?:be )?(?:willing|able|open)(?: (?:and|or) able)? to (?:relocate|relocating)(?: for this (?:role|position|job))?(?:,? if (?:needed|required|necessary))?"),
+    ("graduates", False, rf"{_ASK}(?:expected |anticipated )?(?:graduation (?:date|month and year|month/year)|date of graduation)|when (?:do you expect to|will you|are you expected to) graduate"),
+    ("start", False, rf"{_ASK}(?:earliest |desired |preferred |available |possible |expected )*start date|when (?:can|could|are you able to|would you be able to) (?:you )?start"),
+    ("pay", False, rf"{_ASK}(?:desired |expected )(?:salary|pay|compensation)|{_ASK}(?:salary|pay|compensation) (?:expectations?|requirements?)"),
+    ("years", False, r"(?:how many )?(?:total )?years of (?:relevant |professional |work )*experience(?: do you have)?"),
+    ("employer", False, rf"{_ASK}(?:current|most recent|current or most recent|current/most recent) (?:company|employer)(?: name)?"),
+    ("title", False, rf"{_ASK}(?:current|most recent|current or most recent|current/most recent) (?:job )?title"),
+    ("school", False, rf"{_ASK}(?:school|university|college)(?:/(?:school|university|college))*(?: name)?|(?:which|what) (?:school|university|college) (?:do|did) you attend"),
+    ("degree", False, rf"{_ASK}(?:highest )?degree(?: type)?"), ("major", False, rf"{_ASK}(?:major|field of study|discipline|area of study|major/field of study)"),
+    ("gpa", False, rf"{_ASK}(?:cumulative |overall |current )?gpa"),
+    ("state", False, r"state|state/province|state or province|province/state"), ("country", False, r"country(?: of residence)?|current country"),
+    ("gender", False, rf"{_ASK}gender(?: identity)?|(?:how do you|i) identify (?:my|your) gender(?: as)?"), ("race", False, rf"{_ASK}race(?:/ethnicity)?|{_ASK}ethnicity/race"),
+    ("hispanic", False, r"are you (?:of )?hispanic(?:(?: or |/| / )latino)?(?: origin| descent)?|hispanic(?: or |/)latino"),
+    ("veteran", False, rf"{_ASK}(?:protected )?veteran status|are you a (?:protected )?veteran"), ("disability", False, rf"{_ASK}disability status|do you have a disability"))]
+_PLAINLY = r"(?!.*\b(?:citizen|resident|visa|permit|sponsor\w*|but|only|except|opt|cpt|clearance)\b)\b.{0,60}"  # a choice that says more than yes is for Claude
+# How forms word the choices, beside the user's own words. Only used when it fits exactly one of them.
+_SAME = {"male": r"male|man|m", "female": r"female|woman|f", "non-binary": r"non-?binary.*", "company website": r"(?:the )?(?:company|corporate|our|your|careers?|company careers?)(?:'s)? (?:web ?)?(?:site|page)(?: .*)?",
+         "i don't wish to answer": r".*\b(?:(?:do not|don't|not) (?:wish|want|care) to|prefer not|decline|choose not|rather not)\b.*", "i am a protected veteran": r"(?!.*\bnot\b).*\b(?:i am|identify as)\b.*\bprotected veteran.*",
+         "i am not a protected veteran": r"(?:no,? )?i am not a (?:protected )?veteran.*", "yes, i have a disability, or have had one": r"yes\b.*", "no, i don't have a disability": r"no\b.*", "yes": rf"yes{_PLAINLY}", "no": rf"no{_PLAINLY}",
+         "mobile": r"(?:mobile|cell)(?: phone)?"}
+
+
+def wording(options, value):
+    """The option that says the same as this answer, if exactly one does."""
+    said = tidy(value)
+    same = _SAME.get(said) or re.escape(said) + r"(?: ?\(.*\))?"
+    fits = [o for o in options if tidy(o) == said] or [o for o in options if re.fullmatch(same, tidy(o))]
+    return fits[0] if len(fits) == 1 else None
+
+
 # Questions there to catch software, or to ask about it. Those are for the person applying, so nothing is ever filled in, not even a saved answer.
 _WHO = r"(?:an? )?(?:a\.?i\.?|llm|(?:large )?language model|(?:chat ?|ro)?bot|automated (?:system|tool|program)|automation|chatgpt|claude|human(?: being)?|real person)s?(?: (?:agent|assistant|model|tool|system|bot)s?)?"
 _PICK = r"(?:select|choose|pick|mark|type|enter|write|answer|respond|reply|put|include|leave|skip)"
@@ -140,6 +181,15 @@ def match(fields, saved, ask):
         key = next((k for k, p in PLAIN.items() if p.fullmatch(name)), None) or said.get(name) or (AUTO.get(f["auto"]) if not f["options"] else None)
         if key in have and (value := accepts(f, have[key]["answer"])):
             found[f["id"]] = {"id": f["id"], "value": value, "from": key}
+            continue
+        for key, other, rule in RULES:
+            if key in have and rule.fullmatch(name.rstrip(".")):
+                answer = have[key]["answer"]
+                if other:
+                    answer = {"Yes": "No", "No": "Yes"}[answer]
+                if value := wording(f["options"], answer) if f["options"] else None if other else accepts(f, answer):
+                    found[f["id"]] = {"id": f["id"], "value": value, "from": key, "guess": True}  # shown under "Check these"
+                break
     # shortcut: a very long form is matched only this far, raise it if one is ever cut off
     left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["type"] not in ("file", "tick")][:80], 1)}
     if left and have:
