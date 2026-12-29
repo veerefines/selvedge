@@ -70,6 +70,7 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .fold { background: none; padding: 8px; line-height: 0; }
 .fold:hover { background: #ffffff24; }
 @media (min-width: 861px) {
+  :not(.inpanel) > .side .places .bg:not(.beside) { display: flex; align-items: center; gap: 11px; } :not(.inpanel) > .side .places .bg span { margin-left: auto; } :not(.inpanel) > .side .places svg { display: block; flex: none; opacity: .85; }
   .slim { grid-template-columns: 56px minmax(0, 1fr); }
   .slim .side { padding-left: 10px; padding-right: 10px; }
   .slim .side > :not(.top), .slim .name .full { display: none; }
@@ -109,10 +110,8 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 /* new roles */
 .rolebar { margin-top: 22px; } .rolebar .switch { background: var(--mist); flex-wrap: wrap; } .rolebar input { flex: 1 1 200px; width: auto; }
 .alerts { margin-top: 14px; font-size: 14.5px; } .alerts > summary { color: var(--link); font-weight: 600; } .alerts > div { background: var(--mist); border-radius: 14px; padding: 18px 20px; margin-top: 10px; }
-.role { display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; gap: 6px 22px; padding: 18px 0; border-top: 1px solid var(--line); align-items: start; } .part .role:first-child { margin-top: 10px; }
-.role h3 { font-size: 16.5px; line-height: 1.3; } .role p { margin-top: 4px; }
-.fit { font-size: 13px; color: var(--soft); --c: var(--good); } .fit b { font-size: 22px; line-height: 1.1; color: var(--ink); letter-spacing: -.02em; } .fit.part { --c: var(--tape); } .fit.weak { --c: #b9c3e4; }
-.fit i { display: block; height: 8px; border-radius: 3px; margin: 5px 0 4px; background: linear-gradient(var(--c) 0 0) 0 / var(--w) 100% no-repeat var(--mist); }
+.part .role { padding: 16px 18px; } .role + .role, .part ul:has(.role) { margin-top: 12px; } .role h3 { font-size: 16.5px; line-height: 1.3; }
+.jobcard.role .acts { margin-top: 14px; gap: 8px 16px; } .role .from { margin-left: auto; }
 
 /* panel */
 .panel { background: #fff; border-radius: 22px; margin: 10px 10px 10px 0; min-width: 0; }
@@ -368,7 +367,7 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
   .fold { display: none; } .bg:has(+ .bg) { margin-bottom: 0; }
   .side .gold { padding: 7px 14px; } .bg { padding: 7px 10px; }
   .jobs { order: 5; flex: 0 0 100%; display: flex; gap: 6px; } .jobs a { flex: 0 0 190px; background: #ffffff14; }
-  .panel { margin: 0; border-radius: 22px 22px 0 0; } .home { padding: 30px 16px 60px; } .slab textarea { padding: 18px 18px 10px; } .slab .row { flex-wrap: wrap; padding: 6px 14px 14px 18px; } .slab .row p { flex: 1 1 100%; } .slab .gold { flex: 1; } .role { grid-template-columns: minmax(0, 1fr); } .fit:not(.none) { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; } .role > :last-child { justify-self: start; margin-top: 6px; }
+  .panel { margin: 0; border-radius: 22px 22px 0 0; } .home { padding: 30px 16px 60px; } .slab textarea { padding: 18px 18px 10px; } .slab .row { flex-wrap: wrap; padding: 6px 14px 14px 18px; } .slab .row p { flex: 1 1 100%; } .slab .gold { flex: 1; }
   .head, .view { padding-left: 18px; padding-right: 18px; }
   .tools { padding-left: 14px; padding-right: 14px; } .buildbar { margin-left: 10px; margin-right: 10px; } .head .actions { flex-wrap: wrap; }
   .paper, .tip, .asides, .blocked, .sheet > .errors, .sheet > .notice { margin-left: 10px; margin-right: 10px; } .paper { padding: 22px 16px; }
@@ -377,7 +376,7 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
   .between { flex-wrap: wrap; } .meter { grid-template-columns: 104px 1fr auto; } .parts { padding-left: 0; } .bullet ul { columns: 1; }
 }
 @media (max-width: 480px) { .side { padding: 10px; gap: 8px 2px; } .side .gold { margin-left: auto; } .bg { font-size: 13.5px; padding: 6px 7px; gap: 0 4px; } }
-/* the browser extension's side panel */
+/* the browser extension's panel */
 .inpanel { --pale: #f3f5fc; --mist: #e7ecf9; display: flex; flex-direction: column; background: var(--pale); padding-bottom: 60px; } .inpanel main { order: 1; width: 100%; } .inpanel .panel { border-radius: 0; background: none; } .inpanel .plain { padding: 16px 14px 32px; }
 .inpanel .side { display: contents; } .inpanel .side > * { order: 2; display: none; } .inpanel .side .places { position: fixed; inset: auto 0 0; z-index: 4; display: flex; gap: 1px; padding: 5px 5px 6px; background: #fff; border-top: 1px solid var(--line); }
 .inpanel .side .bg { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; justify-items: center; gap: 2px; padding: 5px 4px 4px; font-size: 10px; font-weight: 600; line-height: 1.2; color: var(--soft); border-radius: 9px; white-space: nowrap; } .inpanel .bg svg { display: block; } .inpanel .bg:hover { background: var(--mist); }
@@ -389,7 +388,7 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 .inpanel:has(.home) .side > h2 { display: block; color: var(--ink); margin: 20px 14px 6px; } .inpanel:has(.home) .find:not([hidden]) { display: block; width: auto; margin: 0 14px 8px; background: #fff !important; border: 1px solid var(--line) !important; color: var(--ink) !important; } .inpanel .find::placeholder { color: var(--soft); }
 .inpanel:has(.home) .jobs { display: block; flex: none; margin: 0 14px 24px; padding: 0; } .inpanel .owned li { width: 100%; max-width: none; background: #fff; border: 1px solid var(--line); } .inpanel .jobs:empty, .inpanel:has(.jobs:empty) .side > h2 { display: none !important; } .inpanel .jobs a { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 10px; padding: 9px 14px; border-radius: 0; background: none; color: var(--ink); } .inpanel .jobs a + a { border-top: 1px solid var(--line); } .inpanel .jobs a:hover { background: var(--mist); }
 .inpanel .jobs span { color: var(--soft); } .inpanel .jobs .marks { grid-area: 1 / 2 / 3 / 3; margin: 0; flex-direction: column; align-items: end; gap: 3px; } .inpanel .jobs .badge { font-size: 11px; padding: 0 8px; border-radius: 99px; } .inpanel .jobs .badge.over { background: var(--mist); color: var(--soft); } .inpanel .jobs .num { grid-area: 1 / 3 / 3 / 4; color: var(--indigo); min-width: 20px; text-align: right; }
-/* a side panel is narrow, so its text is smaller than a page's */
+/* the panel is narrow, so its text is smaller than a page's */
 .inpanel { font-size: 13px; line-height: 1.45; } .inpanel .small, .inpanel .jobs span, .inpanel .claim q, .inpanel .claim a { font-size: 12px; } .inpanel .jobs .num { font-size: 14px; }
 .inpanel h1, .inpanel .home h1 { font-size: 18px; } .inpanel h2 { font-size: 14.5px; } .inpanel h3 { font-size: 13px; } .inpanel button, .inpanel .button { padding: 7px 12px; border-radius: 8px; } .inpanel button.text { padding: 0; }
 .inpanel :is(input[type=text], input[type=date], select, textarea) { font-size: 13px; padding: 6px 9px; border-radius: 8px; border-width: 1px; } .inpanel input[type=checkbox] { width: 15px; height: 15px; } .inpanel .part { margin-top: 24px; } .inpanel .stack > * + * { margin-top: 10px; }
@@ -398,12 +397,12 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 .inpanel .autofill .where h1 { font-size: 15px; } .nextstep { position: sticky; top: 0; z-index: 2; background: var(--pale, #fff); padding: 8px 0 10px; } .nextstep > * + * { margin-top: 8px; } .inpanel .whole { width: 100%; padding: 10px 14px; font-size: 14px; }
 .jobcard { box-shadow: 0 6px 20px -14px #1d2a7866; } .inpanel .slip.jobcard { padding: 14px; } .jobcard .who { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; } .jobcard .who > div { min-width: 0; overflow-wrap: anywhere; } .inpanel .jobcard h1 { font-size: 15px; line-height: 1.25; } .jobcard .company { font-size: 12.5px; font-weight: 600; color: var(--soft); }
 .logo { width: 44px; height: 44px; border-radius: 11px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; overflow: hidden; } .logo img { width: 100%; height: 100%; object-fit: contain; padding: 5px; } .logo b { font-size: 19px; color: #fff; } .logo:has(b) { border: 0; }
-.inpanel .tags li { background: #eef2fc; } .jobcard .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; } .tags li { background: var(--mist); color: #3d4668; border-radius: 99px; padding: 2px 10px; font-size: 11.5px; font-weight: 500; overflow-wrap: anywhere; } .inpanel .tags .kind { background: var(--indigo); color: #fff; font-weight: 600; } .inpanel .tags .none { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); } .jobcard .warn { background: var(--blush); color: #a30e2f; border-radius: 9px; padding: 6px 10px; font-weight: 600; } .jobcard details { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 11px; } .jobcard > * + * { margin-top: 6px; } .slip .ok { color: var(--good); font-weight: 600; } .jobcard .chips { margin-top: 8px; }
-.pill { text-align: center; } .pill b { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 2px; font-size: 12.5px; line-height: 1; border-radius: 50%; background: radial-gradient(closest-side, #fff 81%, transparent 83%), conic-gradient(var(--good) calc(var(--n) * 1%), var(--line) 0); } .pill span { display: block; white-space: nowrap; font-size: 10.5px; line-height: 1.2; color: var(--soft); }
+.inpanel .tags li:not(.kind, .none) { background: #eef2fc; } .jobcard .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; } .tags li { background: var(--mist); color: #3d4668; border-radius: 99px; padding: 2px 10px; font-size: 11.5px; font-weight: 500; overflow-wrap: anywhere; } .tags .kind { background: var(--indigo); color: #fff; font-weight: 600; } .tags .none { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); } .jobcard .warn { background: var(--blush); color: #a30e2f; border-radius: 9px; padding: 6px 10px; font-weight: 600; } .jobcard details { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 11px; } .jobcard > * + * { margin-top: 6px; } .slip .ok { color: var(--good); font-weight: 600; } .jobcard .chips { margin-top: 8px; }
+.pill { text-align: center; } .pill b { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 2px; font-size: 12.5px; line-height: 1; border-radius: 50%; background: radial-gradient(closest-side, #fff 81%, transparent 83%), conic-gradient(var(--c, var(--good)) calc(var(--n) * 1%), var(--line) 0); } .pill.part { --c: var(--tape); } .pill.weak { --c: #b9c3e4; } .pill span { display: block; white-space: nowrap; font-size: 10.5px; line-height: 1.2; color: var(--soft); }
 .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; transition: width .3s; }
 .must { margin-left: 6px; font-size: 11px; font-weight: 600; color: #5c4300; background: #fff0c2; border-radius: 99px; padding: 1px 7px; white-space: nowrap; } li.done .must { display: none; } li.done > label::after, li.done.own > span::before { content: " ✓"; color: var(--good); font-weight: 700; } li.done.own > span::before { content: "✓ "; }
 .spin { display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--indigo); border-radius: 50%; animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
-div.sent { background: var(--mint); color: var(--good); border-radius: 14px; padding: 12px; } div.sent b { font-size: 15px; } .slip > .small, .slip > .row, .slip > button { margin-top: 6px; }
+div.sent { background: var(--mint); color: var(--good); border-radius: 14px; padding: 12px; } div.sent b { font-size: 15px; } .slip > .small, .slip > .row, .slip > button { margin-top: 6px; } .slip > button { margin-right: 8px; }
 .tally { display: flex; justify-content: space-between; gap: 10px; } .tally .need, .tally .ok { border-radius: 99px; padding: 0 9px; font-size: 12px; font-weight: 600; background: #fff0c2; color: #5c4300; } .tally .ok { background: var(--mint); color: var(--good); }
 .slip { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; } .slip summary { display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13.5px; } .slip summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); } .slip[open] summary::after { transform: rotate(225deg); }
 .answer { padding: 8px 0 0; } .answer + .answer { margin-top: 8px; border-top: 1px solid var(--line); } .answer > label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; overflow-wrap: anywhere; } .answer select { width: 100%; } .answer input[readonly] { background: var(--mist); } .answer .row:not(:has(:not(:empty):not([hidden]))) { display: none; }
@@ -425,7 +424,7 @@ div.sent { background: var(--mint); color: var(--good); border-radius: 14px; pad
     <a class="bg" href="#roles"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></svg>New roles</a>
     <a class="bg" href="#background"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="6.8" r="3.3"/><path d="M3.8 16.8a6.2 6.2 0 0 1 12.4 0"/></svg>Background <span id="facts"></span></a>
     <a class="bg" href="#answers"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h14v9H9.5L6 16.8v-3.3H3zM6.5 9h7"/></svg>Answers</a>
-    <a class="bg" href="#settings">Settings</a>
+    <a class="bg" href="#settings"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6.5h8M15.5 6.5H17M3 13.5h1.5M9 13.5h8"/><circle cx="13.2" cy="6.5" r="2.2"/><circle cx="6.8" cy="13.5" r="2.2"/></svg>Settings</a>
   </div>
 </nav>
 <main id="main"></main>
@@ -435,6 +434,8 @@ div.sent { background: var(--mint); color: var(--good); border-radius: 14px; pad
 "use strict";
 const $ = id => document.getElementById(id), main = $("main");
 const EXTENSION = "chrome-extension://aofpchklnbkoooecegijolokhcbfekjp";
+// Lets the panel show a PDF inside an employer's page. Only the extension is given this key.
+const inFrame = src => { const key = new URLSearchParams(location.search).get("panel"), [path, view] = src.split("#"); return key ? `${path}&panel=${key}#${view}` : src; };
 let state = {}, job = null, picked = new Set(), draftText = "", draftUrl = "", working = false, under = null, tab = "PDF", pane = "edits", swap, nagUntil = 0, fetchNow = false, reopen, sheet = null, woven = false, gone = null, sheetAt = 0, sheetBusy = null, drawSheet = null;
 const choices = {};  // what's ticked per job, until its suggestions change
 
@@ -702,15 +703,16 @@ async function roles() {
     try { state.marks = (await api("/api/roles/mark", {url: r.url, mark: to})).marks; } catch (e) { note.replaceChildren(h("span.flag", null, `That wasn't saved. ${e.message}`)); return; }
     note.replaceChildren(to === "hidden" ? h("span", null, `Hid ${r.title}. `, h("button.text", {onclick: mark(r, was)}, "Undo")) : ""); draw(); };
   if (!(only in kinds)) only = "good";
-  const card = r => { const done = doneFor(r), all = r.have.length + r.missing.length;
-    return h("li.role", null, h("div.fit." + (r.fit || "none"), null, r.fit ? [h("b", null, `${r.have.length}/${all}`), h("i", {style: `--w:${100 * r.have.length / all}%`}), h("span", null, fits[r.fit])] : h("span", null, "Not rated")),
-      h("div", null, h("h3", null, r.title), h("p.quiet.small", null, r.note.replace(/^Cohort: /, "")),
-        r.fit ? h("p.small", null, r.have.length > 0 && ["You have ", h("b", null, r.have.join(", ")), ". "], r.missing.length > 0 && h("span.quiet", null, `Not on your resumes: ${r.missing.join(", ")}.`))
-          : h("p.small.quiet", null, "The posting couldn't be read, or names too few skills to compare."),
-        h("p.small", null, link(r.url, `Posting on ${host(r.url)}`), r.place && h("span.quiet", null, `, ${r.place}`), r.base && h("span.quiet", null, `. Closest resume: ${r.base}`)),
-        r.visa && h("p.small" + (r.visa === "no" ? ".flag" : ""), null, r.visa === "no" ? "The posting rules out visa sponsorship, or asks for citizenship or clearance." : "The posting says visas can be sponsored.")),
-      done ? h("a.button.ghost", {href: "#job/" + done.id}, "Open your version") : h("div.stack", null, h("button" + (appliedOn(r.url) ? ".ghost" : ""), {"data-key": "view " + r.url, onclick: () => viewListing(r.url)}, "View listing"), appliedOn(r.url) && h("div", null, h("span.badge.sent", null, `Applied ${onDay(appliedOn(r.url))}`)),
-        h("div.row.small", null, h("button.text", {"data-key": "save " + r.url, onclick: mark(r, is(r, "saved") ? null : "saved"), "aria-label": `${is(r, "saved") ? "Remove from saved" : "Save"}: ${r.title}`}, is(r, "saved") ? "Unsave" : "Save"), h("button.text", {"data-key": "hide " + r.url, onclick: mark(r, is(r, "hidden") ? null : "hidden"), "aria-label": `${is(r, "hidden") ? "Show again" : "Hide"}: ${r.title}`}, is(r, "hidden") ? "Show again" : "Hide")))); };
+  // The same card as in the extension's panel.
+  const card = r => { const done = doneFor(r), on = appliedOn(r.url), all = r.have.length + r.missing.length, [, company, role] = /^(.{2,60}?): (.+)$/.exec(r.title) || [, "", r.title];
+    const said = r.note.replace(/^Cohort: /, ""), bits = said.split(/(?<!\bSt|\bFt|\bMt)\.\s+/).filter(Boolean), short = bits.length < 4 && bits.every(t => t.length < 45);
+    const tags = [...(short ? bits : []), !(short && bits.length > 1) && r.place, r.visa === "yes" && "Can sponsor visas"].filter(Boolean);
+    return h("li.slip.jobcard.role", null, h("div.who", null, badge("", company || role), h("div", null, company && h("p.company", null, company), h("h3", null, role)), r.fit ? pill(Math.round(100 * r.have.length / all), "%", fits[r.fit], r.fit) : h("span.small.quiet", null, "Not rated")),
+      tags.length > 0 && h("ul.tags", {"aria-label": "About this role"}, tags.map((t, i) => h("li" + (!i && /intern|co-?op|grad/i.test(t) ? ".kind" : ""), null, t))), !short && h("p.quiet.small", null, said),
+      r.visa === "no" && h("p.small.warn", null, "The posting rules out visa sponsorship, or asks for citizenship or clearance."),
+      r.fit ? h("ul.chips", {"aria-label": `You have ${outOf(r)} it names`}, r.have.map(t => h("li.have", null, t, h("span.unseen", null, ", on your resumes"))), r.missing.map(t => h("li", null, t, h("span.unseen", null, ", not on your resumes")))) : h("p.small.quiet", null, "The posting couldn't be read, or names too few skills to compare."),
+      h("div.row.small.acts", null, done ? h("a.button", {href: "#job/" + done.id}, "Open your version") : h("button" + (on ? ".ghost" : ""), {"data-key": "view " + r.url, onclick: () => viewListing(r.url)}, "View listing"), !done && on && h("span.badge.sent", null, `Applied ${onDay(on)}`),
+        !done && [h("button.text", {"data-key": "save " + r.url, onclick: mark(r, is(r, "saved") ? null : "saved"), "aria-label": `${is(r, "saved") ? "Remove from saved" : "Save"}: ${r.title}`}, is(r, "saved") ? "Unsave" : "Save"), h("button.text", {"data-key": "hide " + r.url, onclick: mark(r, is(r, "hidden") ? null : "hidden"), "aria-label": `${is(r, "hidden") ? "Show again" : "Hide"}: ${r.title}`}, is(r, "hidden") ? "Show again" : "Hide")], h("span.from.quiet", null, r.base && `Closest resume: ${r.base}. `, link(r.url, `Posting on ${host(r.url)}`)))); };
   const draw = () => {
     const {roles, checked, checking, failed} = openings;
     when.replaceChildren(checking ? "Checking now. Roles appear here as their postings are read, which can take a few minutes." : [failed && "The last check couldn't reach the lists.", checked ? `Last checked ${new Date(checked).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}.` : "Not checked yet."].filter(Boolean).join(" ") + " ", checking ? "" : h("button.text", {onclick: check}, "Check now"));
@@ -1070,7 +1072,7 @@ function recut() {
 // ---------- tabs ----------
 const views = {
   PDF: () => [job.version && h(`p.row${job.version === job.final ? ".finalbar" : ""}`, null, h("b", null, `Version ${job.version}`), job.version === job.final && h("span.badge", null, "Final"), h("a.push", {href: `/jobs/${job.id}/resume.tex?download`}, "LaTeX"), finalButton(job.version)),
-    h("iframe", {title: "Resume PDF", src: `/jobs/${job.id}/resume.pdf?v=${Date.now()}#toolbar=0&navpanes=0&view=FitH`}),
+    h("iframe", {title: "Resume PDF", src: inFrame(`/jobs/${job.id}/resume.pdf?v=${Date.now()}#toolbar=0&navpanes=0&view=FitH`)}),
     !job.build.tailored && h("p.small", null, `Your ${job.base} resume, unchanged. Build the PDF to see your edits.`)].filter(Boolean),
 
   Versions: () => {
@@ -1266,7 +1268,7 @@ function kitParts(asking, questions) {
       : h("button", {disabled: left > 0, onclick: () => run("Making the cover letter PDF.", async () => { await kitSaved(); const got = await api(at + "/letter", {}); kit.ready = got.kit.ready; drawLetter(); })}, "Make the PDF"),
       left > 0 && h("span.quiet.small", null, "Fix or tick the lines above first."),
       h("button.text.push", {onclick: async () => await sure("Write a different letter?", "This replaces your cover letter and your “why” answer, including anything you changed. Your other answers stay.", "Replace them") && draftKit({letter: true, questions: []})}, "Write a different one")),
-      kit.ready ? h("iframe", {title: "Cover letter PDF", src: `/jobs/${id}/letter.pdf?v=${Date.now()}#toolbar=0&navpanes=0&view=FitH`}) : ""); };
+      kit.ready ? h("iframe", {title: "Cover letter PDF", src: inFrame(`/jobs/${id}/letter.pdf?v=${Date.now()}#toolbar=0&navpanes=0&view=FitH`)}) : ""); };
   checks.push(drawLetter);
   const greeting = h("input", {type: "text", value: kit.greeting, "aria-label": "Greeting", oninput: () => { kit.greeting = greeting.value; changed(); }, onchange: () => timer && quietly()});
   const parts = [
@@ -1630,7 +1632,7 @@ async function background() {
       h("p.quiet", null, samples ? "Add your own to replace the samples." : "Keep one for each kind of role you apply to. Selvedge starts from whichever is closest."),
       h("div.row", null, h("button", {onclick: () => choose("")}, "Add a resume"), h("span.quiet.small", null, "Word, PDF or LaTeX, in any layout"), file)];
     const name = h("input", {type: "text", id: "called", value: read.name, placeholder: "SWE", maxLength: 30, oninput: () => read.name = name.value});
-    return [list, h("div.fresh", null, h("iframe", {title: "Your resume in Selvedge's layout", src: `/api/resumes/read.pdf?v=${read.id}#toolbar=0&navpanes=0&view=FitH`}), h("div.stack", null,
+    return [list, h("div.fresh", null, h("iframe", {title: "Your resume in Selvedge's layout", src: inFrame(`/api/resumes/read.pdf?v=${read.id}#toolbar=0&navpanes=0&view=FitH`)}), h("div.stack", null,
       h("h3", null, read.replace ? `Check it before it replaces ${read.replace}` : "Check it before you add it"),
       h("p.small", null, `Your words, in Selvedge's own look, on ${count(read.pages, "page")}. Read it through: every resume you tailor will start from this.`),
       editing ? "" : read.lost.length > 0 ? h("div.notice", null, h("b", null, "Check these lines. Some of their words are missing"), h("ul", null, read.lost.slice(0, 12).map(t => h("li", null, t))), read.lost.length > 12 && h("p", null, `And ${read.lost.length - 12} more.`)) : h("p.small", null, h("b", null, "Every word arrived. "), "Make sure each line sits under the right job."),
@@ -1752,8 +1754,8 @@ async function answersPage() {
       !items.length && h("button.ghost", {onclick: e => { e.target.remove(); save({resume: true}, got => { items = got.items; draw(); }, "/api/answers/" + kind); }}, "Copy from my resume")));
   }
   main.className = "panel plain"; named("Answers");
-  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open Selvedge from its logo and press Autofill. Claude picks which of these answers each question needs, Selvedge puts them in, and you check the page. It never writes an answer of its own, and only sends the application when you press Submit."),
-      h("p.quiet.small", null, "Kept on this computer. When a form is matched, Claude sees its questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
+  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open Selvedge from its logo and press Autofill. Selvedge puts in the answer each question needs, and you check the page. Claude only helps with questions Selvedge doesn't know yet. It never writes an answer of its own, and only sends the application when you press Submit."),
+      h("p.quiet.small", null, "Kept on this computer. When Claude helps, it sees those questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
     ...data.form.map(s => h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field)))),
     past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
     past("schools", "Schools", "The same, for each school. To can be a date you expect.", [["school", "School"], ["degree", "Degree"], ["major", "Field of study"], ["gpa", "GPA"], ["from", "From", "09/2025"], ["to", "To", "05/2027"]]),
@@ -1770,18 +1772,16 @@ let runs = [];  // resumes being made in the background, and the ones just done
 // Asks the extension to do something on the page, and waits for what came of it.
 // It's tied to the form it was meant for, since another may have been read by the time it's sent.
 const inPage = (now, message) => new Promise((ok, no) => { const ask = ++asks, stop = setTimeout(() => { heard.delete(ask); no(new Error("The page didn't answer. Reload it, then try again.")); }, 90000);
-  heard.set(ask, got => { clearTimeout(stop); heard.delete(ask); ok(got); }); parent.postMessage({...message, read: now.id, ask}, EXTENSION); });
+  heard.set(ask, (got, sorry) => { clearTimeout(stop); heard.delete(ask); if (sorry) no(new Error(sorry)); else ok(got); }); parent.postMessage({...message, read: now.id, ask}, EXTENSION); });
 const drawFill = () => { if (location.hash === "#fill") fillPage(); };
-let leftAt = 0;  // when a link here opened a page beside the panel
-if (parent !== window) addEventListener("click", e => { if (e.target.closest?.('a[target=_blank]')?.origin !== location.origin && e.target.closest?.('a[target=_blank]')) leftAt = Date.now(); }, true);
-// Another tab, or another step of this one.
+let began = null;  // the page this application started on, when your presses here led to another: {url, title, seen, logo}
+// Another page, or another step of this one.
 function beside(page) {
   nearby = page; const f = forms.get(page.tab), {logo, ground} = page.given || {};
   if (/^https:/.test(logo)) logos.set(clean(page.url), {logo, ground});
   if (f?.sent && f.key !== page.key && !f.sent.moved && Date.now() - f.sent.at < 20000 && (!page.kind || clean(page.url).startsWith(clean(f.url)))) { f.key = page.key; f.sent.moved = true; }  // the site's thank-you page
-  filling = f && f.key === page.key ? f : null;
+  filling = f && f.key === page.key ? f : null; if (page.kind === "posting" && !f?.sent) began = null;
   document.querySelector('.places a[href="#fill"]').classList.toggle("found", !!page.kind);
-  if (page.kind && Date.now() - leftAt < 30000) { leftAt = 0; location.hash = "fill"; }  // you opened it from here, so carry on with it
   drawFill(); if (page.kind) glance(page);
 }
 async function glance(page) {
@@ -1792,10 +1792,10 @@ const plainly = t => t.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
 // What's known about the job on this page, and the one in Selvedge for it: by its link, or the same role at the same company from another site.
 // of: pass the form after waiting for anything, since you may be on another tab by then.
 function about(of = filling || nearby) {
-  const url = String(of?.url || ""), seen = glances.get(clean(url)), named = seen?.company && seen.role ? state.jobs.filter(j => plainly(j.company) === plainly(seen.company) && plainly(j.role) === plainly(seen.role)) : [];
-  const mine = doneFor({url}) || (named.length === 1 ? named[0] : null);  // two with one name could be different openings
-  const title = String(of?.title || "").replace(/^job application for /i, "").split(/ [|–—-] | at /)[0].slice(0, 90);
-  return {url, seen, job: mine, company: mine?.company || seen?.company || of?.given?.company || host(url), role: mine?.role || seen?.role || of?.given?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
+  const here = String(of?.url || ""), own = glances.get(clean(here)), from = began && !own?.company ? began : null, url = from?.url || here, seen = from?.seen || own, named = seen?.company && seen.role ? state.jobs.filter(j => plainly(j.company) === plainly(seen.company) && plainly(j.role) === plainly(seen.role)) : [];
+  const mine = doneFor({url}) || (named.length === 1 ? named[0] : null) || began && doneFor({url: began.url});  // two with one name could be different openings
+  const title = String(from?.title || of?.title || "").replace(/^job application for /i, "").split(/ [|–—-] | at /)[0].slice(0, 90);
+  return {url, seen, job: mine, company: mine?.company || seen?.company || !from && of?.given?.company || host(url), role: mine?.role || seen?.role || of?.given?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
 }
 async function readForm(form) {
   if (working) { nagUntil = Date.now() + 5000; return; }
@@ -1829,7 +1829,7 @@ async function fillIn(now) {
   }
   if (kind === "signIn") { const f = now.fields.find(isEmail); if (f) Object.assign(f, {value: now.login.email}); }
   else if (now.fields.some(f => !["file", "tick"].includes(f.type))) {
-    const {found} = await api("/api/autofill", {fields: now.fields});
+    const {found, missed} = await api("/api/autofill", {fields: now.fields}); now.missed = missed;
     now.labels ||= Object.fromEntries((await api("/api/answers")).form.flatMap(s => s.fields.map(f => [f.key, f.label])));
     for (const a of found) { const f = now.fields.find(f => f.id === a.id); if (f) Object.assign(f, a.yours ? {trap: true} : {value: a.value, key: a.key, from: a.from, near: a.near, guess: a.guess}); }
   }
@@ -1846,9 +1846,9 @@ async function fillIn(now) {
 }
 const resumeOf = async (now, mine) => { const j = await api("/api/jobs/" + mine.id), n = j.final || j.version; if (n && !j.tailoring) now.resume = {id: j.id, n, company: j.company}; };
 async function resumeFor(now) {
-  const res = await fetch(`/jobs/${now.resume.id}/versions/${now.resume.n}/resume.pdf`); if (!res.ok) throw new Error("The resume PDF couldn't be opened.");
+  const res = await fetch(now.resume.base ? `/api/resumes/${encodeURIComponent(now.resume.base)}/resume.pdf` : `/jobs/${now.resume.id}/versions/${now.resume.n}/resume.pdf`); if (!res.ok) throw new Error("The resume PDF couldn't be opened.");
   const data = await new Promise(async done => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(await res.blob()); }), file = now.fields.find(isResume);
-  file.value = `Your ${now.resume.company} resume, version ${now.resume.n}`;
+  file.value = now.resume.base ? `Your ${now.resume.base} resume, as it is` : `Your ${now.resume.company} resume, version ${now.resume.n}`;
   return {id: file.id, value: {data, name: /filename="?([^";]+)/.exec(res.headers.get("Content-Disposition"))?.[1] || "Resume.pdf"}};
 }
 // Puts answers in, and keeps count of what the page took.
@@ -1865,21 +1865,31 @@ async function put(now, all, account) {
 async function change(now, f) { const read = now.id, [got] = await inPage(now, {fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); return !!got?.ok; }
 async function press(now, kind) {
   if (kind === "create") creating = now.url;
-  const got = await inPage(now, {go: kind, terms: now.step.terms || ""});
+  const got = await inPage(now, {go: kind, terms: now.step.terms || "", keep: keepOf(now)});
   if (!got.moved) throw new Error(got.errors.length ? `The page says: ${got.errors.join(" ")}` : "Nothing happened on the page. Press the button there instead.");
   forms.delete(now.tab); if (filling === now) { filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("p.quiet", {role: "status"}, "Reading the next page…"))); }
 }
+// The next page can be a new one, and this panel goes with the old one. This is what the new panel needs to go on.
+const keepOf = ({url, title, step}) => ({form: {url, title, step}, began: began || {url, title, seen: glances.get(clean(url)), logo: logos.get(clean(url))}, creating});
+async function goOn({form, began: first, creating: made}, went) {
+  began = first; creating = made; if (first.logo) logos.set(clean(first.url), first.logo);
+  if (went) await landed({...form, id: "", tab: nearby.tab, all: [], fields: [], kept: [], result: {done: [], not: []}}, went.sent);
+}
 // Sends the application, because you pressed Submit here. It only counts as sent once the page says so.
 async function sendIt(now) {
-  const got = await inPage(now, {go: "send"});
+  const got = await inPage(now, {go: "send", keep: keepOf(now)});
   if (!got.sent && !got.moved && got.errors.length) throw new Error(`It wasn't sent. The page says: ${got.errors.join(" ")}`);
-  now.sent = {sure: got.sent, at: Date.now()}; if (nearby?.tab === now.tab) { now.key = nearby.key; filling = now; }  // the page may have moved on already
-  if (got.sent) await counted(now);
+  await landed(now, got.sent);
+}
+async function landed(now, sent) {
+  now.sent = {sure: sent, at: Date.now()}; forms.set(now.tab, now); if (nearby?.tab === now.tab) { now.key = nearby.key; filling = now; }  // the page may have moved on already
+  if (sent) await counted(now);
   drawFill();
 }
 async function counted(now) {
-  now.sent.sure = true; const {job: mine} = about(now);
+  now.sent.sure = true; const {job: mine, company, role, url} = about(now);
   if (mine && !mine.applied) { await api(`/api/jobs/${mine.id}/applied`, {applied: true}); now.sent.job = mine.id; sheetOld(); await refresh(); }
+  else if (!mine && !appliedOn(url)) { await api("/api/applications", {company, role, url}); now.sent.added = true; sheetOld(); await refresh(); }
 }
 let fixes = Promise.resolve();  // corrections go to the page one at a time
 
@@ -1909,7 +1919,7 @@ function drawRuns() {
 }
 
 // ---- the panel's page: the job, how far along the form is, one button, then the answers ----
-const pill = (n, of, label) => h("div.pill", {style: `--n:${n}`}, h("b", null, n + of), h("span", null, label));
+const pill = (n, of, label, fit = "") => h("div.pill" + (fit && "." + fit), {style: `--n:${n}`}, h("b", null, n + of), h("span", null, label));
 // The company's own logo from the page, or its first letter if there isn't one or it doesn't load. It stays off Selvedge's server.
 function badge(url, company) {
   const {logo, ground} = logos.get(clean(url)) || {}, box = h("div.logo", {"aria-hidden": "true"}), letter = () => { box.style.background = `hsl(${[...company].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 360, 7)} 45% 38%)`; box.replaceChildren(h("b", null, (company.match(/[\p{L}\p{N}]/u)?.[0] || "?").toUpperCase())); };
@@ -1930,21 +1940,22 @@ function drawJob() {
 }
 function drawResume() {
   const box = $("resume"); if (!box) return;
-  const {job: mine, run: r} = about(), now = filling, open = now?.result && now.fields.find(f => isResume(f) && !f.on), made = mine && (mine.version || mine.final);
+  const {job: mine, run: r, seen} = about(), base = seen?.skills?.base || state.bases[0], now = filling, open = now?.result && now.fields.find(f => isResume(f) && !f.on), made = mine && (mine.version || mine.final);
   const again = h("button.ghost", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume");
   box.replaceChildren(h("b", null, "Resume"), ...[
     r && (!r.done || r.done !== "ready") ? runLine(r) : made ? [h("p.small", null, `Tailored for ${mine.company}.${mine.score != null ? ` It scores ${mine.score}.` : ""} `, full(mine.id, "Read it over"), ". ", full(mine.id + "/kit", "Cover letter and answers"))]
       : mine ? [h("p.small", null, "You started on this one."), h("div.row", null, h("button.ghost", {onclick: () => inBackground({job: mine.id})}, "Finish it"), full(mine.id, "Open it"))] : [h("p.small.quiet", null, "Not tailored for this job yet."), again],
     r && !r.done && h("p.small.quiet", null, "You can go on with other applications. You'll get a notification when it's done."),
-    open && now.resume && h("button.ghost", {onclick: () => run("Attaching it.", async () => put(now, [await resumeFor(now)]))}, "Attach it to this form"),
-    open && !now.resume && !(r && !r.done) && state.jobs.filter(j => j.general && (j.version || j.final)).slice(0, 1).map(j => h("button.text.small", {onclick: () => run("Attaching it.", async () => { await resumeOf(now, j); if (!now.resume) throw new Error("That resume has no PDF yet."); await put(now, [await resumeFor(now)]); })}, `Attach my ${j.company} resume instead`))].flat().filter(Boolean));
+    open && now.resume && h("button.ghost", {onclick: () => run("Attaching it.", async () => put(now, [await resumeFor(now)]))}, now.resume.base ? `Attach my ${now.resume.base} resume` : "Attach it to this form"),
+    open && !now.resume && !(r && !r.done) && state.jobs.filter(j => j.general && (j.version || j.final)).slice(0, 1).map(j => h("button.text.small", {onclick: () => run("Attaching it.", async () => { await resumeOf(now, j); if (!now.resume) throw new Error("That resume has no PDF yet."); await put(now, [await resumeFor(now)]); })}, `Attach my ${j.company} resume instead`)),
+    open && !now.resume && !(r && !r.done) && !state.samples && h("button.text.small", {onclick: () => run("Attaching it.", async () => { now.resume = {base}; try { await put(now, [await resumeFor(now)]); } catch (e) { now.resume = null; throw e; } })}, `Attach my ${base} resume as it is`)].flat().filter(Boolean));
 }
 const counts = now => { const all = now.all.filter(f => f.type !== "tick" || f.required), open = all.filter(f => !f.on && f.label !== now.step?.terms); return {all: all.length, on: all.filter(f => f.on).length, need: open.filter(f => f.required || f.trap), open}; };
 const see = (now, f) => f.id && parent.postMessage({show: f.id, read: now.id}, EXTENSION);
 // The one button, and how much of the form is done. Drawn again whenever an answer lands, here or on the page.
 function drawStep() {
   const box = $("step"); if (!box || working && box.children.length) return;
-  const now = filling, wide = (text, onclick, soft) => h("button.whole" + (soft ? ".ghost" : ".gold"), {...(!soft && {"data-go": ""}), onclick}, text), small = (...t) => h("p.small.quiet", null, ...t), start = kind => () => parent.postMessage({start: kind, tab: nearby.tab}, EXTENSION);
+  const now = filling, wide = (text, onclick, soft) => h("button.whole" + (soft ? ".ghost" : ".gold"), {...(!soft && {"data-go": ""}), onclick}, text), small = (...t) => h("p.small.quiet", null, ...t), start = kind => () => parent.postMessage({start: kind, tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION);
   if (!now) {
     const kind = nearby?.kind, sent = about().job?.applied || appliedOn(about().url);
     return box.replaceChildren(...(kind === "posting" ? [wide("Start the application", start("apply")), small("Opens the form and fills it in from ", h("a", {href: "#answers"}, "your answers"), ". Nothing is sent until you press Submit.")]
@@ -1963,20 +1974,19 @@ function drawStep() {
       : [small("When you've checked the page, send it there. Selvedge couldn't find its Submit button."), wide("I've sent it", () => run("Saving.", async () => { now.sent = {at: Date.now()}; await counted(now); drawFill(); }), true)]].flat(2).filter(Boolean));
 }
 function sentPage(now) {
-  const {job: mine, company, role, url} = about(), done = h("div.row.small", {role: "status"});
+  const {company, role} = about(), done = h("div.row.small", {role: "status"});
   if (!now.sent.sure) return [h("div.notice", {role: "alert"}, h("b", null, "Check the page"), h("p", null, "Submit was pressed, but the page hasn't said it went through. It may want a code from your email, a check that you're a person, or a missing answer.")),
     h("button.gold.whole", {"data-go": "", onclick: () => run("Saving.", async () => { await counted(now); drawFill(); })}, "It went through"), h("button.text.small", {onclick: () => { now.sent = null; drawFill(); }}, "It didn't, go back to the form")];
   if (now.sent.job) done.append("Marked as applied.", h("button.text", {onclick: () => run("Saving.", async () => { await api(`/api/jobs/${now.sent.job}/applied`, {applied: false}); now.sent.job = ""; now.sent.undone = true; sheetOld(); await refresh(); drawFill(); })}, "Undo"));
-  else if (!mine && !now.sent.added && !appliedOn(url)) done.append(h("button.ghost", {onclick: () => run("Saving.", async () => { await api("/api/applications", {company, role, url}); now.sent.added = true; sheetOld(); await refresh(); drawFill(); })}, "Add it to my applications"));
-  else if (now.sent.added) done.append("Added to your applications.");
-  return [h("div.sent", {role: "status"}, h("b", null, "Application sent"), h("p.small", null, `${role}, ${company}`)), done, h("p.small.quiet", null, "Open the next job in this window and it shows up here.")];
+  else if (now.sent.added) done.append("Added to ", h("a", {href: "#applications/list"}, "your applications"), ".");
+  return [h("div.sent", {role: "status"}, h("b", null, "Application sent"), h("p.small", null, `${role}, ${company}`)), done, h("p.small.quiet", null, "Open the next job, and Selvedge comes along.")];
 }
 function fillPage() {
   const now = filling; main.className = "panel plain autofill"; named("Autofill");
   const kind = now ? now.step?.kind : nearby?.kind, site = now && host(now.url), {done, not} = now?.result || {done: [], not: []};
   const top = (...more) => { main.replaceChildren(h("div.stack", null, h("section.slip.jobcard", {id: "job"}), h("div.errors"), ...more, h("div", {id: "runs"}))); drawJob(); drawResume(); drawStep(); drawRuns(); };
   const step = h("div.nextstep", {id: "step"}), resume = h("section.slip", {id: "resume"}), yours = h("a", {href: "#answers"}, "your answers"), wide = (text, onclick) => h("button.gold.whole", {"data-go": "", onclick}, text);
-  if (!now && !kind) { main.replaceChildren(h("div.stack", null, h("h1", null, "No job on this page"), h("p", null, "Open a job posting or an application form in this window, and it shows up here."), h("div.errors"),
+  if (!now && !kind) { main.replaceChildren(h("div.stack", null, h("h1", null, "No job on this page"), h("p", null, "Open a job posting or an application form, and it shows up here."), h("div.errors"),
       nearby && h("p.small.quiet", null, "Is this one? ", h("button.text", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume for it"), " or ", h("button.text", {onclick: () => parent.postMessage({start: "form", tab: nearby.tab}, EXTENSION)}, "fill in its form"), "."), h("div.row", null, h("a.button.ghost", {href: "#roles"}, "Find a role"), h("a.button.ghost", {href: "#new"}, "Your jobs")), h("div", {id: "runs"}))); return drawRuns(); }
   if (!now) return top(step, ["create", "signIn"].includes(kind) ? "" : resume);
   if (now.sent) return top(...sentPage(now));
@@ -2010,7 +2020,7 @@ function fillPage() {
   const line = f => h("li.answer.own", {"data-id": f.id}, h("span", null, name(f), must(f), f.value && h("span.quiet.small", {style: "display:block"}, f.value)), find(f));
   const card = (title, fields, open = true, why) => fields.length > 0 && h("details.slip", {open}, h("summary", null, h("b", null, title), h("span.quiet.small", null, String(fields.length))), why && h("p.small.quiet", null, why), h("ul", null, fields.map(f => by(f) || !f.options ? line(f) : box(f))));
   const secret = kind === "create" && h("li.answer.own", null, h("span", null, "Password", h("code", {style: "display:block"}, "••••••••••••")), h("button.text.small", {onclick: async e => { const {password} = await api("/api/logins", {url: now.url, use: true}); e.target.previousSibling.querySelector("code").textContent = password; e.target.remove(); }}, "Show"));
-  top(step, card("Answer these yourself", todo.filter(f => f.trap), true, "These check that a person is applying, or ask about AI. Selvedge leaves them alone."),
+  top(step, now.missed && h("p.notice.small", {role: "status"}, `${now.missed} Selvedge filled in what it could by itself, and the rest is listed for you.`), card("Answer these yourself", todo.filter(f => f.trap), true, "These check that a person is applying, or ask about AI. Selvedge leaves them alone."),
     card("For you to do", todo.filter(f => !f.trap && !(isResume(f) && now.resume))), !account && resume,
     card("Check these", [...now.fields.filter(f => f.now), ...done.filter(f => f.guess)]),
     secret && h("section.slip", null, h("ul", null, secret)),
@@ -2103,7 +2113,7 @@ async function settings() {
         for (let n = 0; n < 40; n++) {
           await new Promise(r => setTimeout(r, 500));
           const now = await api("/api/state").catch(() => null);
-          if (now && now.started !== started) return location.reload();
+          if (now && now.started !== started) return parent === window ? location.reload() : parent.postMessage("again", EXTENSION);
         }
         throw new Error("Selvedge didn't come back. Start it in Terminal with .venv/bin/python app.py.");
       })}, "Restart Selvedge")));
@@ -2169,8 +2179,8 @@ addEventListener("beforeunload", e => { const w = job?.writing, sent = (job?.ans
   if (w && w.text !== w.start || Object.values(job?.typed || {}).some(t => t.text.trim() && !sent.includes(t.text.trim()))) e.preventDefault(); });
 // The panel's button adds the page to your prep while that's what you're looking at.
 const prepping = () => tab === "Prep" && job && job.draft && (job.final || job.version) && onJob(job.id);
-function tellPanel(ready) { if (parent !== window) parent.postMessage(ready || (prepping() ? "prep" : location.hash === "#fill" ? "fill" : "job"), EXTENSION); }
-// In the browser extension's side panel. It hands over a page's address and text, or a form's questions, and fills in what's sent back.
+function tellPanel(ready) { if (parent !== window) parent.postMessage(ready || {mode: prepping() ? "prep" : location.hash === "#fill" ? "fill" : "job", at: location.hash}, EXTENSION); }
+// In the browser extension's panel. It hands over a page's address and text, or a form's questions, and fills in what's sent back.
 if (parent !== window) {
   document.body.classList.add("inpanel"); if (!location.hash) history.replaceState(null, "", "#fill");
   addEventListener("message", e => {
@@ -2178,6 +2188,8 @@ if (parent !== window) {
     if (e.data.form) return readForm(e.data.form);
     if (e.data.page) return beside(e.data.page);
     if (["fill", "new", "settings"].includes(e.data.view)) { location.hash = e.data.view; return; }
+    if (e.data.keep) return goOn(e.data.keep, e.data.went);
+    if (e.data.sorry) return heard.get(e.data.ask)?.(null, e.data.sorry);
     if (e.data.filled || e.data.went) return heard.get(e.data.ask)?.(e.data.filled || e.data.went);
     if (!isLink(String(e.data.url))) return;
     const {url, text} = e.data;

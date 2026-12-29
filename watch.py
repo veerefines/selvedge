@@ -221,6 +221,11 @@ def make_app():
 
 def notify(title, body, page="roles"):
     """page: the one a click opens."""
+    if not APP.exists():  # so it has the logo, also for someone who never turned the alerts on
+        try:
+            make_app()
+        except (OSError, subprocess.SubprocessError):
+            pass
     if APP.exists():
         (APP.parent / "alert_page.txt").write_text(page)
         (APP.parent / "alert.txt").write_text("\n".join(" ".join(t.split()) for t in (title, body)))
