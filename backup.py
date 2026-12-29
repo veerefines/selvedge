@@ -5,13 +5,13 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from engine import ResumeError
+from engine import ResumeError, patient
 
 NOTE = "selvedge-backup.json"  # marks a zip as ours: {"version", "made"}
 JOB = re.compile(r"jobs/([0-9a-f]{12})/((?:job|final|applied|kit|prep)\.json|(?:resume|letter)\.(?:tex|pdf)|versions/\d{1,6}/(?:version\.json|resume\.(?:tex|pdf)))")
 TOP = ("profile.json", "about.json", "chats_read.json", "sheet.json", "followups.json", "role_alerts.json", "applied_roles.json", "role_marks.json", "companies.json", "answers.json")
 MERGED = ("applied_roles.json", "role_marks.json", "followups.json")  # by key, so what's missing here can be added
-RESUME = re.compile(r"resumes/([^/\\\0]+\.tex)")
+RESUME = re.compile(r"resumes/([^/\\\0:]+\.tex)")  # on Windows, a colon would lead to another place
 LIMIT = 1_000_000_000  # bytes, unpacked
 
 
@@ -64,13 +64,13 @@ def restore(file, data, base_dir, samples):
             if here.exists():
                 done["kept"] += 1
                 continue
-            (deleted if deleted.exists() else Path(tmp) / "jobs" / i).rename(here)  # a job deleted here comes back as it was
+            patient(lambda: (deleted if deleted.exists() else Path(tmp) / "jobs" / i).rename(here))  # a job deleted here comes back as it was
             done["jobs"] += 1
 
     def put(name, value):
         part = data / (name + ".tmp")
         part.write_text(json.dumps(value, ensure_ascii=False, indent=1))
-        part.replace(data / name)
+        patient(lambda: part.replace(data / name))
 
     mine = json.loads((data / "profile.json").read_text()) if (data / "profile.json").exists() else []
     new = [f for f in facts if f["id"] not in {m["id"] for m in mine} and f["text"] not in {m["text"] for m in mine}]

@@ -1,11 +1,10 @@
-"""Sends Mac notifications: new roles in the Direct Consideration newsletter and on public SWE job lists, and assessments and interviews coming up.
+"""Sends notifications on a Mac or Windows: new roles in the Direct Consideration newsletter and on public SWE job lists, and assessments and interviews coming up.
 
-python watch.py            check once (launchd runs this every 10 minutes)
+python watch.py            check once (launchd, or Windows' Task Scheduler, runs this every 10 minutes)
 python watch.py now        check once without notifications, and read the postings found. Works without install, and on Linux
 python watch.py install    start checking in the background, also after a restart
 python watch.py uninstall  stop
 """
-import fcntl
 import gzip
 import http.client
 import io
@@ -31,9 +30,17 @@ from urllib.parse import parse_qs, urlsplit
 import match
 import postings
 import tracker
+import windows
 from app import DATA, every_application, read, write
 from engine import ResumeError
 from postings import _without, text
+
+if os.name == "nt":
+    import msvcrt
+    only_me = lambda file: msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+else:
+    import fcntl
+    only_me = lambda file: fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 SITE = "https://directconsideration.com"
 STORE = DATA / "openings.json"
@@ -41,6 +48,7 @@ ALERTS = DATA / "alerts.json"  # {"sent": {alert: its date}, "tried", "read": wh
 AHEAD = {"assessment": 2, "interview": 1}  # days before the date for the first alert. The second is on the day.
 LABEL = "local.selvedge.watch"
 AGENT = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
+ALERTS_ON = DATA / "alerts-on"  # there while they're on, on Windows
 APP = DATA / "Selvedge.app"  # shows the notifications, so they carry the logo
 PREFS = DATA / "role_alerts.json"  # {"only", "never": words separated by commas, "all": ping about every role}
 
@@ -221,6 +229,8 @@ def make_app():
 
 def notify(title, body, page="roles"):
     """page: the one a click opens."""
+    if os.name == "nt":
+        return windows.notify(title, body, page)
     if not APP.exists():  # so it has the logo, also for someone who never turned the alerts on
         try:
             make_app()
@@ -372,13 +382,17 @@ def alone(job):
     DATA.mkdir(exist_ok=True)
     with open(DATA / "watch.lock", "w") as f:
         try:
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            only_me(f)
+        except OSError:
             return 0
         return job()
 
 
 def install():
+    if os.name == "nt":
+        windows.schedule()
+        ALERTS_ON.touch()
+        return notify("Selvedge alerts are on", "New roles and dates coming up will look like this. Click one to open it.")
     AGENT.parent.mkdir(exist_ok=True)
     log = str(DATA / "watch.log")
     DATA.mkdir(exist_ok=True)
@@ -397,10 +411,15 @@ def install():
 
 
 def uninstall():
+    if os.name == "nt":
+        windows.unschedule()
+        return ALERTS_ON.unlink(missing_ok=True)
     subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"])
     AGENT.unlink(missing_ok=True)
     shutil.rmtree(APP, ignore_errors=True)
 
 
 if __name__ == "__main__":
+    if sys.stdout is None:  # Windows runs it without a window, so there's nowhere to write to
+        sys.stdout = sys.stderr = open(DATA / "watch.log", "a", encoding="utf-8", buffering=1)
     sys.exit({"": lambda: alone(run), "now": lambda: alone(now), "install": install, "uninstall": uninstall}["".join(sys.argv[1:])]())

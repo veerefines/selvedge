@@ -18,6 +18,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import xml.dom.minidom
 import zipfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -34,6 +35,7 @@ import match
 import postings
 import tracker
 import watch
+import windows
 
 OWN = e.bases() if any(e.BASE_DIR.glob("*.tex")) else {}  # yours are only checked to build and survive edits
 e.BASE_DIR = e.ROOT / "Sample Resumes"
@@ -232,8 +234,9 @@ class Building(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for secret in (Path(tmp) / "secret.tex", Path(tmp) / "secret.txt"):
                 secret.write_text("Hidden words")
-                up = "../" * 12 + str(secret.resolve()).lstrip("/")
-                for path in (str(secret.resolve()), up):
+                full = secret.resolve().as_posix()  # C:/... on Windows
+                up = "../" * 12 + full.split(":")[-1].lstrip("/")
+                for path in (full, up):
                     for call in (r"\input{%s}" % path, r"\newread\f\openin\f=%s \ifeof\f\else\read\f to\x \x\fi" % path):
                         with self.assertRaisesRegex(e.ResumeError, "other files on your computer"):
                             e.build(TEX.replace(r"\end{document}", call + "\n" + r"\end{document}"))
@@ -241,7 +244,7 @@ class Building(unittest.TestCase):
                 # Nor hide it by writing over the record: a real one would be forged by the lines after it.
                 for name in ("resume.fls", "RESUME.FLS"):
                     forge = (r"\newwrite\w \immediate\openout\w=%s \input{%s}\newcount\n \loop\immediate\write\w{INPUT resume.tex}"
-                             r"\advance\n by 1 \ifnum\n<3000\repeat \immediate\closeout\w ") % (name, secret.resolve())
+                             r"\advance\n by 1 \ifnum\n<3000\repeat \immediate\closeout\w ") % (name, full)
                     with self.assertRaises(e.ResumeError):
                         e.build(TEX.replace(r"\end{document}", forge + "\n" + r"\end{document}"))
 
@@ -806,7 +809,7 @@ class Web(unittest.TestCase):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
-        code = f"import app, pathlib; app.PORT = {port}; app.DATA = pathlib.Path({str(self.tmp)!r}); app.app.run(host='127.0.0.1', port={port}, threaded=True)"
+        code = f"import os, windows; os.name == 'nt' and windows.stay(); import app, pathlib; app.PORT = {port}; app.DATA = pathlib.Path({str(self.tmp)!r}); app.app.run(host='127.0.0.1', port={port}, threaded=True)"
         server = subprocess.Popen([sys.executable, "-B", "-c", code], cwd=e.ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         def ask(path, body=None):
@@ -829,6 +832,8 @@ class Web(unittest.TestCase):
             self.assertTrue(wait(lambda now: now > first))
             self.assertIsNone(server.poll())  # still the same process
         finally:
+            if os.name == "nt":  # there the server is started by the one we started
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(server.pid)], capture_output=True)
             server.kill()
             server.wait()
 
@@ -1274,7 +1279,7 @@ class Web(unittest.TestCase):
             found = kept.get(args[args.index("-s") + 1]) if "-s" in args else ""
             return subprocess.CompletedProcess(args, 0 if found is not None else 44, f"{found}\n", "")
         host = "acme.wd5.myworkdayjobs.com"
-        with mock.patch.object(logins.subprocess, "run", side_effect=security):
+        with mock.patch.object(logins, "WINDOWS", False), mock.patch.object(logins.subprocess, "run", side_effect=security):
             self.assertIn("email", self.post("/api/logins", {"host": host}).json["error"])
             self.post("/api/answers", {"key": "email", "answer": "jo@example.com"})
             for bad in ("localhost", "127.0.0.1", 'a"b.myworkdayjobs.com', "a.example/x y", None):
@@ -1977,8 +1982,7 @@ class Claude(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fake, log = Path(tmp) / "claude", Path(tmp) / "log"
             found = {"pages": [{"url": u, "company": "", "role": ""} for u, _ in pages]}
-            fake.write_text(f"""#!{sys.executable}
-import json, os, sys
+            fake.write_text(f"""import json, os, sys
 if sys.argv[1] == "auth":
     print({json.dumps(json.dumps(status or {"authMethod": "claude.ai", "subscriptionType": "pro"}))}); sys.exit()
 sent = sys.stdin.read()
@@ -1987,9 +1991,8 @@ for e in json.loads({json.dumps(json.dumps(list(events)))}): print(json.dumps(e)
 answer = json.loads({json.dumps(json.dumps(found))}) if "WebSearch" in sys.argv else json.loads({json.dumps(json.dumps(answer))})
 print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
 """)
-            fake.chmod(0o755)
             read = {ai._key(u): {"title": "Page", "text": t + " " * 300} for u, t in pages}
-            with mock.patch.object(ai.shutil, "which", return_value=str(fake)), mock.patch.object(postings, "page", lambda u, **_: read.get(u, {"title": "", "text": "", "why": "unread"})):
+            with mock.patch.object(ai, "_program", return_value=[sys.executable, str(fake)]), mock.patch.object(postings, "page", lambda u, **_: read.get(u, {"title": "", "text": "", "why": "unread"})):
                 try:
                     return call()
                 finally:
@@ -2043,6 +2046,7 @@ print(json.dumps(dict(type="result", is_error=False, structured_output=answer)))
             with mock.patch.object(postings, "_browser", return_value="/bin/echo"):
                 postings._rendered("http://127.0.0.1:5050/")
 
+    @unittest.skipIf(os.name == "nt", "the stand-in is a Unix script")
     def test_pages_that_need_a_browser(self):
         """A stand-in browser, whose page is empty at first. The words are read once they appear, and nothing is left running."""
         with tempfile.TemporaryDirectory() as d:
@@ -2075,6 +2079,25 @@ while more := os.read(3, 65536):
             fake.write_text("#!/bin/sh\nexit 1\n")  # a browser that won't start
             with mock.patch.object(postings, "_browser", return_value=str(fake)), mock.patch.object(postings, "_check_public"):
                 self.assertEqual(postings.rendered("https://acme.example/jobs/1")["text"], "")
+
+    @unittest.skipUnless(postings._browser(), "needs Chrome")
+    def test_a_real_browser_reads_a_page(self):
+        class Shop(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = b"<div id=app></div><script>setTimeout(() => app.innerHTML = '<p>' + 'Responsibilities and requirements. '.repeat(50), 1500)</script>"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Shop) as shop:
+            threading.Thread(target=shop.serve_forever, daemon=True).start()
+            with mock.patch.object(postings, "_check_public"), mock.patch.object(postings, "_public_socket", side_effect=lambda *_: socket.create_connection(shop.server_address)):
+                self.assertIn("Responsibilities", postings.rendered("http://acme.example/jobs/1")["text"])
+            shop.shutdown()
 
     def test_the_browser_cannot_reach_this_network(self):
         """Whatever a page calls it: by address, by a public-looking name that points here, or on another port."""
@@ -2190,6 +2213,31 @@ while more := os.read(3, 65536):
         guards = ["let covered = true", 'covered = true; $("app").style.pointerEvents = "none"', "if (m?.start && covered) return", "if ((m.fill || m.go) && covered) return"]
         self.assertEqual([g for g in guards if g not in js], [])
 
+    def test_windows_notifications_show_text_as_text(self):
+        shown = xml.dom.minidom.parseString(windows.toast('Acme</text> & "co"', "a\x01 $(calc) <b>", 'x"y'))
+        self.assertEqual([t.firstChild.data for t in shown.getElementsByTagName("text")], ['Acme</text> & "co"', "a  $(calc) <b>"])
+        self.assertEqual(shown.documentElement.getAttribute("launch"), 'http://127.0.0.1:5050/#x"y')
+
+    def test_npms_starter_script_is_never_run(self):
+        """It would hand what's sent to the command prompt."""
+        for found, runs in (("/n/claude.cmd", Path("/n/node_modules/@anthropic-ai/claude-code/bin/claude.exe")), ("/n/claude", Path("/n/claude"))):
+            with mock.patch.object(ai.shutil, "which", return_value=found):
+                self.assertEqual([Path(p) for p in ai._program()], [runs])
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_windows_keeps_passwords(self):
+        host, email = "selvedge-test.example.com", "jo@example.com"
+        try:
+            self.assertIsNone(logins.password(host, email))
+            for secret in (logins.make(), logins.make()):  # a new one, then in its place
+                logins.keep(host, email, secret)
+                self.assertEqual(logins.password(host, email), secret)
+            self.assertIsNone(logins.password(host, "someone@example.com"))
+        finally:
+            logins.forget(host, email)
+        self.assertIsNone(logins.password(host, email))
+
+    @unittest.skipIf(os.name == "nt", "Macs only")
     def test_notifications_never_run_their_text(self):
         plain = ["osascript", "-", '-edo shell script "x"', "title"]
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(watch, "APP", Path(tmp) / "Selvedge.app"), mock.patch.object(watch.subprocess, "run") as run:

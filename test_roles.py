@@ -1,5 +1,4 @@
 """Finding roles: the visa rule in a posting, and checking by hand. Run with: python -m unittest test_roles"""
-import fcntl
 import json
 import tempfile
 import threading
@@ -213,7 +212,7 @@ class Now(unittest.TestCase):
     def test_one_copy_at_a_time(self):
         job = mock.Mock()
         with open(self.data / "watch.lock", "w") as other:
-            fcntl.flock(other, fcntl.LOCK_EX)
+            watch.only_me(other)
             self.assertEqual(watch.alone(job), 0)
             job.assert_not_called()
         self.assertIs(watch.alone(job), job.return_value)

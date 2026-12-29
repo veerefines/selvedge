@@ -479,11 +479,12 @@ const clean = url => { if (cleaned.has(url)) return cleaned.get(url);
 const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 
 // A copy from before the Restart button has to be stopped by hand.
-const outdated = () => state.started ? "Selvedge has been updated. Restart it in Settings to finish." : "Selvedge has been updated. To finish, stop the copy that's running, run .venv/bin/python app.py in Terminal, then reload this page.";
+const onWindows = /^Win/.test(navigator.platform), START = onWindows ? "selvedge.cmd" : ".venv/bin/python app.py";  // Selvedge runs on the computer this page is open on
+const outdated = () => state.started ? "Selvedge has been updated. Restart it in Settings to finish." : "Selvedge has been updated. To finish, stop the copy that's running, run " + START + ", then reload this page.";
 async function api(path, body) {
   const res = await fetch(path, body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {});
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || ([404, 405].includes(res.status) && state.bases && state.stale !== false ? outdated() : "Something broke in the app. The Terminal window running it shows the details.")), {status: res.status});
+  if (!res.ok) throw Object.assign(new Error(data.error || ([404, 405].includes(res.status) && state.bases && state.stale !== false ? outdated() : "Something broke in the app. The window it runs in shows the details.")), {status: res.status});
   return data;
 }
 // What's being done to a resume right now, so its page can be covered: {id, message, start, step}.
@@ -529,7 +530,7 @@ async function run(message, task, on, unknown) {
   clearInterval(timer); clearTimeout(soon); bar.hidden = true; working = false; making = null; document.title = title; cover();
   controls.forEach(b => b.disabled = false);
   if (failed) {
-    const box = h("p.notice.error", {role: "alert"}, failed instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : failed.message);
+    const box = h("p.notice.error", {role: "alert"}, failed instanceof TypeError ? "Can't reach the app. Is it still running?" : failed.message);
     (main.querySelector(".writer .errors") || [...main.querySelectorAll("#view .errors, .errors")].reverse().find(e => e.parentElement.offsetParent) || main).prepend(box);
     box.scrollIntoView({block: "center"});
   }
@@ -555,7 +556,7 @@ let asking = null;  // waiting for them to come back from an employer's site
 const viewListing = url => run("Reading the listing.", async () => {
   const at = location.hash, r = openings?.roles.find(r => r.url === url);
   let p = read_listings.get(url) || null, why = "";
-  try { if (!p) { p = await api("/api/posting", {url, title: r?.title || ""}); read_listings.set(url, p); } } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : e.message; }
+  try { if (!p) { p = await api("/api/posting", {url, title: r?.title || ""}); read_listings.set(url, p); } } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running?" : e.message; }
   if (location.hash !== at) return;
   const box = h("dialog.ask.listing", {"aria-labelledby": "listing", onclose: () => box.remove()});
   // The job lists write "Company: Role". A hiring system often only knows the company by a code.
@@ -676,9 +677,9 @@ function newJob() {
 // ---------- setup ----------
 let ready = null;  // what /api/setup said last. Asking starts Claude Code, so it's asked once and again only when something may have changed
 const stepsLeft = s => [
-  s.claude === "missing" && ["Install Claude Code", h("span", null, "Selvedge does its thinking through it, on your own Claude plan. ", link("https://code.claude.com/docs", "How to install it"), ", then run ", h("code", null, "claude"), " in Terminal and type ", h("code", null, "/login"), ".")],
-  s.claude === "out" && ["Sign in to Claude Code", h("span", null, "Run ", h("code", null, "claude"), " in Terminal and type ", h("code", null, "/login"), ". It has to be a paid Claude plan, not an API key.")],
-  !s.latex && ["Finish the installation", h("span", null, "LaTeX, which makes the PDFs, is missing. Run ", h("code", null, "./setup.sh"), " in Selvedge's folder.")],
+  s.claude === "missing" && ["Install Claude Code", h("span", null, "Selvedge does its thinking through it, on your own Claude plan. ", link("https://code.claude.com/docs", "How to install it"), ", then run ", h("code", null, "claude"), " in a terminal and type ", h("code", null, "/login"), ".")],
+  s.claude === "out" && ["Sign in to Claude Code", h("span", null, "Run ", h("code", null, "claude"), " in a terminal and type ", h("code", null, "/login"), ". It has to be a paid Claude plan, not an API key.")],
+  !s.latex && ["Finish the installation", h("span", null, "LaTeX, which makes the PDFs, is missing. Run ", h("code", null, onWindows ? "setup.cmd" : "./setup.sh"), " in Selvedge's folder.")],
   s.samples && ["Add your own resume", h("span", null, "Selvedge is using two samples from an invented person, so don't send what it makes yet. ", h("a", {href: "#background"}, "Add a Word, PDF or LaTeX file"))]].filter(Boolean);
 async function showSetup(place) {
   try { ready ||= await api("/api/setup"); } catch { return; }  // an older copy that's still running doesn't have it
@@ -745,7 +746,7 @@ async function roles() {
     h("div.errors"), h("div.row.rolebar", null, pick, find),
     h("div.row.small", {style: "margin-top:12px"}, kind, h("label.use", {htmlFor: "remote"}, remote, "Remote only"), h("label.use", {htmlFor: "visa"}, visa, "Hide roles that rule out visa sponsorship"), unread), note,
     h("details.alerts", null, h("summary", null, "Choose what you're notified about"), h("div.stack", null,
-      h("p.small.quiet", null, "Turn notifications on in ", h("a", {href: "#settings"}, "Settings"), " (Mac only). You hear about strong matches. For the newsletter, that includes software roles that match partly or couldn't be rated. Everything else only appears here."),
+      h("p.small.quiet", null, "Turn notifications on in ", h("a", {href: "#settings"}, "Settings"), " (on a Mac or Windows). You hear about strong matches. For the newsletter, that includes software roles that match partly or couldn't be rated. Everything else only appears here."),
       h("div", null, h("label.field", {htmlFor: "must"}, "Only if it mentions one of these"), must), h("div", null, h("label.field", {htmlFor: "never"}, "Never if it mentions one of these"), never),
       h("label.use", {htmlFor: "every"}, every, "Notify me about every role, whatever the match"),
       h("div.row", null, h("button", {onclick: () => run("Saving.", async () => { await api("/api/openings", {only: must.value, never: never.value, all: every.checked}); saved.textContent = "Saved."; })}, "Save"), saved))),
@@ -1407,7 +1408,7 @@ let sheetAgain = false;  // something changed while it was being read
 const sheetOld = () => { sheetAt = 0; sheetAgain = !!sheetBusy; };
 function loadSheet() {
   sheetBusy ||= api("/api/applications").then(d => { sheet = d; sheetAt = Date.now(); $("applied").textContent = d.summary.total || ""; },
-    e => { sheet = {...sheet, error: e instanceof TypeError ? "Can't reach the app. Is it still running in Terminal?" : e.message}; })
+    e => { sheet = {...sheet, error: e instanceof TypeError ? "Can't reach the app. Is it still running?" : e.message}; })
     .finally(() => { sheetBusy = null; if (sheetAgain) { sheetAgain = false; loadSheet(); } if (pageOf(location.hash) === "#applications" && drawSheet) drawSheet(); });
 }
 const onDay = (iso, how = {month: "short", day: "numeric"}) => new Date(iso + "T12:00").toLocaleDateString(undefined, how);
@@ -1759,9 +1760,9 @@ async function answersPage() {
     ...data.form.map(s => h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field)))),
     past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
     past("schools", "Schools", "The same, for each school. To can be a date you expect.", [["school", "School"], ["degree", "Degree"], ["major", "Field of study"], ["gpa", "GPA"], ["from", "From", "09/2025"], ["to", "To", "05/2027"]]),
-    Object.keys(data.logins || {}).length > 0 && h("section.part.stack", null, h("h2", null, "Employer accounts"), h("p.quiet", null, "Made by Selvedge. The passwords are in your Mac's Keychain, so a backup doesn't include them."), h("ul", null, Object.entries(data.logins).map(([host, l]) => { const shown = h("code");
+    Object.keys(data.logins || {}).length > 0 && h("section.part.stack", null, h("h2", null, "Employer accounts"), h("p.quiet", null, "Made by Selvedge. The passwords are in this computer's own password store, so a backup doesn't include them."), h("ul", null, Object.entries(data.logins).map(([host, l]) => { const shown = h("code");
       const li = h("li.claim", null, h("b", null, host), h("p.small", null, l.email), h("div.row.small", null, h("button.text", {"aria-label": `Show the password for ${host}`, onclick: () => run("Getting the password.", async () => { shown.textContent = (await api("/api/logins", {host, use: true})).password; })}, "Show password"), shown,
-        h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from your Keychain. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; }))) || "",
+        h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from this computer. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; }))) || "",
     h("section.part.stack", null, h("h2", null, "Your own questions"), h("p.quiet", null, "Anything else you keep getting asked."), mine, h("div.row", null, h("button.ghost", {onclick: () => { const box = row({}); mine.append(box); box.querySelector("input").focus(); }}, "Add a question"))));
 }
 // ---------- beside a job page, in the extension's panel ----------
@@ -2068,7 +2069,7 @@ async function settings() {
     run("Making your backup.", async () => {
       said.replaceChildren();
       const res = await fetch("/backup.zip");
-      if (!res.ok) throw new Error("The backup couldn't be made. The Terminal window running Selvedge shows the details.");
+      if (!res.ok) throw new Error("The backup couldn't be made. The window Selvedge runs in shows the details.");
       const zip = await res.blob();
       if (to) { const w = await to.createWritable(); await w.write(zip); await w.close(); }
       else { const a = h("a", {href: URL.createObjectURL(zip), download: name}); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
@@ -2079,7 +2080,7 @@ async function settings() {
   const bringBack = zip => run("Restoring your backup.", async () => {
     said.replaceChildren();
     const res = await fetch("/api/restore", {method: "POST", headers: {"Content-Type": "application/zip"}, body: zip}), got = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(got.error || "The backup couldn't be restored. The Terminal window running Selvedge shows the details.");
+    if (!res.ok) throw new Error(got.error || "The backup couldn't be restored. The window Selvedge runs in shows the details.");
     const added = [got.jobs && count(got.jobs, "job"), got.facts && count(got.facts, "fact"), got.resumes && count(got.resumes, "base resume")].filter(Boolean);
     said.replaceChildren(h("p.notice", {style: "background:var(--mint)"}, [added.length ? `Brought back ${added.join(", ")}.` : "Nothing was missing, so nothing changed.",
       got.kept && `${count(got.kept, "job")} already here ${got.kept === 1 ? "was" : "were"} left alone.`, got.different.length && `Your own copy of ${got.different.join(", ")} was kept, because it's different from the backup's.`].filter(Boolean).join(" ")));
@@ -2097,7 +2098,7 @@ async function settings() {
       h("p.quiet.small", null, "It needs the columns Date Applied, Company, Job Title and Current Stage, and has to be shared as “Anyone with the link, Viewer”. Anyone who gets that link can read every tab. Open the right tab, then copy the address from your browser."),
       h("form.row", {onsubmit: e => { e.preventDefault(); if (sheetLink.value.trim()) useSheet(sheetLink.value.trim()); }}, h("label.unseen", {htmlFor: "sheet"}, "Link to your sheet"), h("div", {style: "flex:1;min-width:220px"}, sheetLink), h("button", null, now.sheet ? "Update" : "Connect")),
       now.sheet && h("button.text", {onclick: () => useSheet("")}, "Stop using this sheet")) || "",
-    now?.mac && h("section.part.stack", null, h("h2", null, "Notifications"), h("p", null, now.alerts ? "On. This Mac checks for new roles every 10 minutes, and reminds you before assessments and interviews." : "Off. Turn them on to check for new roles every 10 minutes, and to hear before an assessment is due or an interview comes up. This adds a small background task to your Mac, and your Mac may ask you to allow notifications."),
+    now?.can_alert && h("section.part.stack", null, h("h2", null, "Notifications"), h("p", null, now.alerts ? "On. This computer checks for new roles every 10 minutes, and reminds you before assessments and interviews." : "Off. Turn them on to check for new roles every 10 minutes, and to hear before an assessment is due or an interview comes up. This adds a small background task to your computer, and a Mac may ask you to allow notifications."),
       h("button.ghost", {onclick: () => run(now.alerts ? "Turning notifications off." : "Turning notifications on.", async () => { await api("/api/alerts", {on: !now.alerts}); await settings(); })}, now.alerts ? "Turn off" : "Turn on")) || "",
     h("section.part.stack", null, h("h2", null, "On job pages"), logo === undefined ? h("p", null, "The browser extension didn't answer. If you've added it, open its panel on any page and change this in Settings there. ", link("https://github.com/veerefines/selvedge#readme", "How to add it"))
       : [h("label.use", null, h("input", {type: "checkbox", checked: logo, onchange: e => extension({logo: e.target.checked})}), "Show Selvedge's logo when a page is about a job"),
@@ -2115,7 +2116,7 @@ async function settings() {
           const now = await api("/api/state").catch(() => null);
           if (now && now.started !== started) return parent === window ? location.reload() : parent.postMessage("again", EXTENSION);
         }
-        throw new Error("Selvedge didn't come back. Start it in Terminal with .venv/bin/python app.py.");
+        throw new Error("Selvedge didn't come back. Start it with " + START + ".");
       })}, "Restart Selvedge")));
 }
 
@@ -2156,7 +2157,7 @@ async function route() {
     else if (where === "settings") await settings();
     else if (!where || where === "new") newJob();
     else lost("There's no page at this address", "Choose one from the menu, or start with a new job.");
-  } catch (e) { if (e.status === 404 && where === "job") lost("This job isn't here", e.message); else lost("This page couldn't be opened", !(e instanceof TypeError) ? e.message : state.stale ? outdated() : /fetch|network|load failed/i.test(e.message) ? "Can't reach the app. Is it still running in Terminal?" : `Something broke in the page: ${e.message}`, true); }
+  } catch (e) { if (e.status === 404 && where === "job") lost("This job isn't here", e.message); else lost("This page couldn't be opened", !(e instanceof TypeError) ? e.message : state.stale ? outdated() : /fetch|network|load failed/i.test(e.message) ? "Can't reach the app. Is it still running?" : `Something broke in the page: ${e.message}`, true); }
 }
 // Command or Control and Enter press the page's main button. Other boxes on the page have buttons of their own.
 addEventListener("keydown", e => {

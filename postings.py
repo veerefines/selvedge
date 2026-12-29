@@ -1,11 +1,11 @@
 """Job links: which hiring system they use, and the text of postings and other pages. No AI."""
 import contextlib
-import fcntl
 import html
 import http.client
 import ipaddress
 import json
 import os
+import queue
 import re
 import select
 import shutil
@@ -273,7 +273,7 @@ def feed(url):
 
 
 def _check_public(url):
-    """Links come from web searches and job posts, so none may reach this Mac or its network."""
+    """Links come from web searches and job posts, so none may reach this computer or its network."""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or parts.port not in (None, 80, 443):
         raise ValueError("not a public web link")
@@ -369,7 +369,7 @@ def _public_socket(host, port):
 
 
 class _Filter(socketserver.StreamRequestHandler):
-    """The only way out for the browser: a proxy that refuses this Mac and its network, whatever name a page uses for them."""
+    """The only way out for the browser: a proxy that refuses this computer and its network, whatever name a page uses for them."""
     timeout = 30
 
     def handle(self):
@@ -410,8 +410,43 @@ class _Proxy(socketserver.ThreadingTCPServer):
 
 def _browser():
     """An installed browser that can open a page without a window, or ""."""
+    if os.name == "nt":
+        places = [os.environ[k] for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA") if k in os.environ]
+        names = ("Google/Chrome/Application/chrome.exe", "BraveSoftware/Brave-Browser/Application/brave.exe", "Microsoft/Edge/Application/msedge.exe")
+        return next((str(Path(p) / n) for n in names for p in places if (Path(p) / n).exists()), "")
     apps = [f"/Applications/{a}.app/Contents/MacOS/{a}" for a in ("Google Chrome", "Brave Browser", "Microsoft Edge", "Chromium")]
     return next((a for a in apps if Path(a).exists()), "") or next(filter(None, map(shutil.which, ("google-chrome", "chromium", "chromium-browser"))), "")
+
+
+def _start(command, theirs_in, theirs_out):
+    """The browser, taking commands from one pipe and answering on the other."""
+    quiet = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    if os.name == "nt":
+        import msvcrt
+        pipes = [msvcrt.get_osfhandle(fd) for fd in (theirs_in, theirs_out)]
+        for pipe in pipes:
+            os.set_handle_inheritable(pipe, True)
+        only = subprocess.STARTUPINFO(lpAttributeList={"handle_list": pipes})
+        return subprocess.Popen([command[0], f"--remote-debugging-io-pipes={pipes[0]},{pipes[1]}", *command[1:]], startupinfo=only, creationflags=subprocess.CREATE_NO_WINDOW, **quiet)
+    import fcntl
+    # Elsewhere they have to be files 3 and 4. Numbers from 10 up keep ours clear of those.
+    pipes = [fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10) for fd in (theirs_in, theirs_out)]
+    try:
+        return subprocess.Popen([sys.executable, "-ISc", f"import os, sys; os.dup2({pipes[0]}, 3); os.dup2({pipes[1]}, 4); os.execv(sys.argv[1], sys.argv[1:])", *command],
+                                pass_fds=pipes, start_new_session=True, **quiet)
+    finally:
+        for fd in pipes:
+            os.close(fd)
+
+
+def _stop(run):
+    """The browser, and the helpers it started."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(run.pid)], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+    else:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(run.pid, signal.SIGKILL)
+    run.wait()
 
 
 def _rendered(url):
@@ -423,18 +458,22 @@ def _rendered(url):
     _check_public(url)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile, _Proxy(("127.0.0.1", 0), _Filter) as proxy:
         threading.Thread(target=proxy.serve_forever, daemon=True).start()
-        # The browser takes commands on file 3 and answers on file 4. Numbers from 10 up keep ours clear of those.
-        pipes = []
-        for fd in (*os.pipe(), *os.pipe()):
-            pipes.append(fcntl.fcntl(fd, fcntl.F_DUPFD_CLOEXEC, 10))
-            os.close(fd)
-        theirs_in, ours_out, ours_in, theirs_out = pipes
-        run = subprocess.Popen([sys.executable, "-ISc", f"import os, sys; os.dup2({theirs_in}, 3); os.dup2({theirs_out}, 4); os.execv(sys.argv[1], sys.argv[1:])", exe, "--headless=new", "--disable-gpu", "--no-first-run", "--mute-audio",
-                                "--disable-extensions", f"--user-data-dir={profile}", f"--proxy-server=http://127.0.0.1:{proxy.server_address[1]}", "--proxy-bypass-list=<-loopback>",
-                                "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
-                                "--remote-debugging-pipe", "about:blank"], pass_fds=(theirs_in, theirs_out), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        theirs_in, ours_out = os.pipe()
+        ours_in, theirs_out = os.pipe()
+        run = _start([exe, "--headless=new", "--disable-gpu", "--no-first-run", "--mute-audio",
+                      "--disable-extensions", f"--user-data-dir={profile}", f"--proxy-server=http://127.0.0.1:{proxy.server_address[1]}", "--proxy-bypass-list=<-loopback>",
+                      "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                      "--remote-debugging-pipe", "about:blank"], theirs_in, theirs_out)
         for fd in (theirs_in, theirs_out):  # so a browser that stops is noticed at once
             os.close(fd)
+        answers = queue.Queue()
+
+        def listen():
+            while more := os.read(ours_in, 1 << 20):
+                answers.put(more)
+            answers.put(b"")
+        listener = threading.Thread(target=listen, daemon=True)
+        listener.start()
         end, waiting, asked = time.monotonic() + 30, b"", 0
 
         def ask(method, session=None, **params):
@@ -448,7 +487,11 @@ def _rendered(url):
                         if "error" in said and method != "Runtime.evaluate":  # a page can't be looked at while it's changing
                             raise ValueError(said["error"])
                         return said.get("result", {})
-                if not select.select([ours_in], [], [], max(0, end - time.monotonic()))[0] or not (more := os.read(ours_in, 1 << 20)):
+                try:
+                    more = answers.get(timeout=max(0, end - time.monotonic()))
+                except queue.Empty:
+                    more = b""
+                if not more:
                     raise TimeoutError
                 waiting += more
         page, same = "", 0
@@ -465,9 +508,8 @@ def _rendered(url):
         except (OSError, KeyError, ValueError):  # keep what was read so far
             pass
         finally:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(run.pid, signal.SIGKILL)  # and the helpers it started
-            run.wait()
+            _stop(run)
+            listener.join(5)  # it ends with the browser
             proxy.shutdown()
             for fd in (ours_out, ours_in):
                 os.close(fd)
