@@ -422,6 +422,14 @@ class Web(unittest.TestCase):
         self.assertEqual(self.web.post("/api/jobs", data="{}", headers={"Host": "127.0.0.1:5050"}).status_code, 403)
         self.assertEqual(self.web.get("/api/jobs/..%2F..", headers={"Host": "127.0.0.1:5050"}).status_code, 404)
 
+    def test_nonsense_is_refused_in_words(self):
+        for path in ("/api/jobs", "/api/profile", "/api/applications", "/api/roles/mark"):
+            for body in ([], "x", 5, None):
+                res = self.post(path, body) if body is not None else self.web.post(path, data="{bad", headers={"Host": "127.0.0.1:5050", "Content-Type": "application/json"})
+                self.assertEqual((res.status_code, "Reload the page" in res.json["error"]), (400, True), (path, body))
+        self.assertEqual(self.post("/api/profile", {"facts": "x"}).status_code, 400)
+        self.assertEqual(self.post("/api/nothing-here", {}).json, {"error": ""})  # the page has its own words for this
+
     def test_only_our_extension_can_show_or_message_the_page(self):
         manifest = json.loads((e.ROOT / "extension/manifest.json").read_text())
         digest = hashlib.sha256(base64.b64decode(manifest["key"])).hexdigest()[:32]
@@ -2170,7 +2178,7 @@ while more := os.read(3, 65536):
         table = ('| <a href="https://b.com"><strong>Bolt</strong></a> | ML Engineer | Dallas, TX | $90/hr | <a href="https://b.com/jobs/7/apply"><img src="x" alt="Apply"/></a> | 2d |\n'
                  '| <a href="https://acme.com"><strong>Acme</strong></a> | SWE Intern | Austin, TX | <a href="https://acme.com/jobs/1/apply"><img src="x" alt="Apply"/></a> | 1d |\n'
                  '| <a href="https://b.com"><strong>Bolt</strong></a> | Old one | Dallas, TX | <a href="https://b.com/jobs/8"><img src="x" alt="Apply"/></a> | 90d |')
-        pages = lambda url: json.dumps(rows) if "SimplifyJobs" in url else table
+        pages = lambda url: json.dumps(rows) if "SimplifyJobs" in url else (_ for _ in ()).throw(OSError("down")) if "TheoXiong7" in url else table
         pings = []
         with tempfile.TemporaryDirectory() as d, mock.patch.multiple(watch, STORE=Path(d) / "o.json", PREFS=Path(d) / "p.json", get=mock.Mock(side_effect=pages), notify=lambda *a: pings.append(a),
                                                                     look=lambda r: r.update(look={"asked": ["Python", "Java", "Go"], "place": ""})):
@@ -2181,7 +2189,7 @@ while more := os.read(3, 65536):
             self.assertEqual(pings, [])  # the first read is quiet
             rows.append({**job, "title": "Backend Intern", "url": "https://acme.com/jobs/9"})
             watch.check_lists(now + timedelta(minutes=30))
-            self.assertEqual(watch.get.call_count, 4)  # not again so soon
+            self.assertEqual(watch.get.call_count, len(watch.LISTS))  # not again so soon
             with mock.patch.object(match, "rate", return_value={"fit": "strong", "have": ["Go"], "missing": []}):
                 watch.announce()
                 self.assertEqual(pings, [])  # nothing from the first read
@@ -2204,6 +2212,30 @@ while more := os.read(3, 65536):
             watch.check_lists(now + timedelta(hours=11))
             self.assertIn(("Bolt: ML Engineer", "2026-12-24"), kept())  # a list that's down keeps its roles
             self.assertNotIn(("Acme: SWE Intern", "2026-12-25"), kept())
+
+    def test_swe_job_lists(self):
+        """Its lists link to pages of its own, which lead to the employer's."""
+        at = "https://swejoblists.com"
+        row = lambda n, role, place, visa, when: f"| [Acme](${at}/company/acme?utm_source=github) | [{role}](${at}/jobs/{n}?utm_source=github) | {place} | {visa} | {when} |".replace("$", "")
+        body = "\n".join([row("a-1", "Software Intern | ML [2027]", "Waltham", "🟡 Likely", "0d"), row("b-2", "Data Intern", "Austin, TX, United States", "🔴 No", "Dec\u00a022"), row("c-3", "Software Intern", "Toronto", "🟠 Unlikely", "1d"),
+                          row("d-4", "Barista Intern", "Austin, TX", "🟡 Likely", "1d"), row("e-5", "Software Intern", "Austin, TX", "—", "Nov 2")])
+        got = watch.listed(body, "SWE Job Lists", "Internship", date(2027, 1, 2))
+        self.assertEqual([(r["title"], r["url"], r["date"], r["sponsor"]) for r in got], [("Acme: Software Intern | ML [2027]", at + "/jobs/a-1", "2027-01-02", "likely"), ("Acme: Data Intern", at + "/jobs/b-2", "2026-12-22", "no")])
+        with mock.patch.object(watch, "get", return_value='<a href="https://jobs.lever.co/acme/7?utm_source=Simplify&amp;x=1" class="b" data-apply title="">Apply</a>'), mock.patch.object(match, "look", return_value={"asked": []}):
+            watch.look(got[0])
+        self.assertEqual((got[0]["url"], got[0]["page"]), ("https://jobs.lever.co/acme/7?x=1", at + "/jobs/a-1"))
+        # Read again two hours later, it's still the same role, with the employer's link and what was read.
+        with tempfile.TemporaryDirectory() as d, mock.patch.multiple(watch, STORE=Path(d) / "o.json", get=lambda url: body), mock.patch.object(app, "DATA", Path(d)):
+            app.write(Path(d) / "openings.json", {"issues": [], "listed": "2027-01-02T08:00:00", "roles": got})
+            watch.check_lists(datetime(2027, 1, 2, 12))
+            kept = app.read(Path(d) / "openings.json")["roles"]
+            self.assertEqual(sorted(r["url"] for r in kept), sorted(r["url"] for r in got))
+            self.assertEqual([(r["page"], r["look"]) for r in kept if r.get("page")], [(at + "/jobs/a-1", {"asked": []})])
+            self.assertFalse([r for r in kept if r.get("new")])
+            shown = app.app.test_client().get("/api/openings", headers={"Host": "127.0.0.1:5050"}).json["roles"]
+            self.assertIn(at + "/jobs/a-1", [r["page"] for r in shown])  # so the page still knows what was saved under it
+        direct = {"title": "Acme: Software Intern", "url": "https://jobs.lever.co/acme/7/apply?x=1"}
+        self.assertEqual(match.once([got[0], direct, got[1]]), [direct, got[1]])  # each job once, and the direct link wins
 
     def test_only_the_plan_is_ever_used(self):
         jd = lambda: ai.chat_facts(["hi"], [])
@@ -2275,7 +2307,11 @@ while more := os.read(3, 65536):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.object(watch, "APP", Path(tmp) / "Selvedge.app"), mock.patch.object(watch.subprocess, "run") as run:
             watch.notify("title", '-edo shell script "x"')  # the app with the logo can't be made here, so it's shown the plain way
             self.assertEqual((run.call_args_list[0][0][0][0], run.call_args[0][0]), ("osacompile", plain))
-            watch.APP.mkdir()
+            (watch.APP / "Contents").mkdir(parents=True)
+            info = watch.APP / "Contents/Info.plist"
+            info.write_bytes(watch.plistlib.dumps({"SelvedgeIcon": "an older one"}))
+            self.assertFalse(watch.up_to_date())  # so it's made again
+            info.write_bytes(watch.plistlib.dumps({"SelvedgeIcon": watch.ICON}))
             watch.notify("title", 'two\nlines "x"', page="applications")
             self.assertEqual(run.call_args[0][0], ["open", "-W", "-g", str(watch.APP)])  # the text goes in a file, never in the command
             self.assertEqual([(Path(tmp) / n).read_text() for n in ("alert.txt", "alert_page.txt")], ['title\ntwo lines "x"', "applications"])

@@ -46,6 +46,7 @@ SITE = "https://directconsideration.com"
 STORE = DATA / "openings.json"
 ALERTS = DATA / "alerts.json"  # {"sent": {alert: its date}, "tried", "read": when the sheet last was, "warned"}
 AHEAD = {"assessment": 2, "interview": 1}  # days before the date for the first alert. The second is on the day.
+ICON = "favicon-512x512.png"  # the one on a solid square: the plain dark S can't be seen on a dark notification
 LABEL = "local.selvedge.watch"
 AGENT = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 ALERTS_ON = DATA / "alerts-on"  # there while they're on, on Windows
@@ -59,9 +60,12 @@ LISTS = {  # public lists on GitHub that are kept up daily. {address: (whose, wh
     f"{RAW}/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json": ("SimplifyJobs", "New grad"),
     f"{RAW}/speedyapply/2027-SWE-College-Jobs/main/README.md": ("SpeedyApply", "Internship"),
     f"{RAW}/speedyapply/2027-SWE-College-Jobs/main/NEW_GRAD_USA.md": ("SpeedyApply", "New grad"),
+    f"{RAW}/TheoXiong7/Summer-2027-SWE-Internships/main/ALL_ROLES.md": ("SWE Job Lists", "Internship"),
+    f"{RAW}/TheoXiong7/2027-New-Grad-SWE-Jobs/main/ALL_ROLES.md": ("SWE Job Lists", "New grad"),
 }
 RECENT, EVERY = 14, timedelta(hours=2)  # days a listed role is shown, and how often the lists are read
 FIELDS = re.compile(r"Software|AI|Data|Quant")
+BOARD = "https://swejoblists.com/"  # its lists link to a page of its own for each role, which has the employer's link
 USA = re.compile(r", [A-Z]{2}$|\bUSA?\b|United States|^(?:NYC|SF|LA|DC|Remote)$")  # shortcut: US roles only, add places here for others
 
 
@@ -103,14 +107,24 @@ def listed(body, whose, kind, today):
             if x["active"] and x.get("is_visible", True) and day >= since and FIELDS.match(x.get("category") or "") and any(map(USA.search, x["locations"])):
                 terms = ", ".join(t for t in x.get("terms") or [] if t != "N/A")
                 out.append((x["company_name"], x["title"], "; ".join(x["locations"][:3]) + (f" +{len(x['locations']) - 3}" if len(x["locations"]) > 3 else ""), x["url"], day, terms))
+    elif BOARD in body:  # a table: company, role, place, how likely a visa is, and "3d" or "Dec 4"
+        for row in body.split("\n"):
+            m = re.fullmatch(r"\| \[(.+?)\]\(https://swejoblists\.com/company/\S*?\) \| \[(.+)\]\((https://swejoblists\.com/jobs/[\w-]+)\S*?\) \| (.*) \| \W*(\w*) \| (?:(\d+)d|(\w{3})\s(\d+)) \|", row.strip())
+            if not m or not match.SOFTWARE.search(m[2]):
+                continue
+            sponsor = m[5].lower() if m[5] in ("Yes", "Likely", "Unlikely", "No") else ""
+            day = today - timedelta(days=int(m[6])) if m[6] else datetime.strptime(f"{m[7]} {m[8]} {today.year}", "%b %d %Y").date()
+            day = day.replace(year=day.year - 1) if day > today else day
+            if (today - day).days <= RECENT and (sponsor in ("yes", "likely") or USA.search(m[4])):  # a US visa means a US role, for places that don't name a state
+                out.append((text(m[1]), text(m[2]), text(m[4]), m[3], day.isoformat(), "", {"sponsor": sponsor}))
     else:  # a table: company, role, place, sometimes pay, link, age
         for row in body.split("\n"):
             cells = [c.strip() for c in row.strip().strip("|").split(" | ")]
             links = re.findall(r'href="(https?://[^"]+)"', row)
             if len(cells) >= 5 and len(links) > 1 and (age := re.fullmatch(r"(\d+)d", cells[-1])) and int(age[1]) <= RECENT:
                 out.append((text(cells[0]), text(cells[1]), text(cells[2]), text(links[-1]), (today - timedelta(days=int(age[1]))).isoformat(), ""))
-    return [{"title": f"{who.strip()}: {role.strip()}", "note": f"{kind}{', ' + terms if terms else ''}. {place}", "url": url, "date": day, "list": whose}
-            for who, role, place, url, day, terms in out if url.startswith("https://")]
+    return [{"title": f"{who.strip()}: {role.strip()}", "note": f"{kind}{', ' + terms if terms else ''}. {place}", "url": url, "date": day, "list": whose, **(more[0] if more else {})}
+            for who, role, place, url, day, terms, *more in out if url.startswith("https://")]
 
 
 def same(url):
@@ -126,8 +140,9 @@ def check_lists(now=None, quiet=False):
     now, known = now or datetime.now(), read(STORE, {"issues": [], "roles": []})
     if not quiet and known.get("listed") and now - datetime.fromisoformat(known["listed"]) < EVERY:
         return
-    had = {same(r["url"]): r for r in known["roles"]}
+    had = {same(r.get("page") or r["url"]): r for r in known["roles"]}
     old = [r for r in known["roles"] if r.get("list")]
+    lists = {r["list"] for r in old}
     names, found, failed = set(), {}, set()
     for url, (whose, kind) in LISTS.items():
         try:
@@ -143,11 +158,11 @@ def check_lists(now=None, quiet=False):
             if key in found or (name, r["note"].partition(". ")[2][:12]) in names or key in had and not had[key].get("list"):
                 continue
             names.add((name, r["note"].partition(". ")[2][:12]))
-            found[key] = {**r, **{k: had[key][k] for k in ("look", "tries", "new") if key in had and k in had[key]}}
+            found[key] = {**r, **{k: had[key][k] for k in ("look", "tries", "new", "url", "page") if key in had and k in had[key]}}
     since = (now.date() - timedelta(days=RECENT)).isoformat()
     for r in old:
         if (r["list"], r["note"].partition(",")[0].partition(".")[0]) in failed and r["date"] >= since:
-            found.setdefault(same(r["url"]), r)
+            found.setdefault(same(r.get("page") or r["url"]), r)
     if len(failed) == len(LISTS):
         return False
     fresh = [r for key, r in found.items() if key not in had]
@@ -155,7 +170,8 @@ def check_lists(now=None, quiet=False):
     first, known["listed"] = not known.get("listed"), now.isoformat(timespec="seconds")
     if not first and not quiet:
         for r in fresh:
-            r["new"] = True
+            if r["list"] in lists:  # a list that was only just added would be hundreds at once
+                r["new"] = True
     write(STORE, known)
     if first or quiet:
         return True
@@ -174,7 +190,8 @@ def announce():
     for r in ready:
         del r["new"]
     write(STORE, known)  # before the ping, so a failed ping can't repeat forever
-    rated = [(r, match.rate(r)) for r in ready]
+    first = {id(r) for r in match.once(known["roles"])}
+    rated = [(r, match.rate(r)) for r in ready if id(r) in first]
     good = [(r, m) for r, m in rated if match.wanted(r, m, prefs) and (m["fit"] == "strong" or prefs.get("all"))]
     if good:
         more = f"; and {len(good) - 3} more" if len(good) > 3 else ""
@@ -215,23 +232,30 @@ def make_app():
         icons.mkdir()
         for size in (16, 32, 128, 256, 512):
             for scale, name in ((1, f"icon_{size}x{size}.png"), (2, f"icon_{size}x{size}@2x.png")):
-                quiet("sips", "-z", size * scale, size * scale, Path(__file__).parent / "brand/selvedge-icon.png", "--out", icons / name)
+                quiet("sips", "-z", size * scale, size * scale, Path(__file__).parent / "brand" / ICON, "--out", icons / name)
         quiet("iconutil", "-c", "icns", icons, "-o", app / "Contents/Resources/applet.icns")
         (app / "Contents/Resources/Assets.car").unlink(missing_ok=True)  # Apple's own icon, which would win
         info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
         info.pop("CFBundleIconName", None)
-        info.update(CFBundleIdentifier="local.selvedge.alerts", CFBundleName="Selvedge", LSUIElement=True)
+        info.update(CFBundleIdentifier="local.selvedge.alerts", CFBundleName="Selvedge", LSUIElement=True, SelvedgeIcon=ICON)
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps(info))
         quiet("codesign", "--force", "--deep", "--sign", "-", app)
         shutil.rmtree(APP, ignore_errors=True)
         shutil.move(app, APP)
 
 
+def up_to_date():
+    try:
+        return plistlib.loads((APP / "Contents/Info.plist").read_bytes()).get("SelvedgeIcon") == ICON
+    except (OSError, ValueError):
+        return False
+
+
 def notify(title, body, page="roles"):
     """page: the one a click opens."""
     if os.name == "nt":
         return windows.notify(title, body, page)
-    if not APP.exists():  # so it has the logo, also for someone who never turned the alerts on
+    if not up_to_date():  # so it has the logo, also for someone who never turned the alerts on
         try:
             make_app()
         except (OSError, subprocess.SubprocessError):
@@ -251,6 +275,12 @@ def notify(title, body, page="roles"):
 
 def look(role):
     """Read a role's posting to see how well it fits. A posting that can't be read now is tried twice more later."""
+    if role["url"].startswith(BOARD) and not role.get("page"):
+        try:  # the employer's own link, so it can be applied to, and isn't listed twice
+            link = re.search(r'<a href="(https?://[^"\s]+)"[^>]*\bdata-apply\b', get(role["url"]))
+            role["page"], role["url"] = role["url"], tracker.clean(text(link[1])) if link else role["url"]
+        except (OSError, http.client.HTTPException):
+            pass  # its own page can be read too
     if "myworkdayjobs" in role["url"]:
         time.sleep(3)  # Workday turns away anyone who asks too fast
     try:
@@ -328,7 +358,7 @@ def deadlines(now=None):
             pings.append((f"{company} {what} {'due ' if what == 'assessment' else ''}{when}", "; ".join(filter(None, dict.fromkeys(roles))) or "See Applications"))
     write(ALERTS, known)  # before the pings, so a failed ping can't repeat forever
     for title, body in pings:
-        notify(title, body, page="applications")
+        notify(title, body, page="applications/overview")
 
 
 def run():
@@ -340,9 +370,9 @@ def run():
 
 
 def read_postings():
-    """Read the newest postings that haven't been, then ones from before visa rules were read, saving as it goes so the page fills in."""
+    """Read the newest postings that haven't been, then ones from before their pay and visa rules were read, saving as it goes so the page fills in."""
     known, lock, done, sites = read(STORE), threading.Lock(), 0, defaultdict(list)
-    for r in sorted((r for r in known["roles"] if "visa" not in (r.get("look") or {})), key=lambda r: (not r.get("look"), r["date"]), reverse=True)[:150]:
+    for r in sorted((r for r in known["roles"] if "facts" not in (r.get("look") or {})), key=lambda r: (not r.get("look"), r["date"]), reverse=True)[:150]:
         sites[postings.system(r["url"]) or urlsplit(r["url"]).netloc.lower().removeprefix("www.")].append(r)
 
     def one_site(roles):  # one posting at a time, so no site is asked for several at once
@@ -351,7 +381,7 @@ def read_postings():
             seen = dict(r)  # a copy, because another thread may be saving r
             look(seen)
             if r.get("look") or seen["look"]:  # one that can't be read again keeps what was known
-                seen["look"] = {"visa": "", **(r.get("look") or {}), **(seen["look"] or {})}
+                seen["look"] = {"visa": "", "facts": {}, **(r.get("look") or {}), **(seen["look"] or {})}
             with lock:
                 r.update(seen)
                 done += 1
@@ -402,7 +432,7 @@ def install():
     subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/{LABEL}"], capture_output=True)  # in case it's already on
     subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(AGENT)], check=True)
     try:
-        if not APP.exists():  # a new copy would need permission again
+        if not up_to_date():  # a new copy may need permission again
             make_app()
     except (OSError, subprocess.SubprocessError) as e:
         print(f"Alerts are on, but they'll have a plain icon: {e}")

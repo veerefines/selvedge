@@ -5,6 +5,7 @@ from functools import lru_cache
 import details
 import engine
 import postings
+import tracker
 from engine import ALIKE, has, plain
 
 # Skills to look for besides the ones on your resumes, so what you're missing counts too.
@@ -18,6 +19,7 @@ COMMON = """Python|Java|JavaScript|TypeScript|C++|C#|C|Go|Rust|Scala|Kotlin|Swif
 WORDS = {"C", "R", "Go", "Swift", "Spark", "Unity", "Ruby", "Rust", "Excel", "Flask", "Keras", "Git", "Rails", "REST", "Spring Boot"}  # also plain English
 SOFTWARE = re.compile(r"\b(software|swe|sde|engineer\w*|developer|ml|mle|ai|aiml|infrastructure|systems|data|security|research)\b", re.I)
 STRONG, PART = 0.6, 0.35
+SHOWN = ("Type", "Where you work", "Pay", "Starts", "Experience", "Apply by")  # on a role's card
 
 # What a sentence says about visas. "US" stands for every way of writing it, and a sentence that fits none of these says nothing.
 VISAS = r"(?:visas?|H-?1B|immigration|green cards?|work (?:authori[sz]ation|permits?))"
@@ -111,6 +113,18 @@ def visa(text):
     return said.pop() if len(said) == 1 else ""
 
 
+def once(roles):
+    """Each job once. Two lists can lead to the same employer's page; the one that linked straight to it stays."""
+    seen, out = set(), []
+    for r in sorted(roles, key=lambda r: bool(r.get("page"))):
+        key = tracker.clean(r["url"]).casefold()
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    keep = set(map(id, out))
+    return [r for r in roles if id(r) in keep]
+
+
 def look(role):
     """Read a new role's posting. Returns what to keep about it, or None to try again later."""
     page = postings.page(role["url"], browser=True)
@@ -120,7 +134,8 @@ def look(role):
     body = exact["description"] if exact else page["text"]
     place = re.match(r"Location: ([^\n]+)", body)
     found = asked(body) if len(body) >= 300 else []
-    return {"asked": found, "place": place[1][:120] if exact and place else "", **({"visa": visa(body)} if body else {})}
+    told = {f["name"]: f["value"][:60] for f in details.facts(body, role.get("title", ""), exact and exact.get("given")) if f["name"] in SHOWN}
+    return {"asked": found, "place": place[1][:120] if exact and place else "", **({"visa": visa(body), "facts": told} if body else {})}
 
 
 @lru_cache(maxsize=2000)

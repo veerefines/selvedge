@@ -57,7 +57,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends messages. |
 | **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. Filter by kind, remote or visa rules, save the ones you like and hide the rest. When you come back from applying, Selvedge asks whether you did and marks it. |
+| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships), [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) and [SWE Job Lists](https://swejoblists.com) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. Filter by kind, remote or visa rules, save the ones you like and hide the rest. When you come back from applying, Selvedge asks whether you did and marks it. |
 | **Alerts** | Notifications on a Mac or Windows when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
@@ -78,7 +78,7 @@ Claude reads, researches and suggests. Checking edits, building the PDF, adding 
 
 Mark a job or listing as applied, or add one you sent elsewhere, and keep its stage up to date. If you already use a Google Sheet, connect it and both are counted together. Each patch is one application. Click a chart to see the applications behind it.
 
-![250 applications as coloured patches, grouped by month, with totals above](docs/applications.png)
+![151 applications as coloured patches, grouped by month, with totals above](docs/applications.png)
 
 | Week by week | Side by side |
 |---|---|
