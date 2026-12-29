@@ -34,10 +34,10 @@ addEventListener("message", e => {
   if (e.origin !== APP || e.source !== $("app").contentWindow ) return;
   if (["prep", "job", "fill"].includes(e.data)) { mode = e.data; return show(); }
   const at = reads.get(e.data?.read);
-  if (e.data?.read && !at) return tell(e.data.go ? {went: {moved: false, errors: ["This form was read too long ago. Reload the page, then try again."]}} : {filled: []});
-  if (e.data?.fill) return fill(at, e.data.fill, e.data.account);
+  if (e.data?.read && !at) return tell({ask: e.data.ask, ...e.data.go ? {went: {moved: false, errors: ["This form was read too long ago. Reload the page, then try again."]}} : {filled: []}});
+  if (e.data?.fill) return fill(at, e.data.fill, e.data.account, e.data.ask);
   if (e.data?.show) { const [n, id] = e.data.show.split("-"); if (at.docs[n]) inFrame(at.tab, at.docs[n], id => selvedge.show(id), +id).catch(() => {}); return; }
-  if (e.data?.go) return go(at, e.data.go, e.data.terms);
+  if (e.data?.go) return go(at, e.data.go, e.data.terms, e.data.ask);
   if (e.data?.grow) return readForm(at.tab, {grow: e.data.grow});
   if (e.data !== "ready") return;
   clearTimeout(waiting);
@@ -73,7 +73,7 @@ async function readForm(tab, {grow = null, after = "", sure = false} = {}) {
 const inFrame = async (tabId, doc, func, ...args) => (await chrome.scripting.executeScript({target: {tabId, documentIds: [doc]}, func, args}))[0].result, inTop = (at, func, ...args) => inFrame(at.tab, at.top, func, ...args);
 // Presses the page's own button, because you pressed the same one here. Then reads whatever comes next.
 const topDoc = async tabId => (await chrome.scripting.executeScript({target: {tabId}, func: () => 1}))[0].documentId;
-async function go(at, kind, terms = "") {
+async function go(at, kind, terms = "", ask) {
   let got = {moved: true, errors: []};
   // Chrome may keep a page that's been left frozen instead of closing it, and then it never answers. So this watches for a new one. A question asked in the middle of the change can go unanswered too, so it asks again.
   let over = false; const pause = () => new Promise(r => setTimeout(r, 500)), replaced = async () => { while (!over) { await pause(); const now = await Promise.race([topDoc(at.tab).catch(() => ""), pause().then(pause)]); if (now && now !== at.top) return got; } };
@@ -81,11 +81,11 @@ async function go(at, kind, terms = "") {
   catch {}  // the same, but Chrome did say
   if (got.moved) { await pause(); for (let n = 0; n < 40 && (await chrome.tabs.get(at.tab)).status !== "complete"; n++) await new Promise(r => setTimeout(r, 250)); }
   over = true;
-  tell({went: got});
+  tell({went: got, ask});
   if (got.moved) readForm(at.tab, {after: kind});
 }
 // Only into the documents the questions came from. If one has been left or reloaded since, its answers aren't put anywhere.
-async function fill(at, answers, account) {
+async function fill(at, answers, account, ask) {
   const done = [];
   if (account) try { if (await inTop(at, a => selvedge.account(a), account)) done.push({id: "account", ok: true}); } catch {}
   for (const [n, doc] of at.docs.entries()) {
@@ -95,7 +95,7 @@ async function fill(at, answers, account) {
       done.push(...result.map(r => ({...r, id: `${n}-${r.id}`})));
     } catch {}
   }
-  tell({filled: done});
+  tell({filled: done, ask});
 }
 async function tailor(tabId) {
   $("note").textContent = "";

@@ -906,7 +906,7 @@ def saved_answers():
 @app.post("/api/answers")
 def save_answer():
     """One at a time, since a tab and the extension's panel can both be open: {"key", "answer"}, or {"id", "question", "answer"} for one of their own. Empty removes it."""
-    sent = {k: str(request.json.get(k) or "").strip()[:5000] for k in ("key", "id", "question", "answer")}
+    sent = {k: str(request.json.get(k) or "").strip()[:5000] for k in ("key", "id", "question", "answer", "like")}
     with LOCK:
         kept = {"values": {}, "own": [], **read(DATA / "answers.json", {})}
         if sent["key"]:
@@ -918,6 +918,8 @@ def save_answer():
             if not mine:
                 kept["own"].append(mine := {"id": f"own-{secrets.token_hex(4)}"})
             mine.update(question=sent["question"], answer=sent["answer"])
+            if sent["like"] in (*answers.PRIVATE, "full"):  # a correction of an answer Claude isn't shown, so it isn't shown this either
+                mine["private"] = True
             kept["own"] = [o for o in kept["own"] if o["question"]]
         write(DATA / "answers.json", kept)
     return jsonify(values=kept["values"], own=kept["own"])
