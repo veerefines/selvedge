@@ -5,6 +5,7 @@ from functools import lru_cache
 import details
 import engine
 import postings
+import store
 import tracker
 from engine import ALIKE, has, plain
 
@@ -126,10 +127,11 @@ def once(roles):
 
 
 def look(role):
-    """Read a new role's posting. Returns what to keep about it, or None to try again later."""
+    """Read a new role's posting. Returns what to keep about it, or None to try again later. The posting itself goes into the store, for when it's opened."""
     page = postings.page(role["url"], browser=True)
     if page.get("why") in ("busy", "down") and not page.get("exact"):
         return None
+    store.put(role["url"], page)
     exact = page.get("exact")
     body = exact["description"] if exact else page["text"]
     place = re.match(r"Location: ([^\n]+)", body)

@@ -29,9 +29,10 @@ from urllib.parse import parse_qs, urlsplit
 
 import match
 import postings
+import store
 import tracker
 import windows
-from app import DATA, every_application, read, write
+from app import DATA, every_application, read, used_links, write
 from engine import ResumeError
 from postings import _without, text
 
@@ -173,6 +174,7 @@ def check_lists(now=None, quiet=False):
             if r["list"] in lists:  # a list that was only just added would be hundreds at once
                 r["new"] = True
     write(STORE, known)
+    store.prune(used_links())
     if first or quiet:
         return True
     for r in [r for r in known["roles"] if r.get("new") and not r.get("look")][:40]:  # check() looks at the rest, some each time it runs
@@ -370,9 +372,9 @@ def run():
 
 
 def read_postings():
-    """Read the newest postings that haven't been, then ones from before their pay and visa rules were read, saving as it goes so the page fills in."""
-    known, lock, done, sites = read(STORE), threading.Lock(), 0, defaultdict(list)
-    for r in sorted((r for r in known["roles"] if "facts" not in (r.get("look") or {})), key=lambda r: (not r.get("look"), r["date"]), reverse=True)[:150]:
+    """Read the newest postings that haven't been, then ones from before their pay, visa rules and text were kept, saving as it goes so the page fills in."""
+    known, lock, done, sites, had = read(STORE), threading.Lock(), 0, defaultdict(list), store.had()
+    for r in sorted((r for r in known["roles"] if "facts" not in (r.get("look") or {}) or store.FILE and tracker.clean(r["url"]) not in had), key=lambda r: (not r.get("look"), r["date"]), reverse=True)[:150]:
         sites[postings.system(r["url"]) or urlsplit(r["url"]).netloc.lower().removeprefix("www.")].append(r)
 
     def one_site(roles):  # one posting at a time, so no site is asked for several at once
