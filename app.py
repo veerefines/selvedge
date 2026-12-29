@@ -1193,6 +1193,15 @@ def _feed(url):
     return postings.feed(url)[0]
 
 
+def spelled(company, sent):
+    """Some job boards only know a company by its address there, such as "cologix". The page usually has it with its capitals."""
+    if not company or company != company.lower():
+        return company
+    given = sent.get("given") if isinstance(sent.get("given"), dict) else {}
+    seen = re.findall(rf"(?<!\w){re.escape(company)}(?!\w)", f"{given.get('company', '')} {str(sent.get('title', ''))[:300]} {str(sent.get('text', ''))[:60_000]}", re.I)
+    return next((s for s in seen if s != company), company[0].upper() + company[1:])
+
+
 GLANCED = {}  # {cleaned link: what its posting said}, so the form a few pages later still knows
 
 
@@ -1203,16 +1212,20 @@ def glance():
     if not re.match(r"https?://\S+$", url):
         abort(400)
     key = tracker.clean(url)
+    given = sent.get("given") if isinstance(sent.get("given"), dict) else {}
+    told = {k: " ".join(str(given.get(k, "")).split())[:200] for k in ("company", "role", "type")}
     post = _feed(key) or _feed(url)
     if not post:
-        given = sent.get("given") if isinstance(sent.get("given"), dict) else {}
-        post = {**{k: " ".join(str(given.get(k, "")).split())[:200] for k in ("company", "role")}, "description": str(sent.get("text", ""))[:60_000]}
+        post = {**told, "description": str(sent.get("text", ""))[:60_000]}
         if key in GLANCED and (sent.get("kind") != "posting" or len(post["description"]) < len(GLANCED[key]["description"])):  # a form or a thank-you page says little about its job
             post = GLANCED[key]
         if len(GLANCED) > 300:
             GLANCED.clear()
         GLANCED[key] = post
-    return jsonify(url=url, company=post["company"], role=post["role"], visa=match.visa(post["description"]), needs_visa=read(DATA / "answers.json", {}).get("values", {}).get("sponsorship") == "Yes",
+    found = details.facts(post["description"], post["role"], {"type": post.get("type") or told["type"], **{k: v for k, v in (post.get("given") or {}).items() if v}})
+    place = re.match(r"Location: ([^\n]+)", post["description"])
+    facts = {**({"Location": place[1]} if place else {}), **{f["name"]: f["value"] for f in found}}
+    return jsonify(url=url, company=spelled(post["company"], sent) or told["company"], role=post["role"] or told["role"], facts=[[k, facts[k]] for k in ("Type", "Location", "Where you work", "Pay", "Starts", "Apply by") if k in facts and len(facts[k]) < 70], visa=match.visa(post["description"]), needs_visa=read(DATA / "answers.json", {}).get("values", {}).get("sponsorship") == "Yes",
                    skills=match.rate({"look": {"asked": match.asked(post["description"])}}))
 
 

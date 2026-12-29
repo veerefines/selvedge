@@ -744,6 +744,10 @@ class Web(unittest.TestCase):
             self.assertEqual("Work authorization" in got(line), kept, line)
         dates = got("Graduating June 2028 or later.\nInternship starts in May 2027.\nWork under tight deadlines\nApplication Deadline:\nFebruary 1, 2027", "SWE Intern", {"mode": "Hybrid", "posted": "2026-12-20"})
         self.assertEqual(dates, {"Where you work": "Hybrid", "Type": "Internship", "Starts": "May 2027", "Graduation": "Graduating June 2028 or later.", "Apply by": "February 1, 2027", "Posted": "2026-12-20"})
+        for want, title, given, text in (("Internship, Full-time", "SWE Intern", "FULL_TIME", ""), ("Co-op", "Data Co-Op, Spring", "", ""), ("Internship, Co-op", "Intern/Co-op", "", ""), ("Full-time", "Engineer", "Full time", ""),
+                ("Part-time", "Tutor", "", "Employment Type: Part-Time"), ("Contract, Full-time", "Engineer", "", "This is a full-time contract role."), ("Internship", "Data Analyst", "", "This is a paid internship."), ("Internship", "SWE Intern", "OTHER", "This may lead to a full-time offer.\nMust be enrolled full-time."),
+                ("Regular", "Engineer", "Regular", ""), ("", "Internal Tools Engineer", "", "We work with contractors and interns full time."), ("", "Contracts Manager", "", "Full-time\nPart-time")):
+            self.assertEqual({f["name"]: f["value"] for f in details.facts(text, title, {"type": given})}.get("Type", ""), want, (title, given, text))
         text = "We make boats.\n\nWhat you’ll do:\n- Build\n\nBasic Qualifications\n- Go\n\nNice to have\n- Rust\n\nWe are an equal opportunity employer.\nOur perks club\n- Boats"
         parts = details.sections(text)
         self.assertEqual([(s["title"], len([l for l in s["lines"] if l])) for s in parts], [("What you'll do", 2), ("Required", 2), ("Preferred", 2), ("Rest of the posting", 4)])
@@ -1088,12 +1092,12 @@ class Web(unittest.TestCase):
     @unittest.skipUnless(postings._browser(), "needs Chrome")
     def test_which_pages_get_the_card(self):
         drive = """(async () => { const kinds = {}, body = html => { $("main").innerHTML = html; }, posting = '<script type="application/ld+json">{"@type": "JobPosting"}<' + "/script>", form = "<input type=email><input><input type=file>";
-          for (const [path, html] of [["/about", ""], ["/about", "<input type=password>"], ["/about", form], ["/about", posting], ["/careers/42", form], ["/careers", ""], ["/careers/42", posting + "<input type=password>"], ["/x?gh_jid=12", ""]]) { history.pushState(null, "", path); body(html); kinds[path + " " + html.replace(/<script.*script>/, "POSTING")] = selvedgePage()?.kind || null; }
+          for (const [path, html] of [["/about", ""], ["/about", "<input type=password>"], ["/about", form], ["/about", posting], ["/careers/42", form], ["/careers", ""], ["/careers/42", posting + "<input type=password>"], ["/x?gh_jid=12", ""], ["/job/Intern/14603/", '<div itemtype="http://schema.org/JobPosting"></div>']]) { history.pushState(null, "", path); body(html); kinds[path + " " + html.replace(/<script.*script>/, "POSTING")] = selvedgePage()?.kind || null; }
           return kinds; })()"""
         frames = """(async () => [["https://www.example.com", "/form"], ["https://boards.greenhouse.io", "/embed/job_app?token=1"], ["https://ads.example.com", "/careers/1?gh_jid=1"], ["https://ads.example.com", "/x.clearcompany.com/careers"], ["https://evil-amazon.jobs", "/en/jobs/1"],
             ["https://evilrecruitingbypaycor.com", "/"], ["https://boards.greenhouse.io.evil.com", "/embed/job_app"]].map(([origin, path]) => { const u = new URL(origin + path); return selvedgeTrusts({origin, hostname: u.hostname, pathname: u.pathname, search: u.search, ancestorOrigins: ["https://www.example.com"]}); }))()"""
         self.assertEqual(self.in_chrome("test_account.html", frames, "www.example.com/about"), [True, True] + [False] * 5)
-        self.assertEqual(list(self.in_chrome("test_account.html", drive, "www.example.com/about").values()), [None, None, None, "posting", "form", None, "signIn", "posting"])
+        self.assertEqual(list(self.in_chrome("test_account.html", drive, "www.example.com/about").values()), [None, None, None, "posting", "form", None, "signIn", "posting", "posting"])
 
     @unittest.skipUnless(postings._browser(), "needs Chrome")
     def test_the_extension_goes_through_workday(self):
@@ -1147,6 +1151,16 @@ class Web(unittest.TestCase):
             self.assertEqual(self.post("/api/glance", {"url": "javascript:1"}).status_code, 400)
         self.assertEqual((job["company"], job["role"], job["visa"]), ("Acme", "Data Engineer", "no"))
         self.assertIn("Python", job["skills"]["have"] + job["skills"]["missing"])
+        for title, name in (("Intern at Birch.io", "Birch.io"), ("Intern", "Birch.io"), ("Intern at BIRCH.IO", "BIRCH.IO")):
+            self.assertEqual(app.spelled("birch.io", {"title": title}), name)
+        self.assertEqual(app.spelled("SambaNova", {"title": "SAMBANOVA"}), "SambaNova")
+        with mock.patch.object(app.postings, "feed", return_value=({"company": "birch", "role": "Intern, Summer 2027", "description": "Location: Denver\n\nPay is $30 - $40 per hour."}, False)):
+            app._feed.cache_clear()
+            found = self.post("/api/glance", {"url": "https://jobs.example/birch/7", "kind": "posting"}).json
+        self.assertEqual((found["company"], dict(found["facts"])["Location"]), ("Birch", "Denver"))
+        with mock.patch.object(app.postings, "feed", return_value=({"company": "", "role": "Intern", "description": "Go"}, False)):
+            app._feed.cache_clear()
+            self.assertEqual(self.post("/api/glance", {"url": "https://jobs.example/x/8", "given": {"company": "Oak"}}).json["company"], "Oak")
         self.assertEqual((form["role"], form["skills"]), (job["role"], job["skills"]))  # the form still knows which job it's for
 
     def test_tailoring_in_the_background(self):
