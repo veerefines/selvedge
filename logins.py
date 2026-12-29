@@ -1,5 +1,5 @@
 """Sign-ins for employers' own application sites, such as Workday and SuccessFactors, where each employer needs an account. The passwords are made here,
-one per employer, and kept in the Mac's Keychain or Windows' Credential Manager. Only the site and email are kept in Selvedge's folder. Nothing here goes to Claude."""
+one per employer unless you set your own, and kept in the Mac's Keychain or Windows' Credential Manager. Only the site and email are kept in Selvedge's folder. Nothing here goes to Claude."""
 import os
 import re
 import secrets
@@ -13,6 +13,17 @@ from engine import ResumeError
 SIGNS = "!#%+-_"  # none that mean something to the security program's own command line
 KEYCHAIN = []  # tests use one of their own
 WINDOWS = os.name == "nt"
+
+
+USUAL = "usual.selvedge.local"  # where your own password for new accounts is kept, beside the employers' ones
+USUAL_EMAIL = "usual@selvedge.local"  # it isn't tied to one of your emails
+
+
+def fits(secret):
+    """Your own password, if most employers' sites would take it. Plain keys only, because it's sent on as part of a command."""
+    if not re.fullmatch(r"[!#-\[\]-~]{8,64}", str(secret)) or not all(re.search(k, secret) for k in ("[a-z]", "[A-Z]", "[0-9]", "[^A-Za-z0-9]")):
+        raise ResumeError("Employers' sites want at least 8 characters, with a capital, a small letter, a number and a sign such as ! or #. Leave out spaces, quotes and backslashes.")
+    return secret
 
 
 def site(host):

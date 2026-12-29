@@ -188,8 +188,11 @@ globalThis.selvedge ??= (() => {
   const onward = () => pressable().find(b => ON.test(says_(b))) || null;
   // Whether the page says an application went through. The words have to thank you or say it was received, not just talk about applying.
   const thanks = () => /thank(s| you)[^.!]{0,30} for (applying|submitting|your (application|submission|interest))|application (has been |was |is )?(successfully )?(submitted|received|sent)\b|(received|submitted) your application|successfully applied/i.test((document.body?.innerText || "").slice(0, 6000).replace(/\s+/g, " "));
-  const step = () => !WORKDAY ? secrets().length > 1 || secrets()[0]?.autocomplete === "new-password" ? {kind: "create", terms: terms()} : secrets().length && !(sender() && !presser("signIn")) ? {kind: "signIn"} : sender() ? {kind: "send"} : onward() ? {kind: "next"} : null
-    : auto("createAccountSubmitButton") ? {kind: "create", terms: terms(), signIn: !!auto("signInLink")} : auto("signInSubmitButton") ? {kind: "signIn"} : next() ? {kind: "next"} : sender() ? {kind: "send"} : footer() ? {kind: "last"} : null;
+  // Where a sign-in page sends you to make an account instead, and Workday's page that asks which way to sign in first.
+  const maker = () => auto("createAccountLink") || (WORKDAY ? null : all("a[href], button, [role=button]").find(b => seen(b) && !b.closest("header, nav, footer") && /^((new user\??|not registered\??) )?(create( an?| my| your)?( new)?( candidate)? account|register( now| here)?)$/i.test(says_(b))) || null);
+  const byEmail = () => { const b = auto("SignInWithEmailButton"); return b && seen(b) ? b : null; };
+  const step = () => !WORKDAY ? secrets().length > 1 || secrets()[0]?.autocomplete === "new-password" ? {kind: "create", terms: terms()} : secrets().length && !(sender() && !presser("signIn")) ? {kind: "signIn", create: !!maker()} : sender() ? {kind: "send"} : onward() ? {kind: "next"} : null
+    : auto("createAccountSubmitButton") ? {kind: "create", terms: terms(), signIn: !!auto("signInLink")} : auto("signInSubmitButton") ? {kind: "signIn", create: !!maker()} : byEmail() ? {kind: "choose"} : next() ? {kind: "next"} : sender() ? {kind: "send"} : footer() ? {kind: "last"} : null;
   const group = name => all("[role=group]").find(g => byId(g, g.getAttribute("aria-labelledby")).some(e => same(e.innerText) === same(name)));
   const blocks = name => all("[role=group]").filter(g => byId(g, g.getAttribute("aria-labelledby")).some(e => new RegExp(`^${name} \\d+$`, "i").test(tidy(e.innerText)))).length;
   const adder = name => group(name) && [...group(name).querySelectorAll("button")].filter(b => /^add( another)?$/i.test(tidy(b.innerText))).pop();
@@ -207,7 +210,7 @@ globalThis.selvedge ??= (() => {
   // agreed: the terms shown beside the button that was pressed. Anything else on the page isn't accepted.
   async function go(kind, agreed = "") {
     const was = step(), at = () => [location.href, step()?.kind, all("h2, [aria-current=step]").map(e => e.innerText).join()].join("|"), here = at();
-    const button = kind === "toSignIn" ? auto("signInLink") : was?.kind !== kind ? null : kind === "next" ? (WORKDAY ? next() : onward()) : kind === "send" ? sender() : presser(kind);
+    const button = kind === "toSignIn" ? auto("signInLink") : kind === "toCreate" ? maker() : kind === "choose" ? byEmail() : was?.kind !== kind ? null : kind === "next" ? (WORKDAY ? next() : onward()) : kind === "send" ? sender() : presser(kind);
     if (!button) return {moved: false, errors: ["Its button wasn't found. Press it on the page."]};
     if (button.disabled || button.getAttribute("aria-disabled") === "true") return {moved: false, errors: ["Its button is still off, so something on the page needs an answer first."]};
     const thanked = thanks();
@@ -226,7 +229,7 @@ globalThis.selvedge ??= (() => {
     const b = auto("applyManually") || named(/^apply manually$/i) || !again && (auto("adventureButton") || named(/^(apply( now| here| online| today)?|apply (for|to) (this|the) (job|role|position)|start( (my|your|an?))? application|i[’']?m interested)$/i));
     if (!b) return null;
     if (b.matches("a[href]") && /^https:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]) return {url: b.href};
-    b.click(); return {pressed: true};
+    b.click(); return {pressed: b.dataset.automationId || "apply"};
   }
   return {thanks, scan, state, fill, show, grow, account, go, apply};
 })();

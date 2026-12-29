@@ -181,8 +181,9 @@ Some forms have questions that check for software, such as "If you are an AI, ch
 
 **Accounts.** Workday, SuccessFactors and others want an account for each employer:
 
-- **Create account & autofill** puts in your details and a strong password made for that employer. Check the page, then press **Create Account** in the panel. Next time, one press signs you in.
-- The password is kept in your Mac's Keychain, or Windows' Credential Manager. You can see it under **Answers**. It's never sent to Claude and isn't in backups. This part doesn't work on Linux.
+- **Start the application** goes on to the account form, including on sites that first ask which way to sign in. Your email and password are filled in. Check the page, then press **Create account** in the panel. If you have an account there, choose **I already have an account here**. Next time, it signs you in, unless your password there is a different one, which you type on the page yourself.
+- Set a password of your own once, under **Answers**, and every new account uses it. If you don't, Selvedge makes a different strong one for each employer, which is safer.
+- Passwords are kept in your Mac's Keychain, or Windows' Credential Manager. You can see them under **Answers**. They're never sent to Claude and aren't in backups. This part doesn't work on Linux.
 - If a site says no, Selvedge shows what it said and stops, so your account isn't locked by repeated tries.
 - On Workday, **Start the application** presses **Apply** and then **Apply Manually** for you. After each step, **Save and continue** goes on and fills in the next one.
 - For the experience step, fill in **Work history** and **Schools** under **Answers**, or copy them from your resume there. Selvedge adds a block for each.
@@ -253,7 +254,8 @@ Selvedge has no accounts, analytics or server of its own.
 | Resume text, files and notes you add, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
 | Your saved form answers | Kept in this folder. When a form has questions Selvedge doesn't know yet, those questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. The ones that fit go into that form when you press the button. |
-| Passwords for employers' sites | Made by Selvedge and kept in your Mac's Keychain, or Windows' Credential Manager. Each only goes into its own site. |
+| Passwords for employers' sites | Made by Selvedge, or set by you once for all new accounts, and kept in your Mac's Keychain, or Windows' Credential Manager. Each only goes into the account form of a site you're applying on. |
+| Job postings | Public pages, kept in `data/postings.db` on your computer and looked at again now and then for changes. Claude only sees one when you open it and its page needs cleaning up, or when you tailor for it. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your applications | Kept in this folder. If you connect a Google Sheet, it's read from Google and a copy is kept here. Never sent to Claude. |
@@ -382,6 +384,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `watch.py` | Finds new roles and upcoming dates, and sends the alerts. No AI. |
 | `importer.py` | Moves a Word, PDF or LaTeX resume into Selvedge's layout, and lists what was lost or added. |
 | `details.py` | Pulls pay, dates, visa rules and sections out of a posting. No AI. |
+| `store.py` | Keeps postings, and what Claude read from them, in a SQLite file (`data/postings.db`), so neither is done twice. No AI. |
 | `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `answers.py` | The form for your answers, and matching them to an application's questions. |

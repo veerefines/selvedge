@@ -42,7 +42,7 @@ button:hover, .button:hover { background: var(--deep); }
 .text { background: none; color: var(--link); padding: 0; text-decoration: underline; text-underline-offset: 3px; }
 .text:hover { background: none; color: var(--deep); }
 button:disabled { opacity: .5; cursor: default; }
-textarea, input:is([type=text], [type=search], [type=date]), select { font: inherit; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; }
+textarea, input:is([type=text], [type=password], [type=search], [type=date]), select { font: inherit; color: var(--ink); background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: 9px 12px; width: 100%; }
 select, input[type=date] { width: auto; max-width: 100%; }
 h1:focus { outline: none; box-shadow: none; }
 textarea { min-height: 72px; resize: vertical; }
@@ -91,10 +91,10 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .slab textarea.long { min-height: 38vh; font-size: 15px; }
 .slab .row { padding: 6px 14px 14px 28px; flex-wrap: nowrap; } .slab .row p { flex: 1; min-width: 0; font-size: 13.5px; color: var(--soft); } .slab .gold { flex: none; padding: 13px 20px; font-size: 16px; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.next { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 30px 44px; margin-top: 46px; }
-.next h2 { font-size: 16px; padding-bottom: 10px; border-bottom: 2px dashed #ffffff40; } .next section > a { color: #d9dffa; font-size: 13.5px; display: inline-block; margin-top: 12px; }
-.next li > * { line-height: 1.45; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 0 12px; width: 100%; text-align: left; background: none; color: #fff; text-decoration: none; padding: 11px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 10px; font-weight: 400; }
-.next li > :hover { background: #ffffff17; } .next li b, .next li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .next li span { font-size: 13.5px; font-weight: 400; color: #cfd6f5; }
+.next { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr)); gap: 20px; margin-top: 28px; } :not(.inpanel) > main .next section { background: #ffffff12; border-radius: 18px; padding: 16px; } :not(.inpanel) > main .next li + li { border-top: 1px solid #ffffff1f; }
+.next h2 { font-size: 16px; padding-bottom: 6px; } .next section > a { color: #d9dffa; font-size: 13.5px; display: inline-block; margin-top: 12px; }
+.next li > * { line-height: 1.45; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 0 12px; width: 100%; text-align: left; background: none; color: #fff; text-decoration: none; padding: 12px 0; font-weight: 400; }
+.next li > :hover b { text-decoration: underline; text-underline-offset: 3px; } .next li > :hover .logo b { text-decoration: none; } .next li b, .next li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .next li span { font-size: 13.5px; font-weight: 400; color: #cfd6f5; }
 .next li .logo { grid-area: 1 / 1 / 3 / 2; align-self: center; width: 38px; height: 38px; } .next li :is(b, span):not(.logo b) { grid-column: 2; } .next li .logo b { font-weight: 700; } .next li em small { display: block; font-weight: 400; font-size: 11.5px; color: #cfd6f5; } .inpanel .next li em small { color: var(--soft); }
 .next li em { grid-area: 1 / 3 / 3 / 4; align-self: center; text-align: right; font-style: normal; font-size: 15px; font-weight: 600; color: var(--tape); }
 
@@ -111,21 +111,21 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 /* new roles */
 .rolebar { margin-top: 22px; } .rolebar .switch { background: var(--mist); flex-wrap: wrap; } .rolebar input { flex: 1 1 200px; width: auto; }
 .alerts { margin-top: 14px; font-size: 14.5px; } .alerts > summary { color: var(--link); font-weight: 600; } .alerts > div { background: var(--mist); border-radius: 14px; padding: 18px 20px; margin-top: 10px; }
-.broad > * { max-width: 980px; } .titled { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-bottom: 10px; } .search { flex: 0 1 340px; width: auto; }
-.filters2 { margin-top: 12px; } .cards { margin-top: 20px; } .cards > li + li { margin-top: 12px; }
-.job { display: grid; grid-template-columns: minmax(0, 1fr) 176px; padding: 6px; border-radius: 18px; box-shadow: 0 8px 24px -18px #1d2a7866; transition: box-shadow .15s, border-color .15s; } .job:hover { border-color: #b9c3e4; box-shadow: 0 12px 28px -16px #1d2a7880; }
-.job .about { padding: 12px 18px 10px 12px; min-width: 0; } .job .about > * + * { margin-top: 12px; } :is(.job .who, .jobrow, .jobcell) { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 14px; align-items: center; } :is(.job, .jobrow) .logo { width: 48px; height: 48px; } :is(.job, .jobrow, .jobcell) .company { font-size: 13px; font-weight: 600; color: var(--soft); } :is(.job, .jobrow) h3 { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; } .job h3 button:hover, .jobrow:hover h3 { text-decoration: underline; text-underline-offset: 3px; }
-.facts3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 6px 14px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 13.5px; } .facts3 li { display: flex; gap: 7px; min-width: 0; } .facts3 li > :last-child { overflow-wrap: anywhere; }
+.broad.broad > * { max-width: 980px; } .titled { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-bottom: 10px; } .search { flex: 0 1 340px; width: auto; }
+.filters2 { margin-top: 12px; } .cards { margin-top: 20px; } .cards > li + li { margin-top: 14px; }
+.job { display: grid; grid-template-columns: minmax(0, 1fr) 176px; gap: 18px; border-radius: 18px; box-shadow: 0 8px 24px -18px #1d2a7866; transition: box-shadow .15s, border-color .15s; } .job:hover { border-color: #b9c3e4; box-shadow: 0 12px 28px -16px #1d2a7880; }
+.job .about { min-width: 0; } :is(.job, .jobrow) h3, .job h3 button, .facts3 li > :last-child { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .job .about > * + * { margin-top: 12px; } :is(.job .who, .jobrow, .jobcell) { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 14px; align-items: center; } :is(.job, .jobrow) .logo { width: 48px; height: 48px; } :is(.job, .jobrow, .jobcell) .company { font-size: 13px; font-weight: 600; color: var(--soft); } :is(.job, .jobrow) h3 { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; } .job h3 button:hover, .jobrow:hover h3 { text-decoration: underline; text-underline-offset: 3px; }
+.facts3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; min-height: 64px; gap: 6px 14px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 13.5px; } .facts3 li { display: flex; gap: 7px; min-width: 0; } .facts3 .note { grid-column: 1 / -1; color: var(--soft); }
 .ico { flex: none; width: 17px; height: 17px; margin-top: 2px; background: currentColor; -webkit-mask: var(--i) center / contain no-repeat; mask: var(--i) center / contain no-repeat; } .facts3 .ico { color: var(--soft); }
 .ico.no { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.7'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m5 5 10 10'/%3E%3C/svg%3E"); } .ico.heart { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='1.7' stroke-linejoin='round'%3E%3Cpath d='M10 16.5S3 12.4 3 7.7A3.7 3.7 0 0 1 10 6a3.7 3.7 0 0 1 7 1.7c0 4.7-7 8.8-7 8.8z'/%3E%3C/svg%3E"); } .ico.heart.on { --i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M10 16.5S3 12.4 3 7.7A3.7 3.7 0 0 1 10 6a3.7 3.7 0 0 1 7 1.7c0 4.7-7 8.8-7 8.8z'/%3E%3C/svg%3E"); color: var(--thread); }
-.job .chips li { font-size: 12.5px; } .chips .more { background: none; color: var(--soft); padding: 2px 4px; } .job .warn { background: var(--blush); color: #a30e2f; border-radius: 9px; padding: 6px 10px; font-weight: 600; }
+.job .chips { height: 25px; overflow: hidden; } .job .chips li { font-size: 12.5px; }
 .job .acts { border-top: 1px solid var(--line); padding-top: 10px; gap: 8px; } .job .from { margin-right: auto; min-width: 0; } .job .acts :is(button, .button) { padding: 8px 16px; } .job .acts .round { padding: 0; width: 38px; height: 38px; border-radius: 50%; background: var(--mist); color: var(--ink); display: grid; place-items: center; } .round .ico { margin: 0; } .job .acts .round:hover { background: var(--line); }
-.match { border-radius: 14px; background: linear-gradient(var(--deep), #24358f); color: #fff; padding: 20px 14px 14px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; } .match.strong { background: linear-gradient(#0a2c22, #0b5a41); } .match.weak, .match.unrated { background: linear-gradient(#262a3a, #4a5068); }
-.match .pill b { width: 68px; height: 68px; font-size: 18px; margin-bottom: 8px; background: radial-gradient(closest-side, #14204f 84%, transparent 86%), conic-gradient(var(--c, var(--tape)) calc(var(--n) * 1%), #ffffff2e 0); } .match.strong .pill b { --c: #3ddc97; background: radial-gradient(closest-side, #0a3427 84%, transparent 86%), conic-gradient(var(--c) calc(var(--n) * 1%), #ffffff2e 0); } .match.weak .pill b { --c: #b9c3e4; background: radial-gradient(closest-side, #2b3042 84%, transparent 86%), conic-gradient(var(--c) calc(var(--n) * 1%), #ffffff2e 0); } .match .pill span { color: #fff; font-size: 14px; font-weight: 700; } .match .small { font-size: 12.5px; color: #e4e9ff; } .tick::before { content: "✓ "; font-weight: 700; } .unrated { justify-content: center; } .job .match.part { margin: 0; }
-.jobrow { padding: 14px 18px; color: inherit; text-decoration: none; border-radius: 16px; } .jobrow:hover { border-color: #b9c3e4; } .jobrow .row { gap: 6px 12px; margin-top: 5px; }
+.match { border-radius: 14px; background: linear-gradient(var(--deep), #24358f); color: #fff; padding: 14px; justify-content: center; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; } .match.strong { background: linear-gradient(#0a2c22, #0b5a41); } .match.weak, .match.unrated { background: linear-gradient(#262a3a, #4a5068); }
+.match .pill b { width: 68px; height: 68px; font-size: 18px; margin-bottom: 8px; background: radial-gradient(closest-side, #14204f 84%, transparent 86%), conic-gradient(var(--c, var(--tape)) calc(var(--n) * 1%), #ffffff2e 0); } .match.strong .pill b { --c: #3ddc97; background: radial-gradient(closest-side, #0a3427 84%, transparent 86%), conic-gradient(var(--c) calc(var(--n) * 1%), #ffffff2e 0); } .match.weak .pill b { --c: #b9c3e4; background: radial-gradient(closest-side, #2b3042 84%, transparent 86%), conic-gradient(var(--c) calc(var(--n) * 1%), #ffffff2e 0); } .match .pill span { color: #fff; font-size: 14px; font-weight: 700; } .match .small { font-size: 12.5px; color: #e4e9ff; } .tick::before { content: "✓ "; font-weight: 700; } .cross::before { content: "✕ "; font-weight: 700; } .match .cross { color: #ffc2cd; } .job .match.part { margin: 0; }
+.job.job, .jobrow.jobrow { padding: 16px; } .jobrow .pill { margin: 0; min-width: 72px; } .jobrow { color: inherit; text-decoration: none; border-radius: 16px; } .jobrow:hover { border-color: #b9c3e4; } .jobrow .row { gap: 6px 12px; margin-top: 5px; }
 .jobcell { grid-template-columns: 38px minmax(0, 1fr); gap: 12px; } .jobcell .logo { width: 38px; height: 38px; } .jobcell .logo b { font-size: 16px; } .jobcell a.small { display: block; font-weight: 400; } .apps td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; } .at { background: var(--mist); border-radius: 99px; padding: 3px 12px; font-size: 13.5px; font-weight: 600; white-space: nowrap; } .at.good { background: var(--mint); color: var(--good); } .at.over { background: none; color: var(--soft); font-weight: 400; box-shadow: inset 0 0 0 1px var(--line); } .nudge { background: #fff0c2; margin-bottom: 14px; }
-@media (max-width: 720px), (min-width: 861px) and (max-width: 1060px) { .apps.apps { min-width: 0; } .apps, .apps tbody { display: block; } .apps thead { display: none; } .apps tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .apps td { border: 0; padding: 0 !important; } .apps td:first-child { grid-column: 1 / -1; } .apps td:nth-child(4) { display: none; } .row.filters select { flex: 1 1 100px; } .job { grid-template-columns: minmax(0, 1fr); } .match { order: -1; flex-direction: row; flex-wrap: wrap; padding: 10px 14px; text-align: left; gap: 6px 14px; } .match .pill { display: flex; align-items: center; gap: 10px; } .match .pill b { width: 42px; height: 42px; font-size: 12px; margin: 0; } .job .about { padding: 12px 8px 8px; } .job .from { flex-basis: 100%; } }
-.inpanel .bare { padding: 0; } .inpanel .job h3, .inpanel .jobrow h3 { font-size: 14px; } .inpanel .filters2 .push { margin: 0; } .inpanel .job .logo { width: 40px; height: 40px; } .inpanel .job .who { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; } .inpanel .titled .search { flex: 1 1 100%; } .inpanel .facts3 { grid-template-columns: 1fr 1fr; font-size: 12px; }
+@media (max-width: 720px), (min-width: 861px) and (max-width: 1060px) { .apps.apps { min-width: 0; } .apps, .apps tbody { display: block; } .apps thead { display: none; } .apps tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--line); } .apps td { border: 0; padding: 0 !important; } .apps td:first-child { grid-column: 1 / -1; } .apps td:nth-child(4) { display: none; } .row.filters select { flex: 1 1 100px; } .job { grid-template-columns: minmax(0, 1fr); } .match { order: -1; flex-direction: row; flex-wrap: wrap; padding: 10px 14px; text-align: left; gap: 6px 14px; } .match .pill { display: flex; align-items: center; gap: 10px; } .match .pill b { width: 42px; height: 42px; font-size: 12px; margin: 0; } .job { gap: 14px; } .facts3 { grid-template-columns: 1fr 1fr; min-height: 0; } :is(.job, .jobrow) h3, .job h3 button { white-space: normal; } .job .chips { height: auto; max-height: 56px; } .job .from { flex-basis: 100%; } }
+.inpanel .bare { padding: 0; } .inpanel .job, .inpanel .jobrow { padding: 12px; } .inpanel .job h3, .inpanel .jobrow h3 { font-size: 14px; } .inpanel .filters2 .push { margin: 0; } .inpanel .job .logo { width: 40px; height: 40px; } .inpanel .job .who { grid-template-columns: 40px minmax(0, 1fr); gap: 10px; } .inpanel .titled .search { flex: 1 1 100%; } .inpanel .facts3 { grid-template-columns: 1fr 1fr; font-size: 12px; }
 
 /* panel */
 .panel { background: #fff; border-radius: 22px; margin: 10px 10px 10px 0; min-width: 0; }
@@ -403,7 +403,7 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 /* the panel is narrow, so its text is smaller than a page's */
 .inpanel { font-size: 13px; line-height: 1.45; } .inpanel .small, .inpanel .jobs span, .inpanel .claim q, .inpanel .claim a { font-size: 12px; } .inpanel .jobs .num { font-size: 14px; }
 .inpanel h1, .inpanel .home h1 { font-size: 18px; } .inpanel h2 { font-size: 14.5px; } .inpanel h3 { font-size: 13px; } .inpanel button, .inpanel .button { padding: 7px 12px; border-radius: 8px; } .inpanel button.text { padding: 0; }
-.inpanel :is(input[type=text], input[type=search], input[type=date], select, textarea) { font-size: 13px; padding: 6px 9px; border-radius: 8px; border-width: 1px; } .inpanel input[type=checkbox] { width: 15px; height: 15px; } .inpanel .part { margin-top: 24px; } .inpanel .stack > * + * { margin-top: 10px; }
+.inpanel :is(input[type=text], input[type=password], input[type=search], input[type=date], select, textarea) { font-size: 13px; padding: 6px 9px; border-radius: 8px; border-width: 1px; } .inpanel input[type=checkbox] { width: 15px; height: 15px; } .inpanel .part { margin-top: 24px; } .inpanel .stack > * + * { margin-top: 10px; }
 /* autofill, in the extension's panel: light and compact, with the next step always in sight */
 .inpanel .autofill { padding: 14px 14px 32px; } .inpanel .view.pdf { height: auto; } .inpanel .view.pdf iframe { height: auto; flex: none; aspect-ratio: 8.5 / 11.6; } .inpanel .busy:not(.old), .inpanel .buildbar { bottom: 72px; }
 .inpanel .autofill .where h1 { font-size: 15px; } .nextstep { position: sticky; top: 0; z-index: 2; background: var(--pale, #fff); padding: 8px 0 10px; } .nextstep > * + * { margin-top: 8px; } .inpanel .whole { width: 100%; padding: 10px 14px; font-size: 14px; }
@@ -567,7 +567,6 @@ async function follow(id) {
 const isLink = t => /^https?:\/\/\S+$/.test(t.trim());
 const SYSTEMS = {"greenhouse.io": "Greenhouse", "lever.co": "Lever", "ashbyhq.com": "Ashby", "myworkdayjobs.com": "Workday", "oraclecloud.com": "Oracle", "amazon.jobs": "Amazon", "atoz.amazon": "Amazon", "apple.com": "Apple", "microsoft.com": "Microsoft"};
 let openings = null;  // {roles, checked, prefs}, as last fetched
-const read_listings = new Map();  // by link, so opening one again is instant and never asks Claude twice
 let asking = null;  // waiting for them to come back from an employer's site
 async function sayApplied(url, applied, company, role) {  // not through run(): this has to work while a job is being tailored
   const done = doneFor({url});
@@ -588,8 +587,8 @@ function askLater(url, company, role, after, still = () => true) {
 // Opens the listing over the page you're on, so you can read it before any resume is touched.
 const viewListing = url => run("Reading the listing.", async () => {
   const at = location.hash, r = openings?.roles.find(r => r.url === url);
-  let p = read_listings.get(url) || null, why = "";
-  try { if (!p) { p = await api("/api/posting", {url, title: r?.title || ""}); read_listings.set(url, p); } } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running?" : e.message; }
+  let p = null, why = "";
+  try { p = await api("/api/posting", {url, title: r?.title || ""}); } catch (e) { why = e instanceof TypeError ? "Can't reach the app. Is it still running?" : e.message; }
   if (location.hash !== at) return;
   const box = h("dialog.ask.listing", {"aria-labelledby": "listing", onclose: () => box.remove()});
   // The job lists write "Company: Role". A hiring system often only knows the company by a code.
@@ -605,7 +604,7 @@ const viewListing = url => run("Reading the listing.", async () => {
   box.append(h("header", null, h("h2", {id: "listing", tabIndex: -1, autofocus: true}, p?.role || r?.title || "Job listing"), h("p.quiet", null, [name, p?.description.match(/^Location: (.+)/)?.[1] || r?.place, host(url)].filter(Boolean).map(t => t.replace(/\s+,/g, ",").trim()).join(" · ")),
       fit?.fit && h("p.small", null, h("b", null, fits[fit.fit]), `, ${outOf(fit)}`),
       on && h("p.small", null, h("span.badge.sent", null, `Applied ${onDay(on)}`), " ", h("button.text", {onclick: async () => await sure("Not applied after all?", "This removes it from your applications, with its stage and dates.", "Remove it") && mark(false)}, "Remove applied mark"))),
-    h("div.words", {tabIndex: 0, role: "region", "aria-label": "Job description"}, p?.facts ? listingBody(p, url, name) : p ? h("p", {style: "white-space:pre-wrap"}, p.description) : h("p.notice", {role: "alert"}, why)),
+    h("div.words", {tabIndex: 0, role: "region", "aria-label": "Job description"}, p?.closed ? h("p.notice", {role: "status"}, "This job has closed or moved. This is the copy Selvedge kept.") : p?.changed ? h("p.notice", {role: "status"}, "Changed since you last looked. This is the new text.") : "", p?.facts ? listingBody(p, url, name) : p ? h("p", {style: "white-space:pre-wrap"}, p.description) : h("p.notice", {role: "alert"}, why)),
     h("div.row", null, done ? h("a.button", {href: "#job/" + done.id, onclick: () => box.close()}, "Open your version") : p && h("button", {onclick: () => start(text, true)}, "Tailor my resume"), h("a.button.ghost", {href: url, target: "_blank", rel: "noreferrer", onclick: () => on || parent !== window || askLater(url, name, role, () => { box.close(); if (!working && location.hash === at) route(); }, () => box.isConnected)}, p ? `Apply on ${host(url)}` : "Open the posting"),
       done ? "" : p ? !p.exact && h("button.text", {onclick: () => start(text, false)}, "Fix the text first") : !/closed or moved/.test(why) && h("button.text", {onclick: () => start("", false)}, "Paste the text instead"),
       h("button.text", {onclick: () => box.close()}, "Close")));
@@ -691,7 +690,7 @@ function newJob() {
     const good = (openings ? openings.roles : []).filter(r => (r.fit === "strong" || markOf(r.url) === "saved") && markOf(r.url) !== "hidden" && !doneFor(r) && !appliedOn(r.url)).sort((a, b) => (markOf(b.url) === "saved") - (markOf(a.url) === "saved") || b.date.localeCompare(a.date) || share(b) - share(a)).slice(0, 5);
     const open = state.jobs.filter(j => !j.applied).slice(0, 5);
     under.replaceChildren(...[
-      good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => viewListing(r.url), title: `You have ${r.have.join(", ")}`}, badge("", r.title),
+      good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => viewListing(r.url), title: `You have ${r.have.join(", ")}`}, badge("", /^(.{2,60}?): /.exec(r.title)?.[1] || r.title),
         h("b", null, r.title.replace(/^(.{2,60}?): (.+)$/, "$2")), h("span", null, [/^(.{2,60}?): /.exec(r.title)?.[1], r.place, r.facts?.Pay].filter(Boolean).join(" · ")), r.fit ? h("em", null, `${Math.round(100 * r.have.length / (r.have.length + r.missing.length))}%`, h("small", null, markOf(r.url) ? "Saved" : "match")) : h("em", null, "Saved"))))), h("a", {href: "#roles"}, "See all new roles")),
       open.length > 0 && parent === window && h("section", null, h("h2", null, "Pick up where you left off"), h("ul", null, open.map(j => h("li", null, h("a", {href: "#job/" + j.id}, badge(j.url || "", j.company),
         h("b", null, j.role), h("span", null, j.company), j.score != null ? h("em", null, String(j.score), h("small", null, j.final ? "ready to send" : j.old_scale ? "old scale" : "score")) : h("em", null, h("small", null, "Started")))))), state.jobs.length > open.length && h("a", {href: "#jobs"}, `See all ${state.jobs.length} tailored jobs`))].filter(Boolean));
@@ -728,7 +727,7 @@ function madeJobs() {
     const parts = words.toLowerCase().split(/\s+/).filter(Boolean), said = state.jobs.filter(j => parts.every(w => `${j.company} ${j.role}`.toLowerCase().includes(w)));
     [...pick.children].forEach((b, i) => { const k = Object.keys(kinds)[i]; b.setAttribute("aria-pressed", String(k === only)); b.textContent = `${kinds[k][0]} ${said.filter(kinds[k][1]).length}`; });
     const shown = said.filter(kinds[only][1]);
-    list.replaceChildren(...(shown.length ? shown.map(j => h("li", null, h("a.slip.jobrow", {href: "#job/" + j.id}, badge(j.url || "", j.company), h("div", null, h("p.company", null, j.company), h("h3", null, j.role),
+    list.replaceChildren(...(shown.length ? shown.map(j => h("li", null, h("a.slip.jobrow", {href: "#job/" + j.id}, badge(j.url || "", j.company), h("div", null, h("p.company", null, j.company), h("h3", {title: j.role}, j.role),
         h("p.small.row", null, runs.some(r => r.job === j.id && !r.done) && h("span.badge", null, "Tailoring"), stageBadge(j), j.final && h("span.quiet", null, "Final version chosen"), !j.applied && !j.final && h("span.quiet", null, j.score != null ? "Ready to check" : "Started"))),
         j.score != null && pill(j.score, "", j.old_scale ? "Old scale" : "Resume score", j.score >= 80 ? "" : "part"))))
       : [h("li.quiet", null, state.jobs.length ? "Nothing matches that." : "Nothing here yet. When you tailor a resume for a job, it's kept here.")]));
@@ -761,19 +760,18 @@ async function roles(part) {
   const ago = d => { const n = Math.round((new Date(new Date().toLocaleDateString("sv") + "T12:00") - new Date(d + "T12:00")) / 864e5); return n < 1 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`; };
   const card = r => { const done = doneFor(r), on = appliedOn(r.url), all = r.have.length + r.missing.length, [, company, role] = /^(.{2,60}?): (.+)$/.exec(r.title) || [, "", r.title], f = r.facts || {};
     // A list's note is "Internship, Summer 2027. Austin, TX". The newsletter's is a sentence, shown as it is.
-    const [, kind, where] = r.list !== "Direct Consideration" && /^([^.]+)\. (.*)$/.exec(r.note) || [, "", ""], [type, ...term] = kind.split(", "), saved = is(r, "saved"), hid = is(r, "hidden"), skills = [...r.have.map(t => [t, 1]), ...r.missing.map(t => [t, 0])], most = 7;
+    const plainNote = r.note.replace(/^Cohort: /, ""), [, kind, where] = r.list !== "Direct Consideration" && /^([^.]+)\. (.*)$/.exec(r.note) || [, "", ""], [type, ...term] = kind.split(", "), saved = is(r, "saved"), hid = is(r, "hidden"), skills = [...r.have.map(t => [t, 1]), ...r.missing.map(t => [t, 0])], most = 9, no = r.visa === "no";
     const facts = [["place", r.place || where], ["kind", f.Type || type], ["pay", f.Pay], ["mode", f["Where you work"]], ["starts", (f.Starts || term.join(", ")) && `Starts ${f.Starts || term.join(", ")}`], ["by", f["Apply by"] && `Apply by ${/^\d{4}-\d\d-\d\d$/.test(f["Apply by"]) ? onDay(f["Apply by"]) : f["Apply by"]}`]].filter(x => x[1]);
     const visa = r.visa === "yes" ? "Can sponsor visas" : !r.visa && ["yes", "likely"].includes(r.sponsor) ? "H-1B sponsor likely" : "";
     return h("li.slip.job", null, h("div.about", null,
-      h("div.who", null, badge("", company || role), h("div", null, h("p.company", null, company ? `${company} · ${ago(r.date)}` : ago(r.date)), h("h3", null, h("button.bare", {"data-key": "view " + r.url, onclick: () => viewListing(r.url)}, role)))),
-      facts.length > 0 && h("ul.facts3", {"aria-label": "About this role"}, facts.map(([k, v]) => icon(icons[k], v))), !kind && r.note && h("p.quiet.small", null, r.note.replace(/^Cohort: /, "")),
-      r.visa === "no" && h("p.small.warn", null, "The posting rules out visa sponsorship, or asks for citizenship or clearance."),
-      skills.length > 0 && r.fit && h("ul.chips.small", {"aria-label": `You have ${outOf(r)} it names`}, skills.slice(0, most).map(([t, mine]) => h("li" + (mine ? ".have" : ""), null, t, h("span.unseen", null, mine ? ", on your resumes" : ", not on your resumes"))), skills.length > most && h("li.more", null, `${skills.length - most} more`)),
+      h("div.who", null, badge("", company || role), h("div", null, h("p.company", null, company ? `${company} · ${ago(r.date)}` : ago(r.date)), h("h3", null, h("button.bare", {title: role, "data-key": "view " + r.url, onclick: () => viewListing(r.url)}, role)))),
+      h("ul.facts3", {"aria-label": "About this role"}, facts.map(([k, v]) => { const li = icon(icons[k], v); li.title = v; return li; }), !kind && r.note && facts.length < 4 && h("li.note", {title: plainNote}, plainNote)),
+      !(skills.length > 0 && r.fit) ? h("p.chips.small.quiet", null, r.visa == null ? "Its posting hasn't been read yet." : "The posting names too few skills to compare.") : h("ul.chips.small", {"aria-label": `You have ${outOf(r)} it names`}, skills.slice(0, most).map(([t, mine]) => h("li" + (mine ? ".have" : ""), null, t, h("span.unseen", null, mine ? ", on your resumes" : ", not on your resumes")))),
       h("div.row.acts", null, h("span.small.quiet.from", null, on || done?.applied ? h("span.badge.sent", null, `Applied ${onDay(on || done.applied)}`) : link(r.url, host(r.url))),
         h("button.round", {"data-key": "hide " + r.url, onclick: mark(r, hid ? null : "hidden"), title: hid ? "Show again" : "Hide", "aria-label": `${hid ? "Show again" : "Hide"}: ${r.title}`}, h("span.ico.no", {"aria-hidden": "true"})),
         h("button.round", {"data-key": "save " + r.url, onclick: mark(r, saved ? null : "saved"), title: saved ? "Remove from saved" : "Save", "aria-pressed": String(saved), "aria-label": `Save: ${r.title}`}, heart(saved)),
         done ? h("a.button", {href: "#job/" + done.id}, "Open your version") : [h("button.ghost", {onclick: () => viewListing(r.url), "aria-label": `Details: ${r.title}`}, "Details"), !on && h("a.button.gold", {href: r.url, target: "_blank", rel: "noreferrer", "aria-label": `Apply: ${r.title}`, onclick: () => parent !== window || askLater(r.url, company, role, () => draw())}, "Apply")])),
-      h("div.match" + (r.fit ? "." + r.fit : ".unrated"), null, r.fit ? pill(Math.round(100 * r.have.length / all), "%", fits[r.fit]) : h("p", null, "Not rated"), h("p.small", null, r.fit ? `You have ${outOf(r)}` : r.visa == null ? "Its posting hasn't been read yet" : "It names too few skills to compare"), visa && h("p.small.tick", null, visa))); };
+      h("div.match" + (r.fit ? "." + r.fit : ".unrated"), null, r.fit ? pill(Math.round(100 * r.have.length / all), "%", fits[r.fit]) : h("p", null, "Not rated"), r.fit && h("p.small", null, `You have ${outOf(r)}`), no ? h("p.small.cross", {title: "The posting rules out visa sponsorship, or asks for citizenship or clearance."}, "No visa sponsorship") : visa && h("p.small.tick", null, visa))); };
   const draw = () => {
     const {roles, checked, checking, failed} = openings;
     when.replaceChildren(checking ? "Checking now. Roles appear here as their postings are read, which can take a few minutes." : [failed && "The last check couldn't reach the lists.", checked ? `Last checked ${new Date(checked).toLocaleString(undefined, {dateStyle: "medium", timeStyle: "short"})}.` : "Not checked yet."].filter(Boolean).join(" ") + " ", checking ? "" : h("button.text", {onclick: check}, "Check now"));
@@ -1818,17 +1816,26 @@ async function answersPage() {
       !items.length && h("button.ghost", {onclick: e => { e.target.remove(); save({resume: true}, got => { items = got.items; draw(); }, "/api/answers/" + kind); }}, "Copy from my resume")));
   }
   main.className = "panel plain"; named("Answers");
+  const accounts = h("section.part.stack", null, h("h2", null, "Employer accounts"), h("p.quiet", null, `Workday and others want an account for each employer. Selvedge fills in your email and ${data.usual ? "the password you set here" : "a new strong password for each, or your own if you set one here"}. Passwords stay in this computer's own password store, so a backup doesn't include them.`),
+      usualBox(data.usual, () => route()), h("ul", null, Object.entries(data.logins || {}).map(([host, l]) => { const shown = h("code");
+      const li = h("li.claim", null, h("b", null, host), h("p.small", null, l.email), h("div.row.small", null, h("button.text", {"aria-label": `Show the password for ${host}`, onclick: () => run("Getting the password.", async () => { shown.textContent = (await api("/api/logins", {host, use: true})).password; })}, "Show password"), shown,
+        h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from this computer. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; })));
   main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open Selvedge from its logo and press Autofill. Selvedge puts in the answer each question needs, and you check the page. Claude only helps with questions Selvedge doesn't know yet. It never writes an answer of its own, and only sends the application when you press Submit."),
       h("p.quiet.small", null, "Kept on this computer. When Claude helps, it sees those questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
-    ...data.form.map(s => h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field)))),
+    ...data.form.flatMap((s, n) => [h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field))), n === 0 && accounts]).filter(Boolean),
     past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
     past("schools", "Schools", "The same, for each school. To can be a date you expect.", [["school", "School"], ["degree", "Degree"], ["major", "Field of study"], ["gpa", "GPA"], ["from", "From", "09/2025"], ["to", "To", "05/2027"]]),
-    Object.keys(data.logins || {}).length > 0 && h("section.part.stack", null, h("h2", null, "Employer accounts"), h("p.quiet", null, "Made by Selvedge. The passwords are in this computer's own password store, so a backup doesn't include them."), h("ul", null, Object.entries(data.logins).map(([host, l]) => { const shown = h("code");
-      const li = h("li.claim", null, h("b", null, host), h("p.small", null, l.email), h("div.row.small", null, h("button.text", {"aria-label": `Show the password for ${host}`, onclick: () => run("Getting the password.", async () => { shown.textContent = (await api("/api/logins", {host, use: true})).password; })}, "Show password"), shown,
-        h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from this computer. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; }))) || "",
     h("section.part.stack", null, h("h2", null, "Your own questions"), h("p.quiet", null, "Anything else you keep getting asked."), mine, h("div.row", null, h("button.ghost", {onclick: () => { const box = row({}); mine.append(box); box.querySelector("input").focus(); }}, "Add a question"))));
 }
 // ---------- beside a job page, in the extension's panel ----------
+// Your own password for new accounts, set once.
+function usualBox(set, after) {
+  const box = h("input", {type: "password", autocomplete: "new-password", maxLength: 64, "aria-label": "Your password for new accounts", placeholder: set ? "Type a new one to change it" : "At least 8 characters"}), told = h("p.small", {role: "status"});
+  const save = async password => { try { const got = await api("/api/logins/usual", {password}); box.value = ""; after(got); } catch (e) { told.replaceChildren(h("span.flag", null, e.message)); } };
+  const see = h("button.text", {onclick: async () => { if (!box.value && set) box.value = (await api("/api/logins/usual", {use: true})).password; box.type = box.type === "text" ? "password" : "text"; see.textContent = box.type === "text" ? "Hide" : "Show"; }}, "Show");
+  return h("form.stack", {style: "gap:8px", onsubmit: e => { e.preventDefault(); if (box.value) save(box.value); else box.focus(); }}, box, h("div.row.small", null, h("button.ghost", {type: "submit"}, "Save password"), see, set && h("button.text", {type: "button", onclick: () => save("")}, "Stop using it")), told,
+    h("p.small.quiet", null, "Needs a capital, a small letter, a number and a sign. The same one goes to every new employer account, so don't use your email's or bank's."));
+}
 let nearby = null;  // the page beside the panel: {tab, kind, key, url, title, text, given, known}, without a kind if it isn't about a job
 let filling = null, asks = 0;  // filling: the form that was read from that page
 const forms = new Map(), glances = new Map(), logos = new Map(), heard = new Map();  // by tab, by link, by link, and what to do with each reply
@@ -1862,34 +1869,40 @@ function about(of = filling || nearby) {
   return {url, seen, job: mine, company: mine?.company || seen?.company || !from && of?.given?.company || host(url), role: mine?.role || seen?.role || of?.given?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
 }
 async function readForm(form) {
+  opening = "";
   if (working) { nagUntil = Date.now() + 5000; return; }
   const short = form.lists?.length && !form.grown ? await api("/api/answers").then(d => [["Work Experience", d.jobs], ["Education", d.schools]].map(([name, all]) => ({name, want: all.length, have: form.lists.find(l => l.name === name)?.have ?? Infinity})).filter(l => l.want > l.have), () => []) : [];
   if (short.length) return parent.postMessage({grow: short, read: form.id}, EXTENSION);  // the page needs room for each job and school first, then it's read again
   const kind = form.step?.kind, site = host(form.url), was = forms.get(form.tab), all = form.fields.filter(f => f.on || !/: i (currently|still) /i.test(f.label));
-  const now = {id: form.id, tab: form.tab, key: form.key, url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, errors: form.errors || [], all, fields: all.filter(f => !f.on || f.now), grown: form.grown, result: null, kept: []};
+  const now = {id: form.id, tab: form.tab, key: form.key, url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, after: form.after, errors: form.errors || [], all, fields: all.filter(f => !f.on || f.now), grown: form.grown, result: null, kept: []};
   // Read again after a change: what was filled in before stays on the list, so it can still be corrected.
   if (was && !form.after && was.key === form.key) for (const f of all.filter(f => f.on && !f.now)) { const old = was.all.find(o => o.label === f.label && o.on && o.value && o.from); if (old) { Object.assign(f, {value: old.value, key: old.key, from: old.from, guess: old.guess}); now.kept.push(f); } }
   forms.set(form.tab, now);
   if (!nearby || nearby.tab === form.tab) filling = now;
   if (location.hash === "#fill") fillPage(); else location.hash = "fill";
   await new Promise(r => setTimeout(r));  // the page changes first
+  if (creating && form.after === "signIn" && kind === "signIn") await refused();
   if (creating && form.after && kind !== "create") { const url = creating; creating = ""; await api("/api/logins", {url, made: true}).catch(() => {}); }
   // The same page again means the site said no. Trying by itself could lock the account.
-  if (["create", "signIn"].includes(kind) && (form.after === kind || kind === "signIn" && form.after === "next")) { now.stuck = true; return drawFill(); }
+  if (["create", "signIn", "choose"].includes(kind) && (form.after === kind || kind === "signIn" && form.after === "next")) { now.stuck = true; return drawFill(); }
   if (!form.sure && !form.known && allowed !== site && !fine().includes(site)) { now.asking = true; return drawFill(); }
   allowed = site;
-  if (now.fields.length || ["create", "signIn"].includes(kind)) run(kind === "signIn" ? "Signing in." : "Filling this in.", () => fillOrSay(now)); else { now.result = {done: now.kept, not: []}; drawFill(); }
+  if (now.fields.length || ["create", "signIn", "choose"].includes(kind)) run(["signIn", "choose"].includes(kind) ? "Opening the sign-in." : "Filling this in.", () => fillOrSay(now)); else { now.result = {done: now.kept, not: []}; drawFill(); }
 }
 const isResume = f => f.type === "file" && /resume|résumé|\bcv\b/i.test(f.label) && !/cover/i.test(f.label), isEmail = f => /e-?mail|user ?name/i.test(f.label);
 const fine = () => JSON.parse(localStorage.getItem("fill-on") || "[]");  // sites you've said yes to
+let opening = "";  // what the extension is on its way to, so the button for it isn't there to press again
 let allowed = "", creating = "", said = "";  // the page an account is being made on, and what was changed just before the form was read again
 const fillOrSay = now => fillIn(now).catch(e => { now.failed = true; drawFill(); throw e; });
 async function fillIn(now) {
   const kind = now.step?.kind, all = []; now.stuck = now.failed = false;
+  if (kind === "choose") return press(now, "choose");  // Workday asking which way to sign in: by email
   if (["create", "signIn"].includes(kind)) {
     now.login = await api("/api/logins", {url: now.url});
     if (kind === "create" && now.login.made && now.step.signIn) return press(now, "toSignIn");
-    if (kind === "signIn" && !now.login.saved) { now.result = {done: [], not: []}; return drawFill(); }
+    // No account yet, so on to making one. You can say there that you have one, and that leads back here.
+    if (kind === "signIn" && !now.login.made && now.step.create && !["toSignIn", "toCreate", "signIn"].includes(now.after)) return press(now, "toCreate");
+    if (kind === "signIn" && !now.login.saved && !(now.after === "toSignIn" && now.login.usual)) { now.result = {done: [], not: []}; return drawFill(); }
   }
   if (kind === "signIn") { const f = now.fields.find(isEmail); if (f) Object.assign(f, {value: now.login.email}); }
   else if (now.fields.some(f => !["file", "tick"].includes(f.type))) {
@@ -1904,7 +1917,7 @@ async function fillIn(now) {
   if (mine && now.fields.some(isResume)) await resumeOf(now, mine);
   for (const f of now.fields) if (f.value && !f.now) all.push({id: f.id, value: f.value, near: f.near});
   if (now.resume) all.push(await resumeFor(now));
-  const account = now.login && {host: new URL(now.url).hostname, password: (await api("/api/logins", {url: now.url, use: true, make: kind === "create"})).password};
+  const account = now.login && {host: new URL(now.url).hostname, password: (await api("/api/logins", {url: now.url, use: true, make: kind === "create" || !now.login.saved})).password};
   await put(now, all, account);
   if (kind === "signIn" && !now.result.not.length) return press(now, "signIn");
 }
@@ -1928,10 +1941,19 @@ async function put(now, all, account) {
 // Changing one answer can change which questions there are, so they're read again.
 async function change(now, f) { const read = now.id, [got] = await inPage(now, {fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); return !!got?.ok; }
 async function press(now, kind) {
-  if (kind === "create") creating = now.url;
-  const got = await inPage(now, {go: kind, terms: now.step.terms || "", keep: keepOf(now)});
+  if (kind === "create" || kind === "signIn" && !now.login?.made) creating = now.url;
+  opening = "Reading the next page";
+  const got = await inPage(now, {go: kind, terms: now.step.terms || "", keep: keepOf(now)}).catch(e => { opening = ""; throw e; });
+  if (!got.moved) opening = "";
+  if (!got.moved && kind === "signIn" && creating) await refused();
+  if (!got.moved && kind === "create") creating = "";  // refused, often because there's an account already, so none was made
   if (!got.moved) throw new Error(got.errors.length ? `The page says: ${got.errors.join(" ")}` : "Nothing happened on the page. Press the button there instead.");
   forms.delete(now.tab); if (filling === now) { filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("p.quiet", {role: "status"}, "Reading the next page…"))); }
+}
+// Your own password didn't work on this site, so it isn't kept for it.
+async function refused() {
+  const url = creating; creating = "";
+  try { const l = await api("/api/logins", {url}); if (l.saved && l.usual && !l.made) await api("/api/logins", {url, forget: true}); } catch {}
 }
 // The next page can be a new one, and this panel goes with the old one. This is what the new panel needs to go on.
 const keepOf = ({url, title, step}) => ({form: {url, title, step}, began: began || {url, title, seen: glances.get(clean(url)), logo: logos.get(clean(url))}, creating});
@@ -2020,6 +2042,7 @@ const see = (now, f) => f.id && parent.postMessage({show: f.id, read: now.id}, E
 function drawStep() {
   const box = $("step"); if (!box || working && box.children.length) return;
   const now = filling, wide = (text, onclick, soft) => h("button.whole" + (soft ? ".ghost" : ".gold"), {...(!soft && {"data-go": ""}), onclick}, text), small = (...t) => h("p.small.quiet", null, ...t), start = kind => () => parent.postMessage({start: kind, tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION);
+  if (!now && opening) return box.replaceChildren(h("button.whole.gold", {disabled: true, role: "status"}, spin(), `${opening}…`));
   if (!now) {
     const kind = nearby?.kind, sent = about().job?.applied || appliedOn(about().url);
     return box.replaceChildren(...(kind === "posting" ? [wide("Start the application", start("apply")), small("Opens the form and fills it in from ", h("a", {href: "#answers"}, "your answers"), ". Nothing is sent until you press Submit.")]
@@ -2033,6 +2056,8 @@ function drawStep() {
   const note = said; said = "";
   box.replaceChildren(...[tally, note && small(note),
     left ? [wide(`Show what's left (${left})`, () => { const f = c.need[now.seen = ((now.seen ?? -1) + 1) % left]; see(now, f); const li = main.querySelector(`[data-id="${f.id}"]`); li?.scrollIntoView({block: "center"}); li?.querySelector("input, select, textarea")?.focus({preventScroll: true}); }), wide(kind === "send" ? "Submit without them" : "Continue without them", task[1], true)] : task && wide(...task),
+    kind === "create" && now.step.signIn && wide("I already have an account here", go("Going to the sign-in.", () => press(now, "toSignIn")), true),
+    kind === "signIn" && small("Is your password different here? Type it on the page first, then press Sign in."),
     kind === "create" ? small(...(now.step.terms ? ["This accepts the site's terms: ", h("b", null, `“${now.step.terms}”`), " Read them on the page first."] : ["Check your details first."]))
       : kind === "send" ? !left && small(`Look it over first. This sends it${about().company === host(now.url) ? "" : ` to ${about().company}`}.`) : kind || !mine ? !kind && small("When you've checked the page, send it there. Selvedge couldn't find its Submit button.") : mine.applied ? small(`${mine.company} is marked as applied.`)
       : [small("When you've checked the page, send it there. Selvedge couldn't find its Submit button."), wide("I've sent it", () => run("Saving.", async () => { now.sent = {at: Date.now()}; await counted(now); drawFill(); }), true)]].flat(2).filter(Boolean));
@@ -2055,13 +2080,15 @@ function fillPage() {
   if (!now) return top(step, ["create", "signIn"].includes(kind) ? "" : resume);
   if (now.sent) return top(...sentPage(now));
   if (now.stuck) return top(h("div.notice.error", {role: "alert"}, h("p", null, now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`), h("p", null, kind === "signIn" ? "If it asked you to confirm your email, do that first." : "Check what it asks for on the page.")),
-    wide("Try again", () => run("Filling this in.", () => fillOrSay(now))), h("p.small.quiet", null, "The password Selvedge uses here is under ", yours, "."));
+    wide("Try again", () => run("Filling this in.", () => fillOrSay(now))), kind === "create" && now.step.signIn && h("button.whole.ghost", {onclick: () => run("Going to the sign-in.", () => press(now, "toSignIn"))}, "I already have an account here"),
+    h("p.small.quiet", null, "The password Selvedge uses here is under ", yours, "."));
   if (now.asking) return top(h("p", null, `Selvedge doesn't know this site yet. Is `, h("b", null, site), " where you mean to apply?"), h("p.small.quiet", null, "Your answers, such as your name, email and phone, go into its form. You're only asked once for each site."),
     wide(`Yes, fill in on ${site}`, () => { localStorage.setItem("fill-on", JSON.stringify([...fine(), site].slice(-300))); allowed = site; now.asking = false; run("Filling this in.", () => fillOrSay(now)); }));
   if (!now.result && now.failed) return top(wide("Try again", () => run("Filling this in.", () => fillOrSay(now))), resume);
   if (!now.result) return top(h("p.quiet", {role: "status"}, spin(), "Filling in ", yours, ". Claude matches the questions that aren't plain, which can take a few seconds."), resume);
-  if (kind === "signIn" && !now.login?.saved) return top(h("p", null, `Selvedge has no password for ${site} yet. If you have an account, sign in on the page, and Selvedge fills in what comes next. If not, choose to create an account there.`));
-  if (!now.all.length && !kind) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge couldn't read. Open it in its own tab." : "There are no questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "", resume);
+  if (kind === "signIn" && !now.login?.saved) return top(h("p", null, `Selvedge has no password for ${site}. Sign in on the page, and Selvedge fills in what comes next.${now.step.create ? "" : " If you have no account, choose to create one there."}`),
+    now.step.create && h("button.whole.ghost", {onclick: () => run("Going to the account form.", () => press(now, "toCreate"))}, "Create an account instead"));
+  if (!now.all.length && !kind) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge couldn't read. Open it in its own tab." : now.after === "create" ? "Your account was sent off. If the page asks you to confirm your email, do that, then open the job again and Selvedge signs you in." : "There are no questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "", resume);
   const by = f => ["tick", "file"].includes(f.type), account = ["create", "signIn"].includes(kind), left = now.fields.filter(f => !f.now && !done.includes(f) && !not.includes(f) && !(by(f) && f.label === now.step?.terms));
   const find = f => f.id && h("button.text.small", {"aria-label": `Show ${f.label} on the page`, onclick: () => see(now, f)}, "Show on page"), must = f => f.required && h("span.must", null, "Required"), name = f => f.label.replace(/[\s:*]+$/, "");
   const todo = [...not, ...left].sort((a, b) => !!b.required - !!a.required);
@@ -2083,7 +2110,9 @@ function fillPage() {
       f.now ? h("span.small.quiet", null, `The page had this. You saved ${f.from.answer}.`) : not.includes(f) ? h("span.small.flag", null, "The page didn't take this. ") : f.guess && f.from.answer !== f.value ? h("span.small.quiet", null, `You saved: ${f.from.answer}`) : "", h("div.row.small", null, said, keep)); };
   const line = f => h("li.answer.own", {"data-id": f.id}, h("span", null, name(f), must(f), f.value && h("span.quiet.small", {style: "display:block"}, f.value)), find(f));
   const card = (title, fields, open = true, why) => fields.length > 0 && h("details.slip", {open}, h("summary", null, h("b", null, title), h("span.quiet.small", null, String(fields.length))), why && h("p.small.quiet", null, why), h("ul", null, fields.map(f => by(f) || !f.options ? line(f) : box(f))));
-  const secret = kind === "create" && h("li.answer.own", null, h("span", null, "Password", h("code", {style: "display:block"}, "••••••••••••")), h("button.text.small", {onclick: async e => { const {password} = await api("/api/logins", {url: now.url, use: true}); e.target.previousSibling.querySelector("code").textContent = password; e.target.remove(); }}, "Show"));
+  const secret = kind === "create" && [h("li.answer.own", null, h("span", null, "Password", h("code", {style: "display:block"}, "••••••••••••")), h("button.text.small", {onclick: async e => { const {password} = await api("/api/logins", {url: now.url, use: true}); e.target.previousSibling.querySelector("code").textContent = password; e.target.remove(); }}, "Show")),
+    h("li.answer", null, now.login.usual ? h("span.small.quiet", null, "The one you set for new accounts. ", h("a", {href: "#answers"}, "Change it")) : h("details", null, h("summary.small", null, "Made for this site. Use your own instead?"), usualBox(false, () => run("Putting your password in.", async () => {
+      const {password, ...login} = await api("/api/logins", {url: now.url, use: true, make: true}); now.login = login; await put(now, [], {host: new URL(now.url).hostname, password}); }))))];
   top(step, now.missed && h("p.notice.small", {role: "status"}, `${now.missed} Selvedge filled in what it could by itself, and the rest is listed for you.`), card("Answer these yourself", todo.filter(f => f.trap), true, "These check that a person is applying, or ask about AI. Selvedge leaves them alone."),
     card("For you to do", todo.filter(f => !f.trap && !(isResume(f) && now.resume))), !account && resume,
     card("Check these", [...now.fields.filter(f => f.now), ...done.filter(f => f.guess)]),
@@ -2253,6 +2282,7 @@ if (parent !== window) {
   addEventListener("message", e => {
     if (e.origin !== EXTENSION || e.source !== parent) return;
     if (e.data.form) return readForm(e.data.form);
+    if ("opening" in e.data) { opening = e.data.opening; return drawStep(); }
     if (e.data.page) return beside(e.data.page);
     if (["fill", "new", "settings"].includes(e.data.view)) { location.hash = e.data.view; return; }
     if (e.data.keep) return goOn(e.data.keep, e.data.went);

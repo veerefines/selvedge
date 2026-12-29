@@ -19,6 +19,7 @@
     if (!site && !posting && !named) return null;
     const secrets = some("input[type=password]");
     if (secrets.length) return is(auto("createAccountSubmitButton") || secrets.length > 1 || secrets[0].autocomplete === "new-password" ? "create" : "signIn");
+    if (some("[data-automation-id=SignInWithEmailButton]").length) return is("signIn");  // Workday asking which way to sign in
     const file = !!document.querySelector("input[type=file]"), boxes = some("input:not([type]), input[type=text], input[type=email], input[type=tel], textarea").length;
     if (auto("pageFooterNextButton") || some("iframe").some(f => SITES.test(f.src.replace(/^https:\/\//, "")) && f.offsetHeight > 250) || file && boxes > 1 || (site || posting) && boxes > 3) return is("form");
     return posting || site && /\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}|\/jobs?\/./i.test(location.pathname + location.search) ? is("posting") : null;

@@ -10,7 +10,10 @@ from unittest import mock
 
 import app
 import match
+import store
 import watch
+
+store.FILE = None  # a test that needs one gives it a place
 
 NO = """We are unable to sponsor visas for this role.
 We’re not able to provide visa sponsorship at this time.

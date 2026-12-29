@@ -98,7 +98,7 @@ async function readForm(tab, {grow = null, after = "", sure = false} = {}) {
     const [key, known] = await inFrame(tab, at.top, () => [globalThis.selvedgePage?.()?.key, !!globalThis.selvedgeKnows?.()]);
     tell({form: {id: at.id, tab, key, sure, known, url: top.result.url, title: top.result.title, frames: top.result.frames, step: form.result.step, lists: top.result.lists, grown: !!grow, after, errors: form.result.errors, fields: docs.flatMap((d, n) => d.result.fields.map(f => ({...f, id: `${n}-${f.id}`})))}});
     note("");
-  } catch { note(UNREAD); }
+  } catch { note(UNREAD); tell({opening: ""}); }
   look();
 }
 // Presses the page's own button, because you pressed the same one here. Then reads whatever comes next.
@@ -133,8 +133,11 @@ async function goOn() {
 }
 // From a posting to its form. Some sites ask how you'd like to apply first, so this can take more than one press.
 async function apply(tab, keep, hop = 0, was = "") {
-  note("Opening the application…");
-  const opened = async tries => { for (; tries > 0; tries--) { await rest(500); if (["form", "create", "signIn"].includes((await tellTab({ask: true}))?.kind)) { await rest(700); await remember(); readForm(tab); return true; } } };
+  // How to apply is asked on some sites, and that needs the next press, not more waiting.
+  const asked = pressed => pressed && pressed !== "applyManually" && inTop(tab, () => !!document.querySelector('[data-automation-id="applyManually"]')?.offsetWidth).catch(() => false);
+  const stop = why => { note(why); tell({opening: ""}); };
+  tell({opening: "Opening the application"});
+  const opened = async (tries, pressed) => { for (; tries > 0; tries--) { await rest(500); if (await asked(pressed)) return false; if (["form", "create", "signIn"].includes((await tellTab({ask: true}))?.kind)) { await rest(700); await remember(); readForm(tab); return true; } } };
   try {
     if (hop && (await settled(tab), await opened(12))) return;  // the last press led to this page
     for (; hop < 3; hop++) {
@@ -143,10 +146,10 @@ async function apply(tab, keep, hop = 0, was = "") {
       const got = await inTop(tab, again => selvedge.apply(again), at === was); was = at;
       if (!got) break;
       if (got.url) return void await chrome.tabs.update(tab, {url: got.url});  // goOn takes it from there
-      if (await opened(hop ? 16 : 8)) return;
+      if (await opened(hop ? 16 : 8, got.pressed)) return;
     }
-    await remember(); note("Press Apply on the page itself. Selvedge picks it up from there.");
-  } catch { note(UNREAD); }
+    await remember(); stop("Press Apply on the page itself. Selvedge picks it up from there.");
+  } catch { stop(UNREAD); }
 }
 const state = async (at, ask) => tell({ask, filled: (await Promise.all(at.docs.map((doc, n) => inFrame(at.tab, doc, () => selvedge.state()).then(all => all.map((on, id) => ({id: `${n}-${id}`, on})), () => [])))).flat()});
 // Only into the documents the questions came from. If one has been left or reloaded since, its answers aren't put anywhere.

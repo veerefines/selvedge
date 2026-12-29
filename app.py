@@ -36,6 +36,7 @@ import importer
 import logins
 import match
 import postings
+import store
 import tracker
 from engine import ROOT, Evidence, Line, ResumeError, patient, plain
 
@@ -253,6 +254,11 @@ def job_cards():
         out.append({**{k: j[k] for k in ("id", "url", "company", "role")},
                     "resume": sent.get("base", ""), "tailored": {"hem": "Small edits", "recut": "Recut"}.get(sent.get("mode"), "")})
     return out
+
+
+def used_links():
+    """Links you've done something with: saved or hidden, tailored for, or applied to."""
+    return [*read(DATA / "role_marks.json", {}), *(j["url"] for j in summaries()), *(a["url"] for a in every_application((read(DATA / "applications.json") or {}).get("rows", [])))]
 
 
 def every_application(rows):
@@ -931,7 +937,7 @@ def mark_role():
 def saved_answers():
     """What the user filled in for application forms, and the form itself."""
     return jsonify(form=[{"section": s, "note": note, "fields": [dict(zip(("key", "label", "options", "example"), f)) for f in fields]} for s, note, fields in answers.FORM],
-                   **{"values": {}, "own": [], "jobs": [], "schools": [], **read(DATA / "answers.json", {})}, logins=read(DATA / "logins.json", {}))
+                   **{"values": {}, "own": [], "jobs": [], "schools": [], **read(DATA / "answers.json", {})}, **known_logins())
 
 
 @app.post("/api/answers")
@@ -999,10 +1005,33 @@ def resume_history():
     return out
 
 
+def known_logins():
+    """The accounts, and whether you've set a password of your own for new ones."""
+    kept = read(DATA / "logins.json", {})
+    return {"usual": logins.USUAL in kept, "logins": {k: v for k, v in kept.items() if k != logins.USUAL}}
+
+
+@app.post("/api/logins/usual")
+def usual_login():
+    """Your own password for new accounts: {"password"}, or {"use": true} to see it. An empty one goes back to a new password for each employer."""
+    with LOCK:
+        if request.json.get("use"):
+            return jsonify(password=logins.password(logins.USUAL, logins.USUAL_EMAIL) or "")
+        kept, secret = read(DATA / "logins.json", {}), request.json.get("password")
+        if secret:
+            logins.keep(logins.USUAL, logins.USUAL_EMAIL, logins.fits(secret))
+            kept[logins.USUAL] = {"email": logins.USUAL_EMAIL, "made": ""}
+        elif kept.pop(logins.USUAL, None):
+            logins.forget(logins.USUAL, logins.USUAL_EMAIL)
+        write(DATA / "logins.json", kept)
+    return jsonify(known_logins())
+
+
 @app.post("/api/logins")
 def login():
-    """What's needed to make or use an account on an employer's site, sent as the page's "url" or the "host" it's kept under: {"email", "saved", "made"}.
-    {"use": true} also returns the password, and with "make" one is made if there isn't one. {"made": true} is for once the account exists."""
+    """What's needed to make or use an account on an employer's site, sent as the page's "url" or the "host" it's kept under: {"email", "saved", "made", "usual"}.
+    {"use": true} also returns the password, and with "make" there's always one: yours for new accounts if you set it, or else a new one. {"made": true} is for once the account exists.
+    usual: the password here is your own one."""
     sent = request.json
     host = logins.place(sent["url"]) if sent.get("url") else logins.site(sent.get("host"))
     with LOCK:
@@ -1017,17 +1046,18 @@ def login():
             logins.forget(host, email)
             kept.pop(host, None)
             write(DATA / "logins.json", kept)
-            return jsonify(logins=kept)
+            return jsonify(known_logins())
         secret = logins.password(host, email) if host in kept else None
+        usual = logins.password(logins.USUAL, logins.USUAL_EMAIL) if logins.USUAL in kept else None
         if secret and sent.get("made"):
             kept[host]["made"] = date.today().isoformat()
             write(DATA / "logins.json", kept)
-        if sent.get("use") and not secret:
-            if not sent.get("make"):
-                raise ResumeError("Selvedge has no password for this site. Sign in on the page, or make a new account.")
-            logins.keep(host, email, secret := logins.make())
+        if sent.get("use") and not secret and not sent.get("make"):
+            raise ResumeError("Selvedge has no password for this site. Sign in on the page, or make a new account.")
+        if sent.get("use") and (not secret or sent.get("make") and usual and secret != usual and not kept[host].get("made")):  # you set yours after one was made up here
+            logins.keep(host, email, secret := usual or logins.make())
             write(DATA / "logins.json", {**kept, host: {"email": email, "made": ""}})
-    return jsonify(email=email, saved=bool(secret), made=bool(secret and kept.get(host, {}).get("made")), **({"password": secret} if sent.get("use") else {}))
+    return jsonify(email=email, saved=bool(secret), made=bool(secret and kept.get(host, {}).get("made")), usual=bool(usual and secret in (usual, None)), **({"password": secret} if sent.get("use") else {}))
 
 
 @app.post("/api/autofill")
@@ -1201,12 +1231,25 @@ def named_file(path, job, what=""):
 
 # ---------- job and Hem ----------
 
+CHECKING_AGAIN = set()
+
+
+def again(url):
+    try:
+        ai.recheck(url)
+    finally:
+        CHECKING_AGAIN.discard(url)
+
+
 @app.post("/api/posting")
 def posting():
     url = str(request.json.get("url", "")).strip()
     if not re.match(r"https?://\S+$", url):
         raise ResumeError("Enter a full link that starts with https://")
     post = ai.fetch_posting(url, str(request.json.get("text", ""))[:200_000])
+    if post.pop("old", False) and url not in CHECKING_AGAIN:  # shown as it was, and looked at again meanwhile
+        CHECKING_AGAIN.add(url)
+        threading.Thread(target=again, args=(url,), daemon=True).start()
     title = str(request.json.get("title", ""))[:300]  # what the job list calls it, which can say more
     return jsonify({**post, "facts": details.facts(post["description"], f"{post['role']} {title}", post.get("given")), "sections": details.sections(post["description"]),
                     "skills": match.rate({"look": {"asked": match.asked(post["description"])}}), "about": read(DATA / "companies.json", {}).get(url)})

@@ -33,10 +33,12 @@ import importer
 import logins
 import match
 import postings
+import store
 import tracker
 import watch
 import windows
 
+store.FILE = None  # a test that needs one gives it a place
 OWN = e.bases() if any(e.BASE_DIR.glob("*.tex")) else {}  # yours are only checked to build and survive edits
 e.BASE_DIR = e.ROOT / "Sample Resumes"
 BASES = e.bases()
@@ -421,6 +423,78 @@ class Web(unittest.TestCase):
         self.assertEqual(self.web.get("/api/state", headers={"Host": "evil.example"}).status_code, 403)
         self.assertEqual(self.web.post("/api/jobs", data="{}", headers={"Host": "127.0.0.1:5050"}).status_code, 403)
         self.assertEqual(self.web.get("/api/jobs/..%2F..", headers={"Host": "127.0.0.1:5050"}).status_code, 404)
+
+    def test_postings_are_kept(self):
+        """Claude is asked once about a posting, however often it's opened, and again only once the posting itself changes."""
+        lines = ["About the job", "You will build data pipelines in Python and SQL for the warehouse team.", "Requirements", "You know Python, SQL and Docker well enough to teach them.", "You must graduate in 2028 or later.",
+                 "What you'll do", "Write services, test them, and keep them running for the people who use them.", "Pay is $40 an hour. " + "We care about careful work and plain writing. " * 14]
+        shown, url = {"title": "Intern", "text": "Menu\n" + "\n".join(lines) + "\nPosted 3 days ago", "why": "unread"}, "https://jobs.example.com/roles/77"
+        said = ai.Posting(is_job_posting=True, closed=False, company="Acme", role="Data Intern", description="\n".join(lines))
+        look = lambda **more: self.post("/api/posting", {"url": url, **more})
+        due = lambda: store._do("update listings set checked = '2026-01-01T00:00:00'")
+        with mock.patch.object(store, "FILE", self.tmp / "db" / "postings.db"), mock.patch.object(postings, "page", side_effect=lambda *a, **k: dict(shown)) as site, \
+                mock.patch.object(ai, "_run", return_value=said) as claude, mock.patch.object(app.threading, "Thread") as later:
+            match.look({"url": url, "title": "Intern"})  # the background check, which keeps the page without Claude
+            self.assertEqual((site.call_count, claude.call_count), (1, 0))
+            first, second = look().json, look().json
+            self.assertEqual((first["role"], first["description"], site.call_count, claude.call_count), ("Data Intern", second["description"], 1, 1))
+            self.assertEqual((second["changed"], second["closed"]), (False, False))
+            look(url=url + "?utm_source=x", text="Data Intern at Acme. " + shown["text"])  # the same job from the extension
+            self.assertEqual((claude.call_count, later.call_count), (1, 0))
+            due()
+            look()
+            self.assertEqual(later.call_args.kwargs["args"], (url,))  # shown at once, and looked at again behind it
+            shown["text"] = shown["text"].replace("3 days", "4 days")
+            ai.recheck(url)
+            self.assertFalse(look().json["changed"])
+            for other in ("Access denied. " * 40, ""):  # a block, or nothing: what's kept stays
+                with mock.patch.dict(shown, text=other):
+                    ai.recheck(url)
+            self.assertEqual((look().json["description"], claude.call_count), (first["description"], 1))
+            shown["text"] = shown["text"].replace("$40", "$45")
+            said.description = said.description.replace("$40", "$45")
+            ai.recheck(url)
+            self.assertEqual(claude.call_count, 1)  # looking never asks Claude
+            self.assertIn("$45", look().json["description"])
+            self.assertEqual(claude.call_count, 2)
+            with mock.patch.dict(shown, text="", why="closed"):
+                ai.recheck(url)
+            self.assertTrue(look().json["closed"])
+            ai.recheck(url)  # open again
+            self.assertFalse(look().json["closed"])
+            # What Claude read from a description is kept by its exact words.
+            claude.return_value = mock.Mock(model_dump=lambda: {"company": "Acme", "role": "Intern", "duties": [], "requirements": [], "keywords": [], "filters": []})
+            before = claude.call_count
+            self.assertEqual(ai.read_job("Some job"), ai.read_job("Some job"))
+            ai.read_job("Some other job")
+            self.assertEqual(claude.call_count, before + 2)
+            # Unused ones go in the end, and used ones don't.
+            store._do("update listings set added = '2026-01-01', seen = ''")
+            store.prune([url])
+            self.assertTrue(store.get(url))
+            store.prune()
+            self.assertIsNone(store.get(url))
+            # A file that's damaged starts over, and one that's busy is left alone.
+            store.put(url, shown)
+            store.FILE.write_bytes(b"not a database" * 100)
+            with contextlib.redirect_stderr(io.StringIO()):
+                self.assertIsNone(store.get(url))
+                store.put(url, shown)
+                self.assertTrue(store.get(url))
+                with mock.patch.object(store.sqlite3, "connect", side_effect=store.sqlite3.OperationalError("database is locked")):
+                    self.assertIsNone(store.get(url))
+            self.assertTrue(store.get(url))
+
+    def test_a_kept_posting_from_a_hiring_system(self):
+        url, post = "https://boards.greenhouse.io/acme/jobs/1", {"company": "Acme", "role": "Intern", "description": "Build things.\nKnow Python."}
+        page = lambda: {"title": "Intern at Acme", "text": post["description"], "exact": dict(post)}
+        with mock.patch.object(store, "FILE", self.tmp / "p.db"), mock.patch.object(postings, "page", side_effect=lambda *a, **k: page()) as site:
+            self.assertEqual([self.post("/api/posting", {"url": url}).json["exact"] for _ in range(2)], [True, True])
+            self.assertEqual(site.call_count, 1)
+            post["description"] += "\nKnow SQL."  # an added line counts here, as there's nothing else on the page
+            ai.recheck(url)
+            got = [self.post("/api/posting", {"url": url}).json for _ in range(2)]
+            self.assertEqual([(g["changed"], "SQL" in g["description"]) for g in got], [(True, True), (False, True)])
 
     def test_nonsense_is_refused_in_words(self):
         for path in ("/api/jobs", "/api/profile", "/api/applications", "/api/roles/mark"):
@@ -1165,7 +1239,7 @@ class Web(unittest.TestCase):
         """Every step of the stand-in, up to the last button, which it must never press."""
         drive = """(async () => { const out = {}, put = async (r, v) => (await selvedge.fill(r.fields.filter(f => f.label in v).map(f => ({id: f.id, value: v[f.label], change: !!f.now})))).map(f => f.ok);
           let r = await selvedge.scan(); out.create = [r.step, r.fields.map(f => f.label)];
-          out.early = await selvedge.go("create"); await selvedge.go("toSignIn"); out.signIn = (await selvedge.scan()).step.kind; steps.create(); r = await selvedge.scan(); out.other = await selvedge.account({host: "evil.example", password: "Aa1!aaaaaaaa"});
+          out.early = await selvedge.go("create"); await selvedge.go("toSignIn"); out.signIn = (await selvedge.scan()).step; steps.choose(); out.choose = [(await selvedge.scan()).step, (await selvedge.go("choose")).moved, (await selvedge.go("toCreate")).moved]; r = await selvedge.scan(); out.other = await selvedge.account({host: "evil.example", password: "Aa1!aaaaaaaa"});
           await put(r, {"Email Address": "jo@example.com"}); out.account = await selvedge.account({host: location.hostname, password: "Aa1!aaaaaaaa"}); out.made = await selvedge.go("create", r.step.terms);
           r = await selvedge.scan(); out.country = r.fields.filter(f => f.now).map(f => [f.label, f.now, f.options]); out.changed = await put(r, {Country: "United States of America"});
           r = await selvedge.scan(); out.info = await put(r, {"First Name": "Jo", "Last Name": "Sample", "How Did You Hear About Us?": "Company website"}); out.next = await selvedge.go("next");
@@ -1176,7 +1250,8 @@ class Web(unittest.TestCase):
         got = self.in_chrome("test_workday.html", drive, "demo.wd5.myworkdayjobs.com/")
         self.assertEqual(got.get("error"), None)
         self.assertEqual(got["create"], [{"kind": "create", "terms": "I understand and acknowledge the terms of use for Demo.", "signIn": True}, ["Email Address", "I understand and acknowledge the terms of use for Demo."]])
-        self.assertEqual(got["signIn"], "signIn")
+        self.assertEqual(got["signIn"], {"kind": "signIn", "create": True})
+        self.assertEqual(got["choose"], [{"kind": "choose"}, True, True])  # by email, then on to the account form
         self.assertEqual(got["early"], {"moved": False, "errors": ["Accept the terms and check your password."]})
         self.assertEqual((got["other"], got["account"], got["made"]["moved"]), (False, True, True))  # a password only goes to the site it's for
         self.assertEqual(got["country"], [["Country", "United Kingdom", ["Canada", "United Kingdom", "United States of America"]]])
@@ -1311,7 +1386,7 @@ class Web(unittest.TestCase):
             self.post("/api/answers", {"key": "email", "answer": "jo@example.com"})
             for bad in ("localhost", "127.0.0.1", 'a"b.myworkdayjobs.com', "a.example/x y", None):
                 self.assertEqual(self.post("/api/logins", {"host": bad, "use": True, "make": True}).status_code, 422)
-            self.assertEqual(self.post("/api/logins", {"host": host}).json, {"email": "jo@example.com", "saved": False, "made": False})
+            self.assertEqual(self.post("/api/logins", {"host": host}).json, {"email": "jo@example.com", "saved": False, "made": False, "usual": False})
             self.assertEqual(self.post("/api/logins", {"host": host, "use": True}).status_code, 422)
             one, two = (self.post("/api/logins", {"host": h, "use": True, "make": True}).json["password"] for h in (host, "other.wd1.myworkdayjobs.com"))
             self.assertNotEqual(one, two)
@@ -1329,6 +1404,21 @@ class Web(unittest.TestCase):
             self.post("/api/logins", {"host": "career4.successfactors.com/Birch", "forget": True})
             self.assertEqual(self.post("/api/logins", {"url": shared, "use": True}).json["password"], first)
             self.assertNotIn(host, self.post("/api/logins", {"host": host, "forget": True}).json["logins"])
+            # Your own password, set once, goes to accounts made from then on, and never to one that exists.
+            for bad in ("Short1!", "nocapital1!", "NoNumber!!", "NoSign1234", 'Quote"d1234', "Back\\slash1!", "New\nline12!", "Spa ces12!", "Ünïcode12!", 5):
+                self.assertEqual(self.post("/api/logins/usual", {"password": bad}).status_code, 422, bad)
+            fresh, made = "fresh.wd1.myworkdayjobs.com", "career4.successfactors.com/ACME"
+            early = self.post("/api/logins", {"host": fresh, "use": True, "make": True}).json["password"]  # one made up, before you set yours
+            self.post("/api/logins", {"host": made, "made": True})
+            self.assertEqual(self.post("/api/logins/usual", {"password": "My-own1234"}).json["usual"], True)
+            self.assertEqual((self.post("/api/logins/usual", {"use": True}).json["password"], self.web.get("/api/answers", headers={"Host": "127.0.0.1:5050"}).json["usual"]), ("My-own1234", True))
+            self.assertNotIn(logins.USUAL, self.web.get("/api/answers", headers={"Host": "127.0.0.1:5050"}).json["logins"])
+            self.assertEqual([self.post("/api/logins", {"host": h, "use": True, "make": True}).json["password"] for h in (fresh, "newer.wd1.myworkdayjobs.com", made)], ["My-own1234", "My-own1234", first])
+            self.assertNotEqual(early, "My-own1234")
+            self.assertEqual([self.post("/api/logins", {"host": h}).json["usual"] for h in (fresh, "never.wd1.myworkdayjobs.com", made)], [True, True, False])
+            self.assertFalse([p for p in app.DATA.rglob("*") if p.is_file() and "My-own1234" in p.read_text()])
+            self.assertEqual(self.post("/api/logins/usual", {"password": ""}).json["usual"], False)
+            self.assertNotEqual(self.post("/api/logins", {"host": "last.wd1.myworkdayjobs.com", "use": True, "make": True}).json["password"], "My-own1234")
         self.assertEqual(self.post("/api/answers/jobs", {"items": [{"from": "Sept 2025"}]}).status_code, 422)
         for question, more in (("Name on your passport", {"like": "full"}), ("LinkedIn profile URL", {}), ("Best way to reach you", {})):
             self.post("/api/answers", {"question": question, "answer": "jo@example.com" if "reach" in question else "Secret " + question, **more})
