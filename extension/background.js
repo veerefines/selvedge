@@ -7,14 +7,14 @@ chrome.runtime.onInstalled.addListener(async () => { for (const tab of await chr
 // The icon in Chrome's toolbar. A page that can't hold the panel, such as a new tab, gets Selvedge in a tab instead.
 chrome.action.onClicked.addListener(async tab => {
   const press = () => chrome.tabs.sendMessage(tab.id, {toggle: true}, {frameId: 0});
-  try { if (await press().catch(() => giveCard(tab.id).then(press)) === false) chrome.storage.session.remove([String(tab.id), "prep"]); } catch { chrome.tabs.create({url: APP}); }
+  try { if (await press().catch(() => giveCard(tab.id).then(press)) === false) { chrome.storage.session.remove("prep"); chrome.storage.session.set({[tab.id]: {closed: true}}); } } catch { chrome.tabs.create({url: APP}); }
 });
 // The panel is part of the page, so it goes when the page does. What's noted here, by tab, brings it back on the next one.
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (!m.entry) return;
   chrome.storage.session.get([String(sender.tab.id), "prep"]).then(s => reply({...s[sender.tab.id], prep: !!s.prep})); return true;
 });
-chrome.tabs.onCreated.addListener(async tab => { const from = String(tab.openerTabId), s = await chrome.storage.session.get(from); if (s[from]) chrome.storage.session.set({[tab.id]: {open: true}}); });
+chrome.tabs.onCreated.addListener(async tab => { const from = String(tab.openerTabId), s = await chrome.storage.session.get(from); if (s[from]?.open) chrome.storage.session.set({[tab.id]: {open: true}}); });
 chrome.tabs.onRemoved.addListener(tab => chrome.storage.session.remove(String(tab)));
 // Selvedge's own Settings page. The manifest lets no other address send these.
 chrome.runtime.onMessageExternal.addListener((m, _, reply) => { setting(m).then(reply); return true; });

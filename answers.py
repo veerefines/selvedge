@@ -40,6 +40,7 @@ PLAIN = {k: re.compile(v) for k, v in {
     "preferred": r"preferred( first)? name", "email": r"((your|re-?type|re-?enter|confirm|verify|repeat) )?(your )?e-?mail( address)?( again)?", "phone": r"(your )?(mobile |cell )?(phone|telephone)( number)?|mobile( number)?",
     "street": r"(street )?address( line 1)?", "city": r"city", "zip": r"(zip|postal|zip or postal|zip/postal)( code)?",
     "linkedin": r"(your )?linkedin( (profile|url|profile url|profile link))?", "github": r"(your )?github( (profile|url|profile url|link))?",
+    "skills": r"((type to )?add |please list |list )?(your |my )?(technical |key |relevant |core |top |professional )*skills( and (technologies|tools))?",
     "website": r"(personal )?(website|portfolio)( url| link)?|other website|portfolio website", "pronouns": r"(your )?pronouns"}.items()}
 AUTO = {"given-name": "first", "family-name": "last", "name": "full", "email": "email", "tel": "phone", "street-address": "street", "address-line1": "street", "postal-code": "zip"}
 # The questions most forms ask, however they put it. The whole question has to match here too, so one that's worded the other way round, or is
@@ -72,7 +73,9 @@ _PLAINLY = r"(?!.*\b(?:citizen|resident|visa|permit|sponsor\w*|but|only|except|o
 _SAME = {"male": r"male|man|m", "female": r"female|woman|f", "non-binary": r"non-?binary.*", "company website": r"(?:the )?(?:company|corporate|our|your|careers?|company careers?)(?:'s)? (?:web ?)?(?:site|page)(?: .*)?",
          "i don't wish to answer": r".*\b(?:(?:do not|don't|not) (?:wish|want|care) to|prefer not|decline|choose not|rather not)\b.*", "i am a protected veteran": r"(?!.*\bnot\b).*\b(?:i am|identify as)\b.*\bprotected veteran.*",
          "i am not a protected veteran": r"(?:no,? )?i am not a (?:protected )?veteran.*", "yes, i have a disability, or have had one": r"yes\b.*", "no, i don't have a disability": r"no\b.*", "yes": rf"yes{_PLAINLY}", "no": rf"no{_PLAINLY}",
-         "mobile": r"(?:mobile|cell)(?: phone)?"}
+         "master of science": r"m\.?sc?\.?|master of science.*|master'?s?(?: degree)?", "bachelor of science": r"b\.?sc?\.?|bachelor of science.*|bachelor'?s?(?: degree)?",
+         "bachelor of engineering": r"b\.?e(?:ng)?\.?|bachelor of engineering.*|bachelor'?s?(?: degree)?",
+         "united states": r"(?:the )?(?:united states|u\.?s\.?a?\.?)(?: of america)?(?: ?\((?:usa?|\+1)\))?", "mobile": r"(?:mobile|cell)(?: phone)?"}
 
 
 def wording(options, value):
@@ -133,12 +136,28 @@ def history(saved):
     return out
 
 
+def skills_in(lines):
+    """Single skills from resume lines such as "Languages: SQL (PL/SQL), HTML/CSS", since forms take them one at a time."""
+    out = {}
+    for line in lines:
+        for item in re.split(r"[,;]\s*(?![^()]*\))", line.partition(":")[2] or line):
+            outer, inner = re.fullmatch(r"([^()]*)(?:\((.*)\).*)?", item.strip()).groups()
+            for part in (outer, *re.split(r"[,;]", inner or "")):
+                names = part.split("/")
+                for name in names if all(len(n.strip()) > 2 for n in names) else [part]:  # HTML/CSS is two, CI/CD is one
+                    if name.strip():
+                        out.setdefault(name.strip().casefold(), name.strip())
+    return list(out.values())
+
+
 def known(saved):
     """{key: {"question", "answer"}} for everything that has an answer."""
     values = {k: v for k, v in saved.get("values", {}).items() if k in LABELS and v}
     out = {k: {"question": LABELS[k], "answer": values[k]} for k in LABELS if k in values}
     if "first" in values and "last" in values:
         out["full"] = {"question": "Full name", "answer": f"{values['first']} {values['last']}"}
+    if saved.get("skills"):
+        out["skills"] = {"question": "Skills", "answer": ", ".join(saved["skills"])}
     return out | history(saved) | {o["id"]: {"question": o["question"], "answer": o["answer"], "private": o.get("private", False)} for o in saved.get("own", []) if o["answer"]}
 
 
@@ -159,6 +178,8 @@ def accepts(field, value):
     """What to put in the field for this answer, or None if it can't take it."""
     if field["options"]:
         return next((o for o in field["options"] if tidy(o) == tidy(value)), None)
+    if field.get("many"):
+        return value
     if field["type"] == "number":
         return value if re.fullmatch(r"\d+(\.\d+)?", value) else None
     if field["type"] == "date":
@@ -177,10 +198,13 @@ def match(fields, saved, ask):
         have["phone"]["answer"] = re.sub(r"^\+(1(?=[ (.-]*\d{3}[ ).-]*\d{3}[ .-]*\d{4}$)|\d{1,3}(?=[ (.-]))[ .-]*", "", have["phone"]["answer"])
     said = {tidy(v["question"]): k for k, v in have.items()}
     for f in fields:
-        name = tidy(f["label"])
-        key = next((k for k, p in PLAIN.items() if p.fullmatch(name)), None) or said.get(name) or (AUTO.get(f["auto"]) if not f["options"] else None)
+        name = re.sub(r" ?\((?:actual|expected)[^)]*\)", "", tidy(f["label"]))
+        key = "skills" if f.get("many") else next((k for k, p in PLAIN.items() if p.fullmatch(name)), None) or said.get(name) or (AUTO.get(f["auto"]) if not f["options"] else None)
         if key in have and (value := accepts(f, have[key]["answer"])):
             found[f["id"]] = {"id": f["id"], "value": value, "from": key}
+            continue
+        if key in have and f["options"] and (value := wording(f["options"], have[key]["answer"])):
+            found[f["id"]] = {"id": f["id"], "value": value, "from": key, "guess": True}
             continue
         for key, other, rule in RULES:
             if key in have and rule.fullmatch(name.rstrip(".")):
@@ -194,7 +218,7 @@ def match(fields, saved, ask):
     left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["type"] not in ("file", "tick")][:80], 1)}
     if left and have:
         questions = [{"field": n, "question": f["label"], **({"note": f["hint"]} if f.get("hint") else {}), **({"options": f["options"]} if f["options"] else {"kind": f["type"]})} for n, f in left.items()]
-        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in secret else v["answer"][:300]} for k, v in have.items()]
+        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in secret else v["answer"][:1500 if k == "skills" else 300]} for k, v in have.items()]
         for p in ask(questions, shown):
             f = left.get(p["field"])
             if f and p["key"] == FOR_A_PERSON:
@@ -218,5 +242,5 @@ def checked(sent):
         if isinstance(f, dict) and f.get("type") in TYPES and str(f.get("label", "")).strip():
             options = f.get("options") if isinstance(f.get("options"), list) else []
             out.append({"id": str(f.get("id", ""))[:100], "type": f["type"], "label": " ".join(str(f["label"]).split())[:600], "auto": str(f.get("auto", ""))[:40],
-                        "options": [str(o)[:300] for o in options[:300]], "now": str(f.get("now", ""))[:300], "hint": " ".join(str(f.get("hint", "")).split())[:300], "max": f["max"] if isinstance(f.get("max"), int) and f["max"] > 0 else 0})
+                        "options": [str(o)[:300] for o in options[:300]], "now": str(f.get("now", ""))[:300], "many": f.get("many") is True, "hint": " ".join(str(f.get("hint", "")).split())[:300], "max": f["max"] if isinstance(f.get("max"), int) and f["max"] > 0 else 0})
     return out

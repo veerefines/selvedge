@@ -936,8 +936,9 @@ def mark_role():
 @app.get("/api/answers")
 def saved_answers():
     """What the user filled in for application forms, and the form itself."""
+    saved = read(DATA / "answers.json", {})
     return jsonify(form=[{"section": s, "note": note, "fields": [dict(zip(("key", "label", "options", "example"), f)) for f in fields]} for s, note, fields in answers.FORM],
-                   **{"values": {}, "own": [], "jobs": [], "schools": [], **read(DATA / "answers.json", {})}, **known_logins())
+                   **{"values": {}, "own": [], "jobs": [], "schools": [], **saved, "skills": my_skills(saved)}, own_skills="skills" in saved, **known_logins())
 
 
 @app.post("/api/answers")
@@ -961,6 +962,27 @@ def save_answer():
             kept["own"] = [o for o in kept["own"] if o["question"]]
         write(DATA / "answers.json", kept)
     return jsonify(values=kept["values"], own=kept["own"])
+
+
+def my_skills(saved):
+    """Yours if you changed them, or else every skill your resumes list, the first resume's order first."""
+    if "skills" in saved:
+        return saved["skills"]
+    real = [tex for r, tex in zip(resume_list(), engine.bases().values()) if not r["sample"]]
+    return answers.skills_in([engine.plain(l.raw) for tex in real for l in engine.parse(tex) if l.section == "Technical Skills"])
+
+
+@app.post("/api/answers/skills")
+def save_skills():
+    """{"skills": "Python, Go"}, or {"resume": true} to follow the resumes again."""
+    with LOCK:
+        kept = read(DATA / "answers.json", {})
+        if request.json.get("resume"):
+            kept.pop("skills", None)
+        else:
+            kept["skills"] = list({s.casefold(): s for s in reversed([s.strip()[:100] for s in re.split(r"[,\n]", str(request.json.get("skills") or "")) if s.strip()])}.values())[::-1][:200]
+        write(DATA / "answers.json", kept)
+    return jsonify(skills=my_skills(kept), own_skills="skills" in kept)
 
 
 @app.post("/api/answers/<kind>")
@@ -1066,16 +1088,19 @@ def login():
 
 @app.post("/api/autofill")
 def autofill():
-    """The saved answers that fit a form's questions. The extension puts them in, and the page lists what went where."""
+    """The saved answers that fit a form's questions. The extension puts them in, and the page lists what went where.
+    {"quick": true} never waits for Claude, and says how many questions are left for it as "more"."""
     saved = read(DATA / "answers.json", {})
     if not answers.known(saved):
         raise ResumeError("You haven't saved any answers yet. Fill in your answers once, then try this form again.")
+    saved["skills"], quick, more = my_skills(saved), request.json.get("quick") is True, []
     missed = []  # why Claude couldn't help, if it couldn't. Everything else is still filled in
-    return jsonify(found=answers.match(answers.checked(request.json.get("fields")), saved, lambda q, a: matched_before(q, a, missed)), missed="".join(missed))
+    return jsonify(found=answers.match(answers.checked(request.json.get("fields")), saved, lambda q, a: matched_before(q, a, missed, more if quick else None)), missed="".join(missed), more=len(more))
 
 
-def matched_before(questions, shown, missed):
+def matched_before(questions, shown, missed, more=None):
     """ai.pick_answers, but only for questions that haven't been matched yet. Employers ask the same ones in the same words.
+    more: a list the new ones are put on instead of asking about them.
     A match is good for as long as that answer stays the same. That nothing fits is good until any answer changes."""
     path, answer = DATA / "matched.json", {a["key"]: [a["question"], a["answer"]] for a in shown}
     everything = hashlib.sha256(json.dumps(shown, sort_keys=True).encode()).hexdigest()
@@ -1083,6 +1108,9 @@ def matched_before(questions, shown, missed):
     good = lambda e: e["key"] == answers.FOR_A_PERSON or (e["fits"] == answer.get(e["key"]) if e["key"] else e["fits"] == everything)
     old = {q: e for q, e in read(path, {}).items() if good(e)}
     todo = [q for q in questions if name(q) not in old]
+    if more is not None:
+        more += todo
+        todo = []
     try:
         got = ai.pick_answers(todo, shown) if todo else []
     except ai.AIError as e:

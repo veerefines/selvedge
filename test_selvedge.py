@@ -1162,6 +1162,25 @@ class Web(unittest.TestCase):
         self.post("/api/answers", {"key": "sponsorship", "answer": "No"})
         self.assertIn("Need a visa?", ask(works)[1])
         self.assertEqual(self.post("/api/answers", {"id": own["id"]}).json["own"], [])
+        # The quick look never waits for Claude, and says what's left for it.
+        with mock.patch.object(ai, "pick_answers", side_effect=AssertionError("not needed")):
+            quick = self.post("/api/autofill", {"fields": [fields[0], works, field(32, "Something new?")], "quick": True}).json
+        self.assertEqual(([f["id"] for f in quick["found"]], quick["more"], quick["missed"]), (["0-1", "0-30"], 1, ""))
+
+    def test_skills_for_forms(self):
+        """Single ones, from the resumes until the user changes them."""
+        self.assertEqual(answers.skills_in(["Languages: Python, SQL (PL/SQL), HTML/CSS, Bash/Shell, C++", "Tools: LLM APIs (Groq, Gemini), CI/CD (Jenkins), python, A/B Testing", "Go, Rust"]),
+                         ["Python", "SQL", "PL/SQL", "HTML", "CSS", "Bash", "Shell", "C++", "LLM APIs", "Groq", "Gemini", "CI/CD", "Jenkins", "A/B Testing", "Go", "Rust"])
+        get = lambda: self.web.get("/api/answers", headers={"Host": "127.0.0.1:5050"}).json
+        self.assertEqual((get()["skills"], get()["own_skills"]), ([], False))  # the samples' skills aren't anyone's
+        self.post("/api/answers", {"key": "first", "answer": "Jo"})
+        self.assertEqual(self.post("/api/answers/skills", {"skills": "Python, Go\n go , C++,"}).json["skills"], ["Python", "Go", "C++"])
+        field = lambda **x: {"id": "1", "type": "text", "options": [], **x}
+        got = lambda **x: [f["value"] for f in self.post("/api/autofill", {"fields": [field(**x)], "quick": True}).json["found"]]
+        self.assertEqual([got(label="Type to Add Skills", type="search", many=True), got(label="Technical skills*"), got(label="Skills", max=5)], [["Python, Go, C++"], ["Python, Go, C++"], []])
+        self.assertEqual(self.post("/api/answers/skills", {"resume": True}).json, {"skills": [], "own_skills": False})
+        with mock.patch.object(app, "resume_list", return_value=[{"sample": False} for _ in app.engine.bases()]):
+            self.assertIn("Python", get()["skills"])
 
     @unittest.skipUnless(postings._browser(), "needs Chrome")
     def test_the_extension_fills_a_form(self):
@@ -1245,6 +1264,7 @@ class Web(unittest.TestCase):
           r = await selvedge.scan(); out.info = await put(r, {"First Name": "Jo", "Last Name": "Sample", "How Did You Hear About Us?": "Company website"}); out.next = await selvedge.go("next");
           r = await selvedge.scan(); out.lists = r.lists; await selvedge.grow([{name: "Work Experience", want: 2}, {name: "Education", want: 1}]); r = await selvedge.scan(); out.lists2 = r.lists; out.asks = r.fields.map(f => f.label);
           out.history = await put(r, {"Work Experience 1: Job Title": "Lead", "Work Experience 1: I currently work here": "Yes", "Work Experience 1: From Month": "04", "Work Experience 1: From Year": "2024", "Work Experience 2: Job Title": "Intern", "Work Experience 2: To Year": "2023", "Education 1: Degree": "MS", "Education 1: To (Actual or Expected) Year": "2027"});
+          const s = r.fields.find(f => f.many).id; out.many = r.fields.filter(f => f.many).map(f => [f.label, f.type]); out.skills = [(await selvedge.fill([{id: s, value: "Python, Java, REST APIs, React, Nonesuch, Go"}]))[0], (await selvedge.fill([{id: s, value: "Python, Docker", near: "only", change: true}]))[0], (await selvedge.fill([{id: s, value: "SQL", change: true}]))[0]];
           await selvedge.go("next"); out.review = (await selvedge.scan()).step; out.last = await selvedge.go("next"); out.log = log; out.sent = sent; return out;
         })()"""
         got = self.in_chrome("test_workday.html", drive, "demo.wd5.myworkdayjobs.com/")
@@ -1259,24 +1279,29 @@ class Web(unittest.TestCase):
         self.assertEqual([[l["have"] for l in got[k]] for k in ("lists", "lists2")], [[0, 0], [2, 1]])
         self.assertIn("Work Experience 2: From Month", got["asks"])
         self.assertEqual(got["history"], [True] * 8)
-        self.assertEqual(got["log"], ["account jo@example.com", "info United States of America,Jo,Sample,Company Website", "jobs Lead//true/04/2024 ; Intern//false////2023 ; /MS/2027"])
+        # Only the very skill counts: never JavaScript for Java, or whatever else a search turns up.
+        self.assertEqual((got["many"], got["skills"]), ([["Type to Add Skills", "search"]], [{"id": got["skills"][0]["id"], "ok": True, "missed": m} for m in (["Nonesuch"], [], [])]))
+        self.assertEqual(got["log"], ["account jo@example.com", "info United States of America,Jo,Sample,Company Website", "skills Python (Programming Language)/Docker (Software)/SQL", "jobs Lead//true/04/2024 ; Intern//false////2023 ; /MS/2027"])
         self.assertEqual((got["review"], got["last"]["moved"], got["sent"]), ({"kind": "send"}, False, 0))
 
     def test_common_questions_need_no_claude(self):
         yn, saved = ["Yes", "No"], {"authorized": "Yes", "sponsorship": "Yes", "heard": "Company website", "graduates": "May 2027", "gender": "Male", "veteran": "I am not a protected veteran", "race": "Asian",
-                                    "disability": "I don't wish to answer", "hispanic": "No", "adult": "Yes", "relocate": "Yes", "start": "June 1, 2027", "years": "2", "school": "Example State"}
+                                    "disability": "I don't wish to answer", "hispanic": "No", "adult": "Yes", "relocate": "Yes", "start": "June 1, 2027", "years": "2", "school": "Example State", "country": "United States"}
         def got(label, options=()):
             return [f["value"] for f in answers.match([{"id": "1", "type": "choice" if options else "text", "label": label, "options": list(options), "auto": "", "max": 0}], {"values": saved}, lambda q, a: [])]
         for label, options, value in (
                 ("Are you legally authorized to work in the United States?*", yn, "Yes"), ("Are you authorized to work in the U.S.?", ["Yes", "No"], "Yes"),
                 ("Will you now or in the future require sponsorship for employment visa status (e.g., H-1B visa status)?", yn, "Yes"), ("Do you now, or will you in the future, require visa sponsorship?", yn, "Yes"),
                 ("Can you work in the US without sponsorship?", yn, "No"), ("How did you hear about this job?", ["LinkedIn", "Careers page", "Referral"], "Careers page"),
-                ("Gender", ["Man", "Woman", "Decline to self identify"], "Man"), ("Race", ["White (Not Hispanic or Latino)", "Asian (Not Hispanic or Latino)"], "Asian (Not Hispanic or Latino)"),
+                ("Country", ["United Kingdom", "United States Minor Outlying Islands", "United States of America"], "United States of America"), ("Gender", ["Man", "Woman", "Decline to self identify"], "Man"), ("Race", ["White (Not Hispanic or Latino)", "Asian (Not Hispanic or Latino)"], "Asian (Not Hispanic or Latino)"),
                 ("Veteran Status", ["I identify as one or more of the classifications of a protected veteran", "I am not a protected veteran", "I don't wish to answer"], "I am not a protected veteran"),
                 ("Disability Status", ["Yes, I have a disability, or have had one in the past", "No, I do not have a disability", "I do not want to answer"], "I do not want to answer"),
                 ("Are you Hispanic/Latino?", ["Yes", "No", "Decline To Self Identify"], "No"), ("Are you at least 18 years of age?", yn, "Yes"), ("When can you start?", (), "June 1, 2027"),
                 ("What is your expected graduation date?", (), "May 2027"), ("How many years of professional experience do you have?", (), "2")):
             self.assertEqual(got(label, options), [value], label)
+        past = {"schools": [{"school": "Example State", "degree": "Master of Science", "to": "05/2027"}]}
+        school = lambda label, options=(): [f["value"] for f in answers.match([{"id": "1", "type": "choice" if options else "text", "label": "Education 1: " + label, "options": list(options), "auto": "", "max": 0}], past, lambda q, a: [])]
+        self.assertEqual([school("To (Actual or Expected) Year"), school("Degree", ["BS", "MS", "PhD"]), school("Degree", ["MS", "Master's Degree"])], [["2027"], ["MS"], []])
         # Not sure means not filled in: another country, a choice that says more, two that fit, or a question that only looks like one of these.
         for label, options in (("Are you legally authorized to work in Canada?", yn), ("Are you authorized to work in the US?", ["Yes, I'm a US citizen", "No"]), ("Are you authorized to work in the United States for any employer?", yn),
                                ("Will you not require sponsorship?", yn), ("Do you need sponsorship?", ["Yes, now", "Yes, later", "No"]), ("Can you work in the US without sponsorship?", ()),

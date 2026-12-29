@@ -11,7 +11,7 @@ let mine = 0;  // this tab
 const tellTab = message => chrome.tabs.sendMessage(mine, message, {frameId: 0}).catch(() => {});
 // Loading another page takes this panel with it. This is what the next one goes on from: that it was open, and which button was just pressed.
 const remember = doing => chrome.storage.session.set({[mine]: {open: true, ...(doing && {doing: {...doing, at: Date.now()}})}});
-$("close").onclick = async () => { await chrome.storage.session.remove([String(mine), "prep"]); tellTab({panel: false}); };
+$("close").onclick = async () => { await chrome.storage.session.remove("prep"); await chrome.storage.session.set({[mine]: {closed: true}}); tellTab({panel: false}); };
 // A page could lay something over the panel to trick a press out of you, and take it away again before the press is acted on.
 // So while something covers it, and half a second after, the panel takes no presses and nothing is sent to the page.
 const COVERED = "Something on this page is covering Selvedge, so nothing was filled in or sent. Close it, then try again.";
@@ -31,12 +31,21 @@ async function look(found) {
   page = at; if (!ready) return;
   note("");
   const more = at.kind ? await inTop(at.tab, read).catch(() => null) : null;
-  if (page === at) tell({page: {...at, ...more}});
+  if (page === at) { tell({page: {...at, ...more}}); byItself(); }
+}
+// An application is filled in as soon as it's there. Not while something else is under way, and each step only once.
+let busy = 1, last = "";  // busy until goOn has seen whether a button on the page before this one led here
+const during = task => async (...a) => { busy++; try { return await task(...a); } finally { busy = Math.max(0, busy - 1); byItself(); } };
+async function byItself() {
+  if (busy || !page?.auto || page.key === last) return;
+  last = page.key; tell({opening: "Reading the application"});
+  await uncovered(); if (covered || busy || page?.key !== last) return tell({opening: ""});
+  readForm(mine, {auto: true});
 }
 
 const off = () => { clearTimeout(waiting); $("off").hidden = false; $("app").hidden = $("top").hidden = true; };
 async function connect() {
-  $("off").hidden = true; $("app").hidden = false; ready = false; page = null;
+  $("off").hidden = true; $("app").hidden = false; ready = false; page = null; busy = 1; last = "";
   clearTimeout(waiting); waiting = setTimeout(off, 6000);
   try {
     const {key} = await (await fetch(APP + "/api/panel", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"})).json(), {prep} = await chrome.storage.session.get("prep");
@@ -48,7 +57,7 @@ addEventListener("message", e => {
   const m = e.data;
   if (m?.mode) { mode = m.mode; if (mode === "prep") chrome.storage.session.set({prep: m.at}); else chrome.storage.session.remove("prep"); return show(); }
   if (m === "again") return connect();  // Selvedge restarted, so it needs its new key
-  if (m === "ready") { clearTimeout(waiting); $("top").hidden = $("app").hidden = false; $("off").hidden = true; ready = true; page = null; return look().then(uncovered).then(goOn); }
+  if (m === "ready") { clearTimeout(waiting); $("top").hidden = $("app").hidden = false; $("off").hidden = true; ready = true; page = null; return look().then(uncovered).then(goOn).finally(() => { busy = 0; byItself(); }); }
   if (m?.setting) return setting(m.setting).then(got => tell({filled: got, ask: m.ask}));
   if (m?.start && covered) return note(COVERED);
   if (m?.start) return m.start === "posting" ? tailor(m.tab) : m.start === "apply" ? apply(m.tab, m.keep) : readForm(m.tab, {sure: true});
@@ -61,6 +70,7 @@ addEventListener("message", e => {
   if (m.show) { const [n, id] = m.show.split("-"); if (at.docs[n]) inFrame(at.tab, at.docs[n], id => selvedge.show(id), +id).catch(() => {}); return; }
   if (m.go) return go(at, m.go, m);
   if (m.grow) return readForm(at.tab, {grow: m.grow});
+  if (m.reread) return readForm(at.tab);
 });
 
 // Runs in the page: what you selected, if it's long enough to be a posting, or else everything on it, and what the page tells search engines about the job.
@@ -84,8 +94,8 @@ function read() {
 const UNREAD = "This page can't be read. Browser pages, the Chrome Web Store and pages without https can't be. If it's a job page, reload it and try again.";
 // grow: the blocks to add first, on a page that asks for each job and school. after: the button that led here.
 // sure: you pressed the button for this very page.
-async function readForm(tab, {grow = null, after = "", sure = false} = {}) {
-  note("Reading the form…");
+const readForm = during(async (tab, {grow = null, after = "", sure = false, auto = false} = {}) => {
+  last = page?.key; note("Reading the form…");
   try {
     const target = {tabId: tab, allFrames: true};
     await chrome.scripting.executeScript({target, files: ["form.js"]});
@@ -96,11 +106,11 @@ async function readForm(tab, {grow = null, after = "", sure = false} = {}) {
     const at = {id: crypto.randomUUID(), tab, docs: docs.map(d => d.documentId), top: top.documentId, form: form.documentId};
     reads.set(at.id, at); if (reads.size > 12) reads.delete(reads.keys().next().value);
     const [key, known] = await inFrame(tab, at.top, () => [globalThis.selvedgePage?.()?.key, !!globalThis.selvedgeKnows?.()]);
-    tell({form: {id: at.id, tab, key, sure, known, url: top.result.url, title: top.result.title, frames: top.result.frames, step: form.result.step, lists: top.result.lists, grown: !!grow, after, errors: form.result.errors, fields: docs.flatMap((d, n) => d.result.fields.map(f => ({...f, id: `${n}-${f.id}`})))}});
+    last = key; tell({form: {id: at.id, tab, key, sure, auto, known, url: top.result.url, title: top.result.title, frames: top.result.frames, step: form.result.step, lists: top.result.lists, grown: !!grow, after, errors: form.result.errors, fields: docs.flatMap((d, n) => d.result.fields.map(f => ({...f, id: `${n}-${f.id}`})))}});
     note("");
   } catch { note(UNREAD); tell({opening: ""}); }
   look();
-}
+});
 // Presses the page's own button, because you pressed the same one here. Then reads whatever comes next.
 const rest = ms => new Promise(r => setTimeout(r, ms));
 const settled = async tab => { for (let n = 0; n < 40 && (await chrome.tabs.get(tab)).status !== "complete"; n++) await rest(250); };
@@ -108,17 +118,17 @@ const thanked = async tabId => { try { const target = {tabId, allFrames: true}; 
   return (await chrome.scripting.executeScript({target, func: () => (self === top || !!globalThis.selvedgeTrusts?.()) && selvedge.thanks()})).some(r => r.result); } catch { return false; } };
 // Only the page's own thanks counts. It may ask for a code or a check first.
 const wentThrough = async before => { for (let n = 0; n < 16 && !before; n++) { if (await thanked(mine)) return true; await rest(500); } return false; };
-async function go(at, kind, {terms = "", keep, ask}) {
+const go = during(async (at, kind, {terms = "", keep, ask}) => {
   let got = {moved: true, errors: []};
   const before = kind === "send" && await thanked(at.tab);
   await remember({kind, before, keep});
   try { got = await inFrame(at.tab, at.form, (k, t) => selvedge.go(k, t), kind, terms) || got; } catch {}  // no answer means that part of the page was replaced
-  if (got.moved) { await rest(500); await settled(at.tab); }
+  if (got.moved) { await rest(150); await settled(at.tab); }
   const sent = kind === "send" && !(got.errors.length && !got.moved) && await wentThrough(before);
   await remember();
   tell({went: {...got, sent}, ask});
-  if (got.moved && kind !== "send") readForm(at.tab, {after: kind});
-}
+  if (got.moved && kind !== "send") await readForm(at.tab, {after: kind});
+});
 // The same, when the page it led to is a new one: this panel is new too, and picks up where the last one was.
 async function goOn() {
   const {doing} = (await chrome.storage.session.get(String(mine)))[mine] || {};
@@ -129,29 +139,29 @@ async function goOn() {
   const went = doing.kind === "send" && {moved: true, errors: [], sent: await wentThrough(doing.before)};
   await look(); await remember(); note("");
   tell({keep: doing.keep, went});
-  if (!went) readForm(mine, {after: doing.kind});
+  if (!went) await readForm(mine, {after: doing.kind});
 }
 // From a posting to its form. Some sites ask how you'd like to apply first, so this can take more than one press.
-async function apply(tab, keep, hop = 0, was = "") {
+const apply = during(async (tab, keep, hop = 0, was = "") => {
   // How to apply is asked on some sites, and that needs the next press, not more waiting.
   const asked = pressed => pressed && pressed !== "applyManually" && inTop(tab, () => !!document.querySelector('[data-automation-id="applyManually"]')?.offsetWidth).catch(() => false);
   const stop = why => { note(why); tell({opening: ""}); };
   tell({opening: "Opening the application"});
-  const opened = async (tries, pressed) => { for (; tries > 0; tries--) { await rest(500); if (await asked(pressed)) return false; if (["form", "create", "signIn"].includes((await tellTab({ask: true}))?.kind)) { await rest(700); await remember(); readForm(tab); return true; } } };
+  const opened = async (tries, pressed) => { for (; tries > 0; tries--) { await rest(200); if (await asked(pressed)) return false; if (["form", "create", "signIn"].includes((await tellTab({ask: true}))?.kind)) { await remember(); await readForm(tab); return true; } } };
   try {
-    if (hop && (await settled(tab), await opened(12))) return;  // the last press led to this page
+    if (hop && (await settled(tab), await opened(30))) return;  // the last press led to this page
     for (; hop < 3; hop++) {
       await chrome.scripting.executeScript({target: {tabId: tab}, files: ["form.js"]});
       const at = await inTop(tab, () => location.href); await remember({kind: "apply", keep, hop: hop + 1, was: at});
       const got = await inTop(tab, again => selvedge.apply(again), at === was); was = at;
       if (!got) break;
       if (got.url) return void await chrome.tabs.update(tab, {url: got.url});  // goOn takes it from there
-      if (await opened(hop ? 16 : 8, got.pressed)) return;
+      if (await opened(hop ? 40 : 20, got.pressed)) return;
     }
     await remember(); stop("Press Apply on the page itself. Selvedge picks it up from there.");
   } catch { stop(UNREAD); }
-}
-const state = async (at, ask) => tell({ask, filled: (await Promise.all(at.docs.map((doc, n) => inFrame(at.tab, doc, () => selvedge.state()).then(all => all.map((on, id) => ({id: `${n}-${id}`, on})), () => [])))).flat()});
+});
+const state = async (at, ask) => tell({ask, filled: (await Promise.all(at.docs.map((doc, n) => inFrame(at.tab, doc, () => [selvedge.state(), selvedge.more()]).then(([all, more]) => [...all.map((on, id) => ({id: `${n}-${id}`, on})), ...more ? [{more}] : []], () => [])))).flat()});
 // Only into the documents the questions came from. If one has been left or reloaded since, its answers aren't put anywhere.
 async function fill(at, answers, account, ask) {
   const done = [];
