@@ -11,7 +11,7 @@ SECTIONS = {
     "Preferred": r"(?:preferred|desired|additional|bonus)(?: (?:skills|qualifications|experience|requirements|education))*(?: (?:and|&) (?:skills|qualifications|experience))?|nice[- ]to[- ]haves?|good to have|bonus points(?: if you have)?|pluses",
     "Benefits": r"(?:our |the |employee )?(?:benefits|perks)(?: (?:and|&) (?:benefits|perks))?|what we offer|(?:pay|compensation|salary)(?: (?:and|&) benefits)?|what you(?:'ll| will) (?:get|gain)|why you(?:'ll| will) love (?:it|working) here",
 }
-BULLET = re.compile(r"^\s*[-•*·▪●]\s*")
+BULLET = re.compile(r"^\s*(?!\*\*)[-•*·▪●]\s*")
 MONTH = r"(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.?"
 DATE = re.compile(rf"\b(?:\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH},?\s+20\d\d|{MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+20\d\d|\d{{1,2}}/\d{{1,2}}/(?:20)?\d\d|20\d\d-\d\d-\d\d)\b", re.I)
 AMOUNT = r"(?:(?:USD|US)\s*)?\$\s?\d[\d,]*(?:\.\d+)?\s?[kK]?\b"
@@ -137,6 +137,7 @@ def facts(text, title="", given=None):
 
     def add(name, value, line=""):
         if value:
+            value, line = (re.sub(r"\*{2,}", "", t).strip() for t in (value, line))  # marks some systems leave in for bold
             out.append({"name": name, "value": value, "line": BULLET.sub("", line)[:400]})
     pay = _pay(lines)
     add("Pay", given.get("pay") or pay and pay[0], "" if given.get("pay") else pay[1] if pay else "")

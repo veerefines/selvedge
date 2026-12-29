@@ -35,6 +35,7 @@ addEventListener("message", e => {
   const m = e.data;
   if (["prep", "job", "fill"].includes(m)) { mode = m; return show(); }
   if (m === "ready") { clearTimeout(waiting); $("top").hidden = $("app").hidden = false; $("off").hidden = true; ready = true; page = null; return look(); }
+  if (m?.setting) return setting(m.setting).then(got => tell({filled: got, ask: m.ask}));
   if (m?.start) return m.start === "posting" ? tailor(m.tab) : m.start === "apply" ? apply(m.tab) : readForm(m.tab, {sure: true});
   const at = reads.get(m?.read);
   if (!m?.read) return;
@@ -135,13 +136,12 @@ async function tailor(tab) {
   note("");
   try { tell(await inTop(tab, read)); } catch { note(UNREAD); }
 }
-// Not async, since Chrome would take what that returns as the answer to the page, before the background part gives the real one.
 let mine = null;  // this window
-chrome.runtime.onMessage.addListener((m, sender, reply) => { if (m.openIn && m.openIn === mine) reply(true); if ("page" in m && sender.tab) current().then(tab => { if (tab?.id === sender.tab.id) look(m.page); }); });
+chrome.runtime.onMessage.addListener((m, sender, reply) => { if (!("beside" in m) || sender.tab?.windowId !== mine) return; reply({panel: true}); current().then(tab => { if (tab?.id === sender.tab.id) look(m.beside); }); });
 chrome.tabs.onActivated.addListener(() => look()); chrome.tabs.onUpdated.addListener((id, change) => { if (change.status === "complete") look(); });
-chrome.windows.getCurrent().then(w => {
-  // Chrome stops the background part now and then, which cuts this off, so it's joined again.
-  const join = () => { const port = chrome.runtime.connect({name: String(w.id)}); port.onDisconnect.addListener(() => setTimeout(join, 500)); };
-  mine = w.id; join();
-});
+chrome.windows.getCurrent().then(w => { mine = w.id; });
+chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true});
+// The files on disk can be newer than what Chrome has loaded, after an update to Selvedge.
+fetch("manifest.json").then(r => r.json()).then(m => { $("update").hidden = m.version === chrome.runtime.getManifest().version; }, () => {});
+$("renew").onclick = () => chrome.tabs.create({url: "chrome://extensions/?id=" + chrome.runtime.id});
 show(); connect();

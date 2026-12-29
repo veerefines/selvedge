@@ -1,7 +1,7 @@
 // Runs on every page, to tell whether it's about a job. That's worked out here, and nothing about any other page leaves it. On a job page it
-// shows Selvedge's small logo at the edge, which opens the panel. While the panel is open, it reads the job page to say which job it is.
+// shows Selvedge's small logo at the edge, which opens the panel. While the panel is open, it says when the page moves on.
 (() => {
-  if (globalThis.selvedgePage || !/html/.test(document.contentType)) return;
+  if (globalThis.selvedgePage && globalThis.selvedgeOn?.() || !/html/.test(document.contentType)) return;
   // Where employers take applications. Some of these also run payroll and the like, so those need the right path too.
   const SITES = new RegExp(["\\.myworkday(jobs|site)\\.com/", "(boards|job-boards)(\\.eu)?\\.greenhouse\\.io/", "jobs(\\.eu)?\\.lever\\.co/", "jobs\\.ashbyhq\\.com/", "\\.(successfactors|sapsf)\\.(com|eu)/career", "\\.icims\\.com/jobs", "jobs\\.smartrecruiters\\.com/",
     "jobs\\.jobvite\\.com/", "apply\\.workable\\.com/", "\\.applytojob\\.com/", "\\.oraclecloud\\.com/hcmUI/CandidateExperience", "\\.taleo\\.net/careersection", "\\.csod\\.com/ux/ats", "\\.(ultipro\\.com|ukg\\.net)/.*JobBoard", "careers-page\\.clearcompany\\.com/", "\\.clearcompany\\.com/careers",
@@ -28,18 +28,20 @@
   globalThis.selvedgeKnows = () => SITES.test(location.hostname + location.pathname + location.search);
   // Whether a frame may get answers: part of the page's own site, or a job system above. That goes by its address, since an advert can put anything inside itself.
   globalThis.selvedgeTrusts = (at = location) => !at.ancestorOrigins.length || [...at.ancestorOrigins].every(o => o === at.origin) || SITES.test(at.hostname + at.pathname + at.search);
+  globalThis.selvedgeOn = () => !!chrome.runtime?.id;  // false once the extension has been updated, and then a new copy of this takes over
   if (self !== top) return;
 
   const el = (tag, more = {}, ...kids) => { const e = Object.assign(document.createElement(tag), more); e.append(...kids); return e; };
-  let host = null, now = null, shut = false, panel = false, off = false, lost = false;  // off: turned off in Settings. lost: Chrome didn't open the panel
+  let host = null, now = null, shut = false, panel = false, lost = false, saved = {}, over = () => {};  // lost: Chrome didn't open the panel. saved: {off, hidden, top}, see setting.js
   const send = async message => { try { return await chrome.runtime.sendMessage(message); } catch {} }, set = open => { if (open) lost = false; if (panel !== open) { panel = open; draw(); } };  // the logo and the panel are never there together
-  const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Selvedge" width="32" height="32" viewBox="0 0 16 16"><style>@media (max-width: 20px){.ruler{display:none}}</style><rect width="16" height="16" rx="3.5" fill="#1D2A78"/><path fill="#FFFFFF" fill-rule="evenodd" d="M3.16 7.05L3.38 5.1L7.61 3.25L11.11 3.68L12.5 4.75L12.86 5.65Q12.82 6.16 12.29 6.16H9.99C9.61 5.48 8.93 5.11 8 5.11C6.59 5.11 6.32 6.14 7.54 6.47C9.72 7.06 13 7.26 13 10.29C13 12.57 10.72 14 8.05 14C5.25 14 3 12.79 3 10.72Q3 10 3.6 10H6.06Q6.59 11.14 8.07 11.14C9.5 11.14 9.62 10.08 8.45 9.76C6.41 9.2 3.84 9.22 3.16 7.05Z"/><path fill="#FFC928" fill-rule="evenodd" d="M3.16 7.05C2.37 4.2 4.64 2 8.02 2C10.95 2 13.05 3.44 12.86 5.65C9.91 3.94 4.01 3.55 3.16 7.05Z"/><path fill="#1D2A78" fill-rule="evenodd" class="ruler" d="M5.15 3.34L5.9 3.08L6.28 4.28L5.53 4.54ZM7.6 2.55H8.4V3.98H7.6ZM10.22 3.05L10.97 3.28L10.55 4.57L9.8 4.34Z"/></svg>`, WIDE = 52;  // drawn here, since a page can't load it from the extension
+  const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Selvedge" width="32" height="32" viewBox="0 0 16 16"><style>@media (max-width: 20px){.ruler{display:none}}</style><rect width="16" height="16" rx="3.5" fill="#1D2A78"/><path fill="#FFFFFF" fill-rule="evenodd" d="M3.16 7.05L3.38 5.1L7.61 3.25L11.11 3.68L12.5 4.75L12.86 5.65Q12.82 6.16 12.29 6.16H9.99C9.61 5.48 8.93 5.11 8 5.11C6.59 5.11 6.32 6.14 7.54 6.47C9.72 7.06 13 7.26 13 10.29C13 12.57 10.72 14 8.05 14C5.25 14 3 12.79 3 10.72Q3 10 3.6 10H6.06Q6.59 11.14 8.07 11.14C9.5 11.14 9.62 10.08 8.45 9.76C6.41 9.2 3.84 9.22 3.16 7.05Z"/><path fill="#FFC928" fill-rule="evenodd" d="M3.16 7.05C2.37 4.2 4.64 2 8.02 2C10.95 2 13.05 3.44 12.86 5.65C9.91 3.94 4.01 3.55 3.16 7.05Z"/><path fill="#1D2A78" fill-rule="evenodd" class="ruler" d="M5.15 3.34L5.9 3.08L6.28 4.28L5.53 4.54ZM7.6 2.55H8.4V3.98H7.6ZM10.22 3.05L10.97 3.28L10.55 4.57L9.8 4.34Z"/></svg>`, WIDE = 52;  // shown until logo.html has loaded, or if it can't
   // Room for whatever else sits at this edge, such as another extension's panel. Its own parts are looked at, since the outer box is often empty.
+  const topAt = () => Math.max(12, Math.min(saved.top ?? 200, innerHeight - 170));
   function aside() {
-    let right = 0;
+    let right = 0; const y0 = topAt();
     for (let n = 0; n < 3; n++) {
       const x = innerWidth - right - WIDE / 2;
-      const taken = [200, 224, 247].map(y => { let hit = document.elementsFromPoint(x, y).find(e => e !== host);
+      const taken = [y0, y0 + 24, y0 + 47].map(y => { let hit = document.elementsFromPoint(x, y).find(e => e !== host);
         for (let inner; hit?.shadowRoot && (inner = hit.shadowRoot.elementsFromPoint(x, y).find(e => e.getRootNode() === hit.shadowRoot)); ) hit = inner;
         for (; hit; hit = hit.parentElement || hit.getRootNode().host) if (getComputedStyle(hit).position === "fixed") { const r = hit.getBoundingClientRect(); if (r.width && r.width < innerWidth * .6 && r.right > innerWidth - right - WIDE) return innerWidth - r.left; }
         return 0; });
@@ -47,22 +49,35 @@
     }
     return right;
   }
-  const place = () => host?.style.setProperty("inset", `200px ${aside()}px auto auto`, "important");
+  const place = () => host?.style.setProperty("inset", `${topAt()}px ${aside()}px auto auto`, "important");
   function draw() {
+    const gone = !now || shut || panel || saved.off || saved.hidden?.includes(location.hostname);
+    if (!gone && host?.isConnected && host.lost === lost) return place();  // it's there already
     host?.remove(); host = null;
-    if (!now || shut || panel || off) return;
-    host = document.createElement("div");
+    if (gone) return;
+    host = document.createElement("div"); host.lost = lost;
     for (const [k, v] of Object.entries({all: "initial", position: "fixed", margin: "0", padding: "0", border: "0", background: "none", overflow: "visible", "z-index": "2147483647"})) host.style.setProperty(k, v, "important");
-    const root = host.attachShadow({mode: "closed"}), look = new CSSStyleSheet();  // closed, so the page can't press the button
-    look.replaceSync(`div { position: relative; width: ${WIDE}px; } button { font: inherit; cursor: pointer; border: 0; padding: 0; } :focus-visible { outline: 3px solid #ffc928; outline-offset: 2px; }
-      .open { display: grid; place-items: center; width: ${WIDE}px; height: 48px; border-radius: 14px 0 0 14px; background: #fff; border: 1px solid #dfe4f5; border-right: 0; box-shadow: 0 3px 14px #0004; } .open:hover { background: #f1f4fc; } svg { display: block; width: 30px; height: 30px; }
-      .shut { position: absolute; top: -9px; left: -9px; width: 22px; height: 22px; border-radius: 50%; background: #1d2a78; color: #fff; font: 700 14px/1 system-ui, sans-serif; opacity: 0; } div:hover .shut, .shut:focus-visible { opacity: 1; }
-      p { position: absolute; right: ${WIDE + 10}px; top: 0; width: 230px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff; color: #151a30; border: 1px solid #dfe4f5; box-shadow: 0 3px 14px #0004; font: 12.5px/1.45 system-ui, sans-serif; }`);
+    const root = host.attachShadow({mode: "closed"}), look = new CSSStyleSheet();  // closed, so the page can't reach in
+    look.replaceSync(`* { box-sizing: border-box; } .all { position: relative; font: 500 13.5px/1.35 "Avenir Next", system-ui, sans-serif; color: #151a30; } button { font: inherit; color: inherit; cursor: pointer; border: 0; padding: 0; background: none; } :focus-visible { outline: 3px solid #ffc928; outline-offset: 1px; }
+      .tab { display: flex; height: 48px; min-width: ${WIDE}px; border-radius: 24px 0 0 24px; background: #fff; box-shadow: 0 2px 14px #131c5640; overflow: hidden; } .face { position: relative; display: grid; place-items: center; width: ${WIDE}px; } .face:has(iframe:focus) { box-shadow: inset 0 0 0 3px #ffc928; border-radius: 24px 0 0 24px; } svg { display: block; width: 32px; height: 32px; } iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+      .grip { display: grid; place-items: center; width: 0; background: #e7ecf9; cursor: grab; touch-action: none; transition: width .15s; } .grip::before { content: ""; width: 7px; height: 17px; background: radial-gradient(circle, #8b95b8 1.2px, transparent 1.6px) 0 0 / 6px 6px; } :is(.all:hover, .over) .grip, .grip:focus-visible, .grip.held { width: 18px; } .grip.held { cursor: grabbing; }
+      .shut { position: absolute; z-index: 1; top: -7px; left: -7px; width: 21px; height: 21px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px #131c5659; display: grid; place-items: center; opacity: 0; } .shut svg { width: 9px; height: 9px; } :is(.all:hover, .over) .shut, .shut:focus-visible, .off:focus-within .shut { opacity: 1; }
+      .menu { position: absolute; top: 14px; right: calc(100% - 14px); padding-top: 4px; visibility: hidden; opacity: 0; transition: opacity .12s; } .off:hover .menu, .off:focus-within .menu { visibility: visible; opacity: 1; } .menu div { width: max-content; padding: 5px; border-radius: 12px; background: #fff; box-shadow: 0 6px 24px #131c5640; } .menu button { display: block; width: 100%; padding: 9px 12px; border-radius: 8px; text-align: left; } .menu button:hover, .menu button:focus-visible { background: #e7ecf9; color: #1d2a78; }
+      p { position: absolute; right: calc(100% + 14px); top: 0; width: 240px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff; box-shadow: 0 6px 24px #131c5640; font-size: 12.5px; }`);
     root.adoptedStyleSheets = [look];
-    root.append(el("div", {}, el("button", {className: "open", title: "Open Selvedge", ariaLabel: "Open Selvedge", onclick: async e => { if (!e.isTrusted) return; const opened = send({open: true}); set(true); if (!(await Promise.race([opened, new Promise(r => setTimeout(r, 4000))]))?.panel) { lost = true; set(false); } }, innerHTML: LOGO}),
-      el("button", {className: "shut", title: "Hide on this page", ariaLabel: "Hide Selvedge on this page", onclick: () => { shut = true; draw(); }}, "×"),
-      // Chrome can leave an extension half-loaded after an update, and then a press would do nothing at all.
-      ...(lost ? [el("p", {role: "alert"}, "Chrome didn't open Selvedge. Press reload on Selvedge in chrome://extensions, then reload this page. If that doesn't help, restart Chrome.")] : [])));
+    const hide = (text, what) => el("button", {type: "button", textContent: text, onclick: what}), keep = more => { Object.assign(saved, more); chrome.storage.local.set(more).catch(() => {}); draw(); };
+    const grip = el("button", {className: "grip", type: "button", title: "Drag to move", ariaLabel: "Move Selvedge's logo up or down with the arrow keys"}), moveTo = y => { saved.top = Math.round(Math.max(12, Math.min(y, innerHeight - 170))); place(); };
+    let from = null;
+    grip.onpointerdown = e => { from = e.clientY - topAt(); grip.setPointerCapture(e.pointerId); grip.classList.add("held"); };
+    grip.onpointermove = e => { if (from !== null) moveTo(e.clientY - from); };
+    grip.onpointerup = grip.onpointercancel = () => { from = null; grip.classList.remove("held"); keep({top: saved.top}); };
+    grip.onkeydown = e => { const by = {ArrowUp: -24, ArrowDown: 24}[e.key]; if (by) { e.preventDefault(); moveTo(topAt() + by); keep({top: saved.top}); } };
+    const all = el("div", {className: "all"}, el("div", {className: "tab"}, el("div", {className: "face", innerHTML: LOGO}, el("iframe", {src: chrome.runtime.getURL("logo.html"), title: "Open Selvedge"})), grip),
+      el("div", {className: "off"}, el("button", {className: "shut", type: "button", ariaLabel: "Hide Selvedge", innerHTML: '<svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg>'}),
+        el("div", {className: "menu"}, el("div", {}, hide("Hide until next visit", () => { shut = true; draw(); }), hide("Hide on this site", () => keep({hidden: [...(saved.hidden || []), location.hostname]})), hide("Hide on all sites", () => keep({off: true}))))),
+      ...(lost ? [el("p", {role: "alert"}, "Chrome didn't open Selvedge. Click its icon in Chrome's toolbar instead, or restart Chrome.")] : []));
+    let left; over = on => { clearTimeout(left); if (on) all.classList.add("over"); else left = setTimeout(() => all.classList.remove("over"), 250); };
+    root.append(all);
     document.documentElement.append(host);
     host.popover = "manual"; host.showPopover?.(); place();  // above everything else on the page
   }
@@ -71,12 +86,12 @@
     if (document.hidden) return;
     const was = now?.key; now = look();
     if (now?.key === was && !again && (!host || host.isConnected)) return place();  // Greenhouse redraws its whole page once, and the logo goes with it
-    if (now || was) panel = !!(await send({page: now}))?.panel;
+    if (now || was) panel = !!(await send({beside: now}))?.panel;  // only the panel answers this
     draw();
   }
-  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m.ask) reply(look()); if ("panel" in m) set(m.panel); });
-  chrome.storage?.local.get("off").then(s => { off = !!s.off; draw(); });
-  chrome.storage?.onChanged.addListener(c => { if (c.off) { off = !!c.off.newValue; draw(); } });
+  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m.ask) reply(look()); if ("panel" in m) set(m.panel); if ("over" in m) over(m.over); if (m.lost) { lost = true; draw(); } });
+  chrome.storage?.local.get(["off", "hidden", "top"]).then(s => { saved = s; draw(); });
+  chrome.storage?.onChanged.addListener(c => { for (const k in c) saved[k] = c[k].newValue; draw(); });
   document.addEventListener("visibilitychange", () => check(true));
   let sized; addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => check(true), 250); });  // opening or closing the panel changes the page's width, however it was done
   const timer = setInterval(check, 1500);  // these sites change page without loading a new one
