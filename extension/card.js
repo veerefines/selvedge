@@ -1,5 +1,5 @@
-// Runs on every page, to tell whether it's about a job. That's worked out here, and nothing about the page leaves it. On a job page it
-// shows a small card with one button. Only pressing that lets the panel read the page.
+// Runs on every page, to tell whether it's about a job. That's worked out here, and nothing about any other page leaves it. On a job page it
+// shows Selvedge's small logo at the edge, which opens the panel. While the panel is open, it reads the job page to say which job it is.
 (() => {
   if (globalThis.selvedgePage || !/html/.test(document.contentType)) return;
   // Where employers take applications. Some of these also run payroll and the like, so those need the right path too.
@@ -29,38 +29,50 @@
   globalThis.selvedgeTrusts = (at = location) => !at.ancestorOrigins.length || [...at.ancestorOrigins].every(o => o === at.origin) || SITES.test(at.hostname + at.pathname + at.search);
   if (self !== top) return;
 
-  const SAY = {create: ["This employer needs an account", "Create account & autofill"], signIn: ["Sign in to apply", "Sign in & autofill"], form: ["Application form", "Autofill"], posting: ["Job posting", "Tailor my resume"]};
-  const el = (tag, text, more = {}) => Object.assign(document.createElement(tag), {textContent: text, ...more});
-  let host = null, now = null, shut = false, panel = false;
+  const el = (tag, more = {}, ...kids) => { const e = Object.assign(document.createElement(tag), more); e.append(...kids); return e; };
+  let host = null, now = null, shut = false, panel = false, off = false;  // off: turned off in Settings
   const send = message => chrome.runtime.sendMessage(message).catch(() => {});
+  const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Selvedge" width="32" height="32" viewBox="0 0 16 16"><style>@media (max-width: 20px){.ruler{display:none}}</style><rect width="16" height="16" rx="3.5" fill="#1D2A78"/><path fill="#FFFFFF" fill-rule="evenodd" d="M3.16 7.05L3.38 5.1L7.61 3.25L11.11 3.68L12.5 4.75L12.86 5.65Q12.82 6.16 12.29 6.16H9.99C9.61 5.48 8.93 5.11 8 5.11C6.59 5.11 6.32 6.14 7.54 6.47C9.72 7.06 13 7.26 13 10.29C13 12.57 10.72 14 8.05 14C5.25 14 3 12.79 3 10.72Q3 10 3.6 10H6.06Q6.59 11.14 8.07 11.14C9.5 11.14 9.62 10.08 8.45 9.76C6.41 9.2 3.84 9.22 3.16 7.05Z"/><path fill="#FFC928" fill-rule="evenodd" d="M3.16 7.05C2.37 4.2 4.64 2 8.02 2C10.95 2 13.05 3.44 12.86 5.65C9.91 3.94 4.01 3.55 3.16 7.05Z"/><path fill="#1D2A78" fill-rule="evenodd" class="ruler" d="M5.15 3.34L5.9 3.08L6.28 4.28L5.53 4.54ZM7.6 2.55H8.4V3.98H7.6ZM10.22 3.05L10.97 3.28L10.55 4.57L9.8 4.34Z"/></svg>`, WIDE = 52;  // drawn here, since a page can't load it from the extension
+  // Room for whatever else sits at this edge, such as another extension's panel. Its own parts are looked at, since the outer box is often empty.
+  function aside() {
+    let right = 0;
+    for (let n = 0; n < 3; n++) {
+      const x = innerWidth - right - WIDE / 2;
+      const taken = [200, 224, 247].map(y => { let hit = document.elementsFromPoint(x, y).find(e => e !== host);
+        for (let inner; hit?.shadowRoot && (inner = hit.shadowRoot.elementsFromPoint(x, y).find(e => e.getRootNode() === hit.shadowRoot)); ) hit = inner;
+        for (; hit; hit = hit.parentElement || hit.getRootNode().host) if (getComputedStyle(hit).position === "fixed") { const r = hit.getBoundingClientRect(); if (r.width && r.width < innerWidth * .6 && r.right > innerWidth - right - WIDE) return innerWidth - r.left; }
+        return 0; });
+      const most = Math.max(...taken); if (most <= right) break; right = most + 6;
+    }
+    return right;
+  }
+  const place = () => host?.style.setProperty("inset", `200px ${aside()}px auto auto`, "important");
   function draw() {
     host?.remove(); host = null;
-    if (!now || shut || panel) return;
+    if (!now || shut || panel || off) return;
     host = document.createElement("div");
-    for (const [k, v] of Object.entries({all: "initial", position: "fixed", inset: "88px 16px auto auto", margin: "0", padding: "0", border: "0", background: "none", overflow: "visible", "z-index": "2147483647"})) host.style.setProperty(k, v, "important");
-    const root = host.attachShadow({mode: "closed"}), look = new CSSStyleSheet();  // closed, so the page can't press the button or read the card
-    look.replaceSync(`section { width: 248px; box-sizing: border-box; padding: 10px 12px 12px; border-radius: 14px; background: #fff; color: #151a30; border: 1px solid #dfe4f5; font: 12.5px/1.4 "Avenir Next", Avenir, system-ui, sans-serif; box-shadow: 0 8px 30px #0005; }
-      header { display: flex; align-items: center; } b { font-size: 14px; } p { margin: 0 0 9px; color: #4d5678; } button { font: inherit; cursor: pointer; border: 0; } :focus-visible { outline: 3px solid #1d2a78; outline-offset: 2px; }
-      .go { width: 100%; padding: 9px; border-radius: 10px; background: #ffc928; color: #151a30; font-weight: 700; font-size: 14px; } .go:hover { filter: brightness(1.06); } .shut { margin-left: auto; background: none; color: #4d5678; font-size: 20px; line-height: 1; padding: 4px 6px; }`);
+    for (const [k, v] of Object.entries({all: "initial", position: "fixed", margin: "0", padding: "0", border: "0", background: "none", overflow: "visible", "z-index": "2147483647"})) host.style.setProperty(k, v, "important");
+    const root = host.attachShadow({mode: "closed"}), look = new CSSStyleSheet();  // closed, so the page can't press the button
+    look.replaceSync(`div { position: relative; width: ${WIDE}px; } button { font: inherit; cursor: pointer; border: 0; padding: 0; } :focus-visible { outline: 3px solid #ffc928; outline-offset: 2px; }
+      .open { display: grid; place-items: center; width: ${WIDE}px; height: 48px; border-radius: 14px 0 0 14px; background: #fff; border: 1px solid #dfe4f5; border-right: 0; box-shadow: 0 3px 14px #0004; } .open:hover { background: #fff6d6; } svg { display: block; width: 30px; height: 30px; }
+      .shut { position: absolute; top: -9px; left: -9px; width: 22px; height: 22px; border-radius: 50%; background: #1d2a78; color: #fff; font: 700 14px/1 system-ui, sans-serif; opacity: 0; } div:hover .shut, .shut:focus-visible { opacity: 1; }`);
     root.adoptedStyleSheets = [look];
-    const card = el("section", ""), top = el("header", ""), [what, does] = SAY[now.kind];
-    card.setAttribute("aria-label", "Selvedge"); top.append(el("b", "Selvedge"), el("button", "×", {className: "shut", ariaLabel: "Hide Selvedge on this page", onclick: () => { shut = true; draw(); }}));
-    card.append(top, el("p", what), el("button", does, {className: "go", onclick: e => {
-      // Only a real press on a card that can be seen, so a page can't trick a press out of someone or make one itself.
-      if (!e.isTrusted || !host.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) || e.detail && document.elementFromPoint(e.clientX, e.clientY) !== host) return;
-      send({press: now.kind}); }}));
-    root.append(card); document.documentElement.append(host);
-    host.popover = "manual"; host.showPopover?.();  // above everything else on the page
+    root.append(el("div", {}, el("button", {className: "open", title: "Open Selvedge", ariaLabel: "Open Selvedge", onclick: e => { if (e.isTrusted) send({open: true}); }, innerHTML: LOGO}),
+      el("button", {className: "shut", title: "Hide on this page", ariaLabel: "Hide Selvedge on this page", onclick: () => { shut = true; draw(); }}, "×")));
+    document.documentElement.append(host);
+    host.popover = "manual"; host.showPopover?.(); place();  // above everything else on the page
   }
   async function check(again) {
     if (!chrome.runtime?.id) { clearInterval(timer); host?.remove(); return; }  // the extension was reloaded, and this copy can't reach it any more
     if (document.hidden) return;
     const was = now?.key; now = look();
-    if (now?.key === was && !again && (!host || host.isConnected)) return;  // Greenhouse redraws its whole page once, and the card goes with it
+    if (now?.key === was && !again && (!host || host.isConnected)) return place();  // Greenhouse redraws its whole page once, and the logo goes with it
     if (now || was) panel = !!(await send({page: now}))?.panel;
     draw();
   }
   chrome.runtime.onMessage.addListener((m, _, reply) => { if (m.ask) reply(look()); if ("panel" in m) { panel = m.panel; draw(); } });
+  chrome.storage?.local.get("off").then(s => { off = !!s.off; draw(); });
+  chrome.storage?.onChanged.addListener(c => { if (c.off) { off = !!c.off.newValue; draw(); } });
   document.addEventListener("visibilitychange", () => check(true));
   const timer = setInterval(check, 1500);  // these sites change page without loading a new one
   check();

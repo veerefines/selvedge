@@ -1,6 +1,6 @@
 // Runs in the page, and only after you press a button to fill it in. It lists the questions, and puts in your saved answers.
-// It leaves alone whatever already has one, except a country that isn't yours, and never sends an application.
-// It can also make your account, sign in, and go to Workday's next step, when you press the button that says so.
+// It leaves alone whatever already has one, except a country that isn't yours.
+// It can also make your account, sign in, go to the next step and send the application, each only when you press the button that says so.
 globalThis.selvedge ??= (() => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), tidy = t => t.replace(/[*✱]/g, " ").replace(/\s+/g, " ").trim(), same = t => tidy(t).replace(/’/g, "'").toLowerCase();
   const all = (what, root = document) => [...root.querySelectorAll(what), ...[...root.querySelectorAll("*")].filter(e => e.shadowRoot).flatMap(e => all(what, e.shadowRoot))];
@@ -33,6 +33,18 @@ globalThis.selvedge ??= (() => {
     if (/^(month|day|year)$/i.test(t)) { const box = el.closest("fieldset, [data-automation-id^=formField]"), name = box && words(box.querySelector("legend, label") || document.createElement("i")); if (name && name !== t) t = `${name} ${t}`; }
     return t && block(el) + t;
   }
+  // Whether the form says a question has to be answered, and any small print under it.
+  const star = e => /[*✱]|\(required\)/i.test(e.innerText) || /(^|[_-])required/i.test(e.className);
+  function needed(el) {
+    if (el.required || el.getAttribute("aria-required") === "true") return true;
+    const several = /radio|checkbox|file/.test(el.type || el.role), same = x => x === el || el.name && x.name === el.name || up(el, 1).contains(x);
+    if (!several) { const names = [...(el.labels || []), ...byId(el, el.getAttribute("aria-labelledby"))]; if (names.length) return names.some(star); }
+    // The question's own name is further out, past the choices or the Attach button.
+    for (let box = el.parentElement, n = 0; box && n < 8 && all("input:not([type=hidden]), select, textarea", box).every(same); box = box.parentElement, n++)
+      if (star(box) || [...box.querySelectorAll("label, legend")].some(e => star(e) && !(e.control && same(e.control) && el.type === "checkbox"))) return true;
+    return false;
+  }
+  const hint = el => byId(el, el.getAttribute("aria-describedby")).filter(seen).map(e => tidy(e.innerText)).join(" ").slice(0, 300);
   // The button often only says "Attach", with what to attach further out.
   function fileLabel(el) {
     const what = /resume|résumé|\bcv\b|cover|transcript|portfolio/i;
@@ -125,17 +137,22 @@ globalThis.selvedge ??= (() => {
         if (tidy(el.innerText) !== "Yes" || two.length !== 2 || tidy(two[1].innerText) !== "No" || !seen(el)) continue;
         two.forEach(b => done.add(b)); el.parentElement.querySelectorAll("input").forEach(i => done.add(i));
         const on = b => b.getAttribute("aria-pressed") === "true" || /active|selected/i.test(b.className);
-        add(el, "choice", around(two), {options: ["Yes", "No"], empty: () => !two.some(on), fill: async v => { two[v === "Yes" ? 0 : 1].click(); await wait(30); return true; }});
+        let hit = false; two.forEach(b => b.addEventListener("click", () => { hit = true; }));  // some sites only show the choice by colour
+        add(el, "choice", around(two), {options: ["Yes", "No"], empty: () => !hit && !two.some(on), fill: async v => { two[v === "Yes" ? 0 : 1].click(); await wait(30); return true; }});
         continue;
       }
       if (!seen(el)) continue;
       add(el, ["number", "date"].includes(kind) ? kind : ["month", "week", "time", "datetime-local"].includes(kind) ? "tick" : "text", label(el), {max: el.maxLength > 0 ? el.maxLength : 0, long: el.matches("textarea"),
         empty: () => !el.value.trim(), fill: async v => { el.focus({preventScroll: true}); put(el, v); el.blur(); return el.value === v || el.value.replace(/\D/g, "") === v.replace(/\D/g, "") && /\d/.test(v); }});
     }
-    return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, now: f.now || "", auto: (f.el.autocomplete || "").split(" ").pop()})).filter(f => f.now || fields[f.id].empty()),
+    const main = form(), stray = f => main && f.el.form && f.el.form !== main && fields.filter(x => x.el.form === f.el.form).length < 3 && fields.filter(x => x.el.form === main).length > 3;
+    fields = fields.filter(f => !stray(f));  // a newsletter or a search box beside the application
+    return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, now: f.now || "", auto: (f.el.autocomplete || "").split(" ").pop(), hint: hint(f.el), required: needed(f.el), on: !f.empty()})),
       step: step(), errors: wrong(), lists: ["Work Experience", "Education"].map(name => ({name, have: blocks(name), add: !!adder(name)})).filter(l => l.add),
       frames: [...document.querySelectorAll("iframe")].filter(f => seen(f) && f.offsetHeight > 250 && /^https:/.test(f.src) && new URL(f.src).origin !== location.origin).map(f => f.src)};
   }
+  // Which questions have an answer now, wherever it was typed.
+  const state = () => fields.map(f => { try { return f.el.isConnected && !f.empty(); } catch { return false; } });
   async function fill(answers) {
     const out = [];
     for (const {id, value, near, change} of answers) {
@@ -161,8 +178,18 @@ globalThis.selvedge ??= (() => {
   const presser = kind => auto(kind === "create" ? "createAccountSubmitButton" : "signInSubmitButton") || [secrets()[0]?.form, document].filter(Boolean).flatMap(r => all("button, input[type=submit], input[type=button], a[role=button], [role=button]", r)).find(b => seen(b) && !b.closest("header, nav") && says[kind].test(tidy(b.value || b.innerText || "")));
   const consent = () => auto("createAccountCheckbox") || (!WORKDAY && secrets().length > 1 ? all("input[type=checkbox]").filter(c => c.form === secrets()[0].form && /\b(agree|accept|consent|acknowledge)\b|terms of/i.test(part(c)) && !/news|notif|market|offers|text message|\bsms\b/i.test(part(c))).find((c, _, them) => them.length === 1) : null);
   const terms = () => consent() ? part(consent()) || "I agree to the terms" : "";
-  const step = () => !WORKDAY ? secrets().length > 1 || secrets()[0]?.autocomplete === "new-password" ? {kind: "create", terms: terms()} : secrets().length ? {kind: "signIn"} : null
-    : auto("createAccountSubmitButton") ? {kind: "create", terms: terms(), signIn: !!auto("signInLink")} : auto("signInSubmitButton") ? {kind: "signIn"} : next() ? {kind: "next"} : footer() ? {kind: "last"} : null;
+  // Everywhere else the buttons are told by their words, and only count inside the form the questions are in, so a newsletter's Submit doesn't.
+  const form = () => { const forms = fields.map(f => f.el.isConnected && f.el.form).filter(Boolean); return forms.sort((a, b) => forms.filter(f => f === b).length - forms.filter(f => f === a).length)[0] || null; };
+  const says_ = b => tidy(b.value && b.matches("input") ? b.value : b.innerText || b.getAttribute("aria-label") || "");
+  const pressable = () => fields.length ? all("button, input[type=submit], input[type=button], [role=button]").filter(b => seen(b) && !b.closest("header, nav, footer:not(form footer), [role=dialog][aria-label*=cookie i]") && (!form() || form().contains(b) || b.form === form() || !b.form && b.type !== "submit")) : [];
+  const SEND = /^(submit|send)( (my|your|this|the))?( job)?( application)?$/i, ON = /^(next|continue|save (and|&) (continue|next)|next step|review( (my|your))?( application)?|proceed)$/i;
+  const sender = () => { if (WORKDAY) { const b = footer(); return b && SEND.test(says_(b)) ? b : null; }
+    const them = pressable(); return them.find(b => SEND.test(says_(b)) && /application/i.test(says_(b))) || them.find(b => SEND.test(says_(b))) || them.find(b => form() && b.type === "submit" && b.form === form() && /^apply( now)?$/i.test(says_(b))) || null; };
+  const onward = () => pressable().find(b => ON.test(says_(b))) || null;
+  // Whether the page says an application went through. The words have to thank you or say it was received, not just talk about applying.
+  const thanks = () => /thank(s| you)[^.!]{0,30} for (applying|submitting|your (application|submission|interest))|application (has been |was |is )?(successfully )?(submitted|received|sent)\b|(received|submitted) your application|successfully applied/i.test((document.body?.innerText || "").slice(0, 6000).replace(/\s+/g, " "));
+  const step = () => !WORKDAY ? secrets().length > 1 || secrets()[0]?.autocomplete === "new-password" ? {kind: "create", terms: terms()} : secrets().length && !(sender() && !presser("signIn")) ? {kind: "signIn"} : sender() ? {kind: "send"} : onward() ? {kind: "next"} : null
+    : auto("createAccountSubmitButton") ? {kind: "create", terms: terms(), signIn: !!auto("signInLink")} : auto("signInSubmitButton") ? {kind: "signIn"} : next() ? {kind: "next"} : sender() ? {kind: "send"} : footer() ? {kind: "last"} : null;
   const group = name => all("[role=group]").find(g => byId(g, g.getAttribute("aria-labelledby")).some(e => same(e.innerText) === same(name)));
   const blocks = name => all("[role=group]").filter(g => byId(g, g.getAttribute("aria-labelledby")).some(e => new RegExp(`^${name} \\d+$`, "i").test(tidy(e.innerText)))).length;
   const adder = name => group(name) && [...group(name).querySelectorAll("button")].filter(b => /^add( another)?$/i.test(tidy(b.innerText))).pop();
@@ -180,14 +207,26 @@ globalThis.selvedge ??= (() => {
   // agreed: the terms shown beside the button that was pressed. Anything else on the page isn't accepted.
   async function go(kind, agreed = "") {
     const was = step(), at = () => [location.href, step()?.kind, all("h2, [aria-current=step]").map(e => e.innerText).join()].join("|"), here = at();
-    const button = kind === "toSignIn" ? auto("signInLink") : was?.kind !== kind ? null : kind === "next" ? next() : presser(kind);
+    const button = kind === "toSignIn" ? auto("signInLink") : was?.kind !== kind ? null : kind === "next" ? (WORKDAY ? next() : onward()) : kind === "send" ? sender() : presser(kind);
     if (!button) return {moved: false, errors: ["Its button wasn't found. Press it on the page."]};
+    if (button.disabled || button.getAttribute("aria-disabled") === "true") return {moved: false, errors: ["Its button is still off, so something on the page needs an answer first."]};
+    const thanked = thanks();
     const tick = kind === "create" && consent();
     if (tick && !tick.checked && agreed === terms()) { tick.click(); await wait(50); }
     ([...button.parentElement.children].find(b => b.dataset.automationId === "click_filter") || button).click();  // only its own cover, never the one over another button
     const before = wrong().join();
-    for (let n = 0; n < 60; n++) { await wait(250); if (at() !== here) { await wait(1500); return {moved: true, errors: []}; } if (n > 5 && wrong().length && (n > 20 || wrong().join() !== before)) break; }
+    for (let n = 0; n < 60; n++) { await wait(250); if (at() !== here || kind === "send" && !thanked && thanks()) { await wait(1500); return {moved: true, errors: []}; } if (n > 5 && wrong().length && (n > 20 || wrong().join() !== before)) break; }
     return {moved: false, errors: wrong()};
   }
-  return {scan, fill, show, grow, account, go};
+  // Opens the application from its posting. An address is handed back for the panel to open, since a page can't open a new tab without a real press.
+  // again: this page's Apply was pressed already, so only the choice that comes after it is. A button in a form with boxes would send it, so those are left alone.
+  async function apply(again) {
+    const asks = f => f && [...f.elements].some(e => e.matches("input:not([type=hidden], [type=submit], [type=button]), select, textarea"));
+    const them = all("a[href], button, [role=button]").filter(b => seen(b) && !b.closest("[aria-hidden=true]") && !(!b.matches("a[href]") && asks(b.form || b.closest("form")))), named = says => them.find(b => says.test(says_(b)));
+    const b = auto("applyManually") || named(/^apply manually$/i) || !again && (auto("adventureButton") || named(/^(apply( now| here| online| today)?|apply (for|to) (this|the) (job|role|position)|start( (my|your|an?))? application|i[’']?m interested)$/i));
+    if (!b) return null;
+    if (b.matches("a[href]") && /^https:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]) return {url: b.href};
+    b.click(); return {pressed: true};
+  }
+  return {thanks, scan, state, fill, show, grow, account, go, apply};
 })();

@@ -42,6 +42,28 @@ PLAIN = {k: re.compile(v) for k, v in {
     "linkedin": r"(your )?linkedin( (profile|url|profile url|profile link))?", "github": r"(your )?github( (profile|url|profile url|link))?",
     "website": r"(personal )?(website|portfolio)( url| link)?|other website|portfolio website", "pronouns": r"(your )?pronouns"}.items()}
 AUTO = {"given-name": "first", "family-name": "last", "name": "full", "email": "email", "tel": "phone", "street-address": "street", "address-line1": "street", "postal-code": "zip"}
+# Questions there to catch software, or to ask about it. Those are for the person applying, so nothing is ever filled in, not even a saved answer.
+_WHO = r"(?:an? )?(?:a\.?i\.?|llm|(?:large )?language model|(?:chat ?|ro)?bot|automated (?:system|tool|program)|automation|chatgpt|claude|human(?: being)?|real person)s?(?: (?:agent|assistant|model|tool|system|bot)s?)?"
+_PICK = r"(?:select|choose|pick|mark|type|enter|write|answer|respond|reply|put|include|leave|skip)"
+TRAP = re.compile("|".join((
+    rf"\b(?:if|when) (?:you(?:'re| are)|this is|reading this as) {_WHO}(?:\s*[,.:;!?)]|\s+(?:please|then|and|or|reading|filling|completing|{_PICK})\b|\s*$)",
+    rf"\bare you {_WHO}\s*(?:\?|\*|$|or\b)", rf"^\W*(?:note (?:to|for) |attention,? )?(?:all )?{_WHO}(?: reading this)?\s*[:,]\s*(?:please )?{_PICK}\b",
+    rf"\b{_WHO} (?:should|must|need to|have to|please) {_PICK}\b", r"\b(?:prove|confirm|verify|show|check|ensure|make sure)\b.{0,30}\b(?:human|real person|paying attention)\b",
+    r"\bnot a (?:ro)?bot\b", r"\battention check\b", r"\bignore (?:all |any |the |your )*(?:previous|prior|above|earlier) instructions\b",
+    r"\b(?:a\.?i\.?|chatgpt|llms?|automation|autofill)\b.{0,60}\b(?:this|your) (?:job )?application\b", r"\b(?:what(?:'s| is)|solve|calculate) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten) ?(?:\+|plus|minus|times|[-x*])")))
+_ORDINARY = {"yes", "no", "other", "none", "n/a", "na", "not applicable", "one", "all", "all that apply"}
+
+
+def trap(field):
+    said = " ".join(f"{field['label']} {field.get('hint', '')}".replace("’", "'").casefold().split())
+    if TRAP.search(said):
+        return True
+    # "Please choose Banana from this list": the question gives its own answer away
+    told = {t for t in re.findall(rf"\b(?:select|choose|pick|mark) (?:the (?:option|answer|word) )?[\"'“‘]?([^\"'”’.,;:!?()]+)", said)}
+    return any(tidy(o) not in _ORDINARY and len(tidy(o)) > 1 and any(re.match(re.escape(tidy(o)) + r"(?!\w)", t) for t in told) for o in field["options"])
+
+
+FOR_A_PERSON = "(for a person)"  # what Claude says instead of a key when it spots one of these
 TYPES = ("text", "number", "date", "choice", "search", "file", "tick")
 
 
@@ -104,7 +126,10 @@ def accepts(field, value):
 
 
 def match(fields, saved, ask):
-    """[{"id", "value", "key", "from", "near"}] for the fields an answer was found for, with "guess" if Claude matched it. ask(questions, answers) is Claude, called only if something's left."""
+    """[{"id", "value", "key", "from", "near"}] for the fields an answer was found for, with "guess" if Claude matched it.
+    One that's there to catch software comes back as {"id", "yours": True} instead. ask(questions, answers) is Claude, called only if something's left."""
+    yours = [f["id"] for f in fields if trap(f)]
+    everything, fields = fields, [f for f in fields if f["id"] not in yours]
     have, found = known(saved), {}
     secret = {k for k in have if hidden(k, have)}
     if any(re.search(r"phone.*code|dial.*code", tidy(f["label"])) for f in fields) and "phone" in have:  # the code has a box of its own, and Workday refuses it in both
@@ -118,18 +143,22 @@ def match(fields, saved, ask):
     # shortcut: a very long form is matched only this far, raise it if one is ever cut off
     left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["type"] not in ("file", "tick")][:80], 1)}
     if left and have:
-        questions = [{"field": n, "question": f["label"], **({"options": f["options"]} if f["options"] else {"kind": f["type"]})} for n, f in left.items()]
+        questions = [{"field": n, "question": f["label"], **({"note": f["hint"]} if f.get("hint") else {}), **({"options": f["options"]} if f["options"] else {"kind": f["type"]})} for n, f in left.items()]
         shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in secret else v["answer"][:300]} for k, v in have.items()]
         for p in ask(questions, shown):
             f = left.get(p["field"])
-            if not f or p["key"] not in have or f["id"] in found:
+            if f and p["key"] == FOR_A_PERSON:
+                yours.append(f["id"])
+                found.pop(f["id"], None)
+                continue
+            if not f or p["key"] not in have or f["id"] in found or f["id"] in yours:
                 continue
             private = p["key"] in secret
             value = p["option"] if f["options"] and not private and p["option"] in f["options"] else accepts(f, have[p["key"]]["answer"])
             if value:
                 found[f["id"]] = {"id": f["id"], "value": value, "from": p["key"], "guess": True}
     near = (have.get("state") or have.get("country") or {}).get("answer", "")  # tells two cities with one name apart
-    return [{**found[f["id"]], "key": found[f["id"]]["from"], "from": have[found[f["id"]]["from"]], "near": near if found[f["id"]]["from"] == "city" else ""} for f in fields if f["id"] in found]
+    return [{"id": f["id"], "yours": True} for f in everything if f["id"] in yours] + [{**found[f["id"]], "key": found[f["id"]]["from"], "from": have[found[f["id"]]["from"]], "near": near if found[f["id"]]["from"] == "city" else ""} for f in fields if f["id"] in found]
 
 
 def checked(sent):
@@ -139,5 +168,5 @@ def checked(sent):
         if isinstance(f, dict) and f.get("type") in TYPES and str(f.get("label", "")).strip():
             options = f.get("options") if isinstance(f.get("options"), list) else []
             out.append({"id": str(f.get("id", ""))[:100], "type": f["type"], "label": " ".join(str(f["label"]).split())[:600], "auto": str(f.get("auto", ""))[:40],
-                        "options": [str(o)[:300] for o in options[:300]], "now": str(f.get("now", ""))[:300], "max": f["max"] if isinstance(f.get("max"), int) and f["max"] > 0 else 0})
+                        "options": [str(o)[:300] for o in options[:300]], "now": str(f.get("now", ""))[:300], "hint": " ".join(str(f.get("hint", "")).split())[:300], "max": f["max"] if isinstance(f.get("max"), int) and f["max"] > 0 else 0})
     return out
