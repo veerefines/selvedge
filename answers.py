@@ -79,11 +79,17 @@ def known(saved):
     return out | history(saved) | {o["id"]: {"question": o["question"], "answer": o["answer"], "private": o.get("private", False)} for o in saved.get("own", []) if o["answer"]}
 
 
+def _bare(text):
+    """Without what can differ between two ways of writing one phone number, email or name."""
+    digits = re.sub(r"\D", "", text)
+    return digits[-10:] if len(digits) > 6 and not re.search(r"[a-z]", text, re.I) else tidy(text)
+
+
 def hidden(key, have):
     """Whether Claude is only told this answer exists. The user's own questions can hold a name or an email too."""
     own, private = have[key], (*PRIVATE, "full")
     return (key in private or own.get("private", False) or any(PLAIN[k].fullmatch(tidy(own["question"])) for k in private if k in PLAIN)
-            or own["answer"] in [have[k]["answer"] for k in private if k in have])
+            or _bare(own["answer"]) in [_bare(have[k]["answer"]) for k in private if k in have])
 
 
 def accepts(field, value):
@@ -100,6 +106,7 @@ def accepts(field, value):
 def match(fields, saved, ask):
     """[{"id", "value", "key", "from", "near"}] for the fields an answer was found for, with "guess" if Claude matched it. ask(questions, answers) is Claude, called only if something's left."""
     have, found = known(saved), {}
+    secret = {k for k in have if hidden(k, have)}
     if any(re.search(r"phone.*code|dial.*code", tidy(f["label"])) for f in fields) and "phone" in have:  # the code has a box of its own, and Workday refuses it in both
         have["phone"]["answer"] = re.sub(r"^\+(1(?=[ (.-]*\d{3}[ ).-]*\d{3}[ .-]*\d{4}$)|\d{1,3}(?=[ (.-]))[ .-]*", "", have["phone"]["answer"])
     said = {tidy(v["question"]): k for k, v in have.items()}
@@ -112,12 +119,12 @@ def match(fields, saved, ask):
     left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["type"] not in ("file", "tick")][:80], 1)}
     if left and have:
         questions = [{"field": n, "question": f["label"], **({"options": f["options"]} if f["options"] else {"kind": f["type"]})} for n, f in left.items()]
-        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if hidden(k, have) else v["answer"][:300]} for k, v in have.items()]
+        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in secret else v["answer"][:300]} for k, v in have.items()]
         for p in ask(questions, shown):
             f = left.get(p["field"])
             if not f or p["key"] not in have or f["id"] in found:
                 continue
-            private = hidden(p["key"], have)
+            private = p["key"] in secret
             value = p["option"] if f["options"] and not private and p["option"] in f["options"] else accepts(f, have[p["key"]]["answer"])
             if value:
                 found[f["id"]] = {"id": f["id"], "value": value, "from": p["key"], "guess": True}

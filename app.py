@@ -918,7 +918,8 @@ def save_answer():
             if not mine:
                 kept["own"].append(mine := {"id": f"own-{secrets.token_hex(4)}"})
             mine.update(question=sent["question"], answer=sent["answer"])
-            if sent["like"] in (*answers.PRIVATE, "full"):  # a correction of an answer Claude isn't shown, so it isn't shown this either
+            have = answers.known(kept)
+            if sent["like"] == "full" or sent["like"] in answers.PRIVATE or sent["like"] in have and answers.hidden(sent["like"], have):  # a correction of an answer Claude isn't shown, so it isn't shown this either
                 mine["private"] = True
             kept["own"] = [o for o in kept["own"] if o["question"]]
         write(DATA / "answers.json", kept)
