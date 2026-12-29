@@ -1021,7 +1021,11 @@ def usual_login():
         if secret:
             logins.keep(logins.USUAL, logins.USUAL_EMAIL, logins.fits(secret))
             kept[logins.USUAL] = {"email": logins.USUAL_EMAIL, "made": ""}
-        elif kept.pop(logins.USUAL, None):
+        elif logins.USUAL in kept:
+            old = logins.password(logins.USUAL, logins.USUAL_EMAIL)
+            for host in [h for h, v in kept.items() if not v.get("made") and logins.password(h, v["email"]) == old and h != logins.USUAL]:  # put on a form, but no account came of it
+                logins.forget(host, kept.pop(host)["email"])
+            kept.pop(logins.USUAL)
             logins.forget(logins.USUAL, logins.USUAL_EMAIL)
         write(DATA / "logins.json", kept)
     return jsonify(known_logins())

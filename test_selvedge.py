@@ -1417,7 +1417,10 @@ class Web(unittest.TestCase):
             self.assertNotEqual(early, "My-own1234")
             self.assertEqual([self.post("/api/logins", {"host": h}).json["usual"] for h in (fresh, "never.wd1.myworkdayjobs.com", made)], [True, True, False])
             self.assertFalse([p for p in app.DATA.rglob("*") if p.is_file() and "My-own1234" in p.read_text()])
-            self.assertEqual(self.post("/api/logins/usual", {"password": ""}).json["usual"], False)
+            self.post("/api/logins", {"host": "newer.wd1.myworkdayjobs.com", "made": True})
+            gone = self.post("/api/logins/usual", {"password": ""}).json  # an account that exists keeps it, and a form it was only put on doesn't
+            self.assertEqual((gone["usual"], fresh in gone["logins"], made in gone["logins"], "newer.wd1.myworkdayjobs.com" in gone["logins"]), (False, False, True, True))
+            self.assertNotEqual(self.post("/api/logins", {"host": fresh, "use": True, "make": True}).json["password"], "My-own1234")
             self.assertNotEqual(self.post("/api/logins", {"host": "last.wd1.myworkdayjobs.com", "use": True, "make": True}).json["password"], "My-own1234")
         self.assertEqual(self.post("/api/answers/jobs", {"items": [{"from": "Sept 2025"}]}).status_code, 422)
         for question, more in (("Name on your passport", {"like": "full"}), ("LinkedIn profile URL", {}), ("Best way to reach you", {})):
