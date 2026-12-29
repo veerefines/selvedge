@@ -177,7 +177,7 @@ Some forms have questions that check for software, such as "If you are an AI, ch
 
 It works on ordinary web forms. It has filled in Greenhouse and Lever forms and Workday's contact questions, and read the questions on Ashby. Making accounts, Workday's steps after that, and the Submit button were only tried on stand-ins, so check those closely. The Submit button and required questions were recognised on real Greenhouse, Lever and Ashby forms.
 
-If you added the extension before this, press its reload button in `chrome://extensions` once.
+If you added the extension before this, press its reload button in `chrome://extensions` once. If the logo then does nothing, restart Chrome.
 
 </details>
 
