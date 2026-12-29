@@ -378,7 +378,7 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 }
 @media (max-width: 480px) { .side { padding: 10px; gap: 8px 2px; } .side .gold { margin-left: auto; } .bg { font-size: 13.5px; padding: 6px 7px; gap: 0 4px; } }
 /* the browser extension's side panel */
-.inpanel .top, .inpanel [href="#settings"] { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
+.inpanel .top { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
 .inpanel .home { padding: 18px 12px 30px; } .inpanel .home h1 { font-size: 26px; margin-bottom: 16px; } .inpanel .slab textarea.long { min-height: 38vh; }
 .tuck { display: none; } .inpanel .tuck { display: flex; align-items: center; gap: 6px; background: none; color: #fff; padding: 6px; border-radius: 8px; font-size: 13.5px; } .tuck:hover { background: #ffffff1f; } .tuck span { display: none; }
 /* a side panel is narrow, so its text is smaller than a page's */
@@ -388,6 +388,12 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 /* autofill, in the extension's panel: light and compact, with the next step always in sight */
 .inpanel:has(.autofill) { background: #f3f5fc; } .inpanel:has(.autofill) .side { display: none; } .inpanel .autofill { background: none; border-radius: 0; padding: 14px 14px 40px; }
 .inpanel .autofill .where h1 { font-size: 15px; } .nextstep { position: sticky; top: 0; z-index: 2; background: #f3f5fc; padding: 8px 0 10px; } .nextstep > * + * { margin-top: 8px; } .inpanel .whole { width: 100%; padding: 10px 14px; font-size: 14px; }
+.jobcard .who { display: flex; gap: 10px; justify-content: space-between; align-items: start; } .jobcard .who > div:first-child { min-width: 0; overflow-wrap: anywhere; } .inpanel .jobcard h1 { font-size: 15px; line-height: 1.3; } .jobcard > * + * { margin-top: 6px; } .slip .ok { color: var(--good); font-weight: 600; } .jobcard .chips { margin-top: 8px; }
+.pill { flex: none; text-align: center; } .pill b { display: block; min-width: 58px; padding: 4px 10px; font-size: 14px; border-radius: 99px; border: 3px solid transparent; background: linear-gradient(#fff, #fff) padding-box, conic-gradient(var(--good) calc(var(--n) * 1%), var(--line) 0) border-box; } .pill span { font-size: 11px; color: var(--soft); }
+.bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; transition: width .3s; }
+.must { margin-left: 6px; font-size: 11px; font-weight: 600; color: #5c4300; background: #fff0c2; border-radius: 99px; padding: 1px 7px; white-space: nowrap; } li.done .must { display: none; } li.done > label::after, li.done.own > span::before { content: " ✓"; color: var(--good); font-weight: 700; } li.done.own > span::before { content: "✓ "; }
+.spin { display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--indigo); border-radius: 50%; animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+.sent { background: var(--mint); color: var(--good); border-radius: 14px; padding: 12px; } .sent b { font-size: 15px; } .slip > .small, .slip > .row, .slip > button { margin-top: 6px; }
 .tally { display: flex; justify-content: space-between; gap: 10px; } .tally .need, .tally .ok { border-radius: 99px; padding: 0 9px; font-size: 12px; font-weight: 600; background: #fff0c2; color: #5c4300; } .tally .ok { background: var(--mint); color: var(--good); }
 .slip { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; } .slip summary { display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13.5px; } .slip summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); } .slip[open] summary::after { transform: rotate(225deg); }
 .answer { padding: 8px 0 0; } .answer + .answer { margin-top: 8px; border-top: 1px solid var(--line); } .answer > label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; overflow-wrap: anywhere; } .answer select { width: 100%; } .answer input[readonly] { background: var(--mist); } .answer .row:not(:has(:not(:empty):not([hidden]))) { display: none; }
@@ -417,7 +423,6 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 "use strict";
 const $ = id => document.getElementById(id), main = $("main");
 const EXTENSION = "chrome-extension://aofpchklnbkoooecegijolokhcbfekjp";
-let copied = null;  // {url, text} of the page the browser extension was asked to read
 let state = {}, job = null, picked = new Set(), draftText = "", draftUrl = "", working = false, under = null, tab = "PDF", pane = "edits", swap, nagUntil = 0, fetchNow = false, reopen, sheet = null, woven = false, gone = null, sheetAt = 0, sheetBusy = null, drawSheet = null;
 const choices = {};  // what's ticked per job, until its suggestions change
 
@@ -526,6 +531,7 @@ async function run(message, task, on, unknown) {
 }
 // The page was opened again, or work was started somewhere else: wait for it here too.
 async function follow(id) {
+  if (job?.tailoring) return;  // watchJob has it
   if (working || !(await api(`/api/jobs/${id}/step`)).step || working || !onJob(id)) return;
   run("Selvedge is still working on this resume.", async () => {
     while ((making.step = (await api(`/api/jobs/${id}/step`)).step)) await new Promise(r => setTimeout(r, 2000));
@@ -608,7 +614,7 @@ const markOf = url => state.marks?.[url];
 const fits = {strong: "Strong match", part: "Partial match", weak: "Weak match", "": "Not rated"};
 const outOf = r => `${r.have.length} of ${r.have.length + r.missing.length} skills`;
 
-function newJob(note) {
+function newJob() {
   const was = gone; gone = null;  // the undo is offered once, right after deleting
   const go = h("button.gold", {"data-go": "", onclick: submit}), tape = h("i"), told = h("p", {role: "status"}), under = h("div.next");
   const box = h("textarea" + (draftText.length > 400 ? ".long" : ""), {id: "jd", value: draftText, placeholder: "Paste a link, or the whole job description",
@@ -628,17 +634,7 @@ function newJob(note) {
   function submit() {
     const text = box.value.trim();
     if (!text) return;
-    if (isLink(text) && copied?.url !== text) return viewListing(text);
-    if (isLink(text)) return run("Reading the job page.", async () => {
-      draftUrl = text;  // kept if the page can't be read, so a pasted description still has its link
-      let p;
-      try { p = await api("/api/posting", {url: text, text: copied.text}); }
-      catch (e) { if (!/closed or moved/.test(e.message)) { draftText = box.value = ""; } else draftUrl = ""; label(); throw e; }
-      draftText = `${p.role}${p.company && " at " + p.company}\n\n${p.description}`;
-      if (!/^#(new)?$/.test(location.hash || "#")) return;
-      newJob(p.exact ? "" : "This is the text from that link. Fix anything that's off, then tailor.");
-      whole = p.exact;
-    }).then(() => { if (whole) { whole = false; main.querySelector("[data-go]")?.click(); } });  // straight from the hiring system, so there's nothing to look over
+    if (isLink(text)) return viewListing(text);
     let made = false;
     run("Reading the job description.", async () => {
       job = await api("/api/jobs", {jd: text, url: draftUrl});
@@ -648,14 +644,13 @@ function newJob(note) {
       made = true;
     }).then(() => made && pipeline());
   }
-  let whole = false;
   named(""); main.className = "home";
-  const todo = h("div");
+  const todo = h("div"), back = h("div", {id: "runs", style: "color:var(--ink);margin-top:18px"});
   main.replaceChildren(h("h1", null, "Which job is next?"), h("div.errors", {style: "color:var(--ink);margin-bottom:14px"}),
     was && h("p.under.row", {role: "status"}, `Deleted ${was.role} at ${was.company}.`, h("button.text", {onclick: () => run("Bringing the job back.", async () => {
       await api(`/api/jobs/${was.id}/restore`, {}); sheetOld(); await refresh(); location.hash = "job/" + was.id; })}, "Undo")) || "",
-    note ? h("p.under", {role: "status"}, note) : "",
-    h("div.slab", null, h("div.tape", {"aria-hidden": "true"}, tape), h("label.unseen", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, told, go)), todo, under);
+    h("div.slab", null, h("div.tape", {"aria-hidden": "true"}, tape), h("label.unseen", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, told, go)), back, todo, under);
+  drawRuns();
   showSetup(todo);
   // What else could be next: roles that fit, and jobs that were started but not sent.
   const later = () => {
@@ -850,6 +845,19 @@ function progress(now) {
       stage("Tailor your resume", false, now === "hem", now === "hem" ? "Matching your resumes to the job and checking every edit against them. This can take a few minutes." : "")),
     !now && job.check && !looked ? fitCheck() : "",
     now ? "" : h("button", {"data-go": "", onclick: () => pipeline()}, job.check?.verdict === "skip" ? "Tailor it anyway" : looked || job.check ? "Tailor my resume" : "Continue", h("kbd", null, enter)));
+}
+// Being tailored in the background: shows how far it is, without locking the rest of Selvedge.
+let watching = 0;
+async function watchJob(j) {
+  const mine = ++watching, stage = j => j.draft ? "hem" : !j.check ? "fit" : j.market_error === undefined ? "research" : "hem";
+  const draw = () => { progress(stage(job)); main.querySelector("h1").after(h("p.small", {role: "status"}, spin(), job.tailoring, " This runs in the background, so you can leave this page. You'll get a notification.")); };
+  draw();
+  while (true) {
+    await new Promise(r => setTimeout(r, 2000)); if (mine !== watching || !onJob(j.id) || job?.id !== j.id) return;
+    const now = await api("/api/jobs/" + j.id).catch(() => null); if (!now || mine !== watching || !onJob(j.id)) continue;
+    if (!now.tailoring) { await refresh(); pane = "edits"; tab = "Match"; return showJob(now); }
+    if (now.tailoring !== job.tailoring) { job = now; draw(); }
+  }
 }
 // Stops after the fit check unless it's a clear yes, so the long part only runs on jobs you want.
 function pipeline() {
@@ -1323,6 +1331,7 @@ const suggested = c => !c.problems.length && (!c.inferred.length || c.small) && 
 function showJob(j, fresh) {
   if (job && job.id === j.id) carry(j);
   job = j;
+  if (job.tailoring) return watchJob(job);
   if (!job.draft) return progress(null);
   named(`${job.company}, ${job.role}`);
   const w = job.writing, draft = drafted(job), last = choices[job.id];
@@ -1738,7 +1747,7 @@ async function answersPage() {
       !items.length && h("button.ghost", {onclick: e => { e.target.remove(); save({resume: true}, got => { items = got.items; draw(); }, "/api/answers/" + kind); }}, "Copy from my resume")));
   }
   main.className = "panel plain"; named("Answers");
-  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, press Autofill on the Selvedge card. Claude picks which of these answers each question needs, Selvedge puts them in, and you check the page. It never writes an answer of its own and never sends the application."),
+  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open Selvedge from its logo and press Autofill. Claude picks which of these answers each question needs, Selvedge puts them in, and you check the page. It never writes an answer of its own, and only sends the application when you press Submit."),
       h("p.quiet.small", null, "Kept on this computer. When a form is matched, Claude sees its questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
     ...data.form.map(s => h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field)))),
     past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
@@ -1748,68 +1757,99 @@ async function answersPage() {
         h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from your Keychain. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; }))) || "",
     h("section.part.stack", null, h("h2", null, "Your own questions"), h("p.quiet", null, "Anything else you keep getting asked."), mine, h("div.row", null, h("button.ghost", {onclick: () => { const box = row({}); mine.append(box); box.querySelector("input").focus(); }}, "Add a question"))));
 }
-// The form the extension read last: {url, title, frames, fields, found, resume}. Only kept while the panel is open.
-let filling = null, asks = 0;
-const heard = new Map();  // what to do with each reply
+// ---------- beside a job page, in the extension's panel ----------
+let nearby = null;  // the page beside the panel: {tab, kind, key, url, title, text, given, known}, without a kind if it isn't about a job
+let filling = null, asks = 0;  // filling: the form that was read from that page
+const forms = new Map(), glances = new Map(), heard = new Map();  // by tab, by link, and what to do with each reply
+let runs = [];  // resumes being made in the background, and the ones just done
 // Asks the extension to do something on the page, and waits for what came of it.
 // It's tied to the form it was meant for, since another may have been read by the time it's sent.
 const inPage = (now, message) => new Promise((ok, no) => { const ask = ++asks, stop = setTimeout(() => { heard.delete(ask); no(new Error("The page didn't answer. Reload it, then try again.")); }, 90000);
   heard.set(ask, got => { clearTimeout(stop); heard.delete(ask); ok(got); }); parent.postMessage({...message, read: now.id, ask}, EXTENSION); });
+const drawFill = () => { if (location.hash === "#fill") fillPage(); };
+// Another tab, or another step of this one.
+function beside(page) {
+  nearby = page; const f = forms.get(page.tab);
+  if (f?.sent && f.key !== page.key && !f.sent.moved && Date.now() - f.sent.at < 20000 && (!page.kind || clean(page.url).startsWith(clean(f.url)))) { f.key = page.key; f.sent.moved = true; }  // the site's thank-you page
+  filling = f && f.key === page.key ? f : null;
+  drawFill(); if (page.kind) glance(page);
+}
+async function glance(page) {
+  try { glances.set(clean(page.url), await api("/api/glance", {url: page.url, kind: page.kind, text: page.text, given: page.given})); } catch { return; }
+  if (nearby === page) { drawJob(); drawResume(); drawStep(); }
+}
+const plainly = t => t.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
+// What's known about the job on this page, and the one in Selvedge for it: by its link, or the same role at the same company from another site.
+// of: pass the form after waiting for anything, since you may be on another tab by then.
+function about(of = filling || nearby) {
+  const url = String(of?.url || ""), seen = glances.get(clean(url)), named = seen?.company && seen.role ? state.jobs.filter(j => plainly(j.company) === plainly(seen.company) && plainly(j.role) === plainly(seen.role)) : [];
+  const mine = doneFor({url}) || (named.length === 1 ? named[0] : null);  // two with one name could be different openings
+  const title = String(of?.title || "").replace(/^job application for /i, "").split(/ [|–—-] | at /)[0].slice(0, 90);
+  return {url, seen, job: mine, company: mine?.company || seen?.company || host(url), role: mine?.role || seen?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
+}
 async function readForm(form) {
   if (working) { nagUntil = Date.now() + 5000; return; }
   const short = form.lists?.length && !form.grown ? await api("/api/answers").then(d => [["Work Experience", d.jobs], ["Education", d.schools]].map(([name, all]) => ({name, want: all.length, have: form.lists.find(l => l.name === name)?.have ?? Infinity})).filter(l => l.want > l.have), () => []) : [];
   if (short.length) return parent.postMessage({grow: short, read: form.id}, EXTENSION);  // the page needs room for each job and school first, then it's read again
-  const before = job && (onJob(job.id) || location.hash === "#fill") ? job : null, linked = doneFor({url: String(form.url)}), kind = form.step?.kind, site = host(form.url);
-  const now = filling = {id: form.id, url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, errors: form.errors || [], fields: form.fields, grown: form.grown, linked: !!linked, job: linked || state.jobs.find(j => j.id === before?.id), result: null};
+  const kind = form.step?.kind, site = host(form.url), was = forms.get(form.tab), all = form.fields.filter(f => f.on || !/: i (currently|still) /i.test(f.label));
+  const now = {id: form.id, tab: form.tab, key: form.key, url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, errors: form.errors || [], all, fields: all.filter(f => !f.on || f.now), grown: form.grown, result: null, kept: []};
+  // Read again after a change: what was filled in before stays on the list, so it can still be corrected.
+  if (was && !form.after && was.key === form.key) for (const f of all.filter(f => f.on && !f.now)) { const old = was.all.find(o => o.label === f.label && o.on && o.value && o.from); if (old) { Object.assign(f, {value: old.value, key: old.key, from: old.from, guess: old.guess}); now.kept.push(f); } }
+  forms.set(form.tab, now);
+  if (!nearby || nearby.tab === form.tab) filling = now;
   if (location.hash === "#fill") fillPage(); else location.hash = "fill";
   await new Promise(r => setTimeout(r));  // the page changes first
   if (creating && form.after && kind !== "create") { const url = creating; creating = ""; await api("/api/logins", {url, made: true}).catch(() => {}); }
   // The same page again means the site said no. Trying by itself could lock the account.
-  if (["create", "signIn"].includes(kind) && (form.after === kind || kind === "signIn" && form.after === "next")) { now.stuck = true; return fillPage(); }
-  if (!form.sure && !form.known && allowed !== site && !fine().includes(site)) { now.asking = true; return fillPage(); }
+  if (["create", "signIn"].includes(kind) && (form.after === kind || kind === "signIn" && form.after === "next")) { now.stuck = true; return drawFill(); }
+  if (!form.sure && !form.known && allowed !== site && !fine().includes(site)) { now.asking = true; return drawFill(); }
   allowed = site;
-  if (now.fields.length || ["create", "signIn"].includes(kind)) run(kind === "signIn" ? "Signing in." : "Filling this in.", () => fillIn(now)); else { now.result = {done: [], not: []}; fillPage(); }
+  if (now.fields.length || ["create", "signIn"].includes(kind)) run(kind === "signIn" ? "Signing in." : "Filling this in.", () => fillOrSay(now)); else { now.result = {done: now.kept, not: []}; drawFill(); }
 }
 const isResume = f => f.type === "file" && /resume|résumé|\bcv\b/i.test(f.label) && !/cover/i.test(f.label), isEmail = f => /e-?mail|user ?name/i.test(f.label);
 const fine = () => JSON.parse(localStorage.getItem("fill-on") || "[]");  // sites you've said yes to
 let allowed = "", creating = "", said = "";  // the page an account is being made on, and what was changed just before the form was read again
+const fillOrSay = now => fillIn(now).catch(e => { now.failed = true; drawFill(); throw e; });
 async function fillIn(now) {
-  const kind = now.step?.kind, all = []; now.stuck = false;
+  const kind = now.step?.kind, all = []; now.stuck = now.failed = false;
   if (["create", "signIn"].includes(kind)) {
     now.login = await api("/api/logins", {url: now.url});
     if (kind === "create" && now.login.made && now.step.signIn) return press(now, "toSignIn");
-    if (kind === "signIn" && !now.login.saved) { now.result = {done: [], not: []}; return fillPage(); }
+    if (kind === "signIn" && !now.login.saved) { now.result = {done: [], not: []}; return drawFill(); }
   }
   if (kind === "signIn") { const f = now.fields.find(isEmail); if (f) Object.assign(f, {value: now.login.email}); }
   else if (now.fields.some(f => !["file", "tick"].includes(f.type))) {
     const {found} = await api("/api/autofill", {fields: now.fields});
     now.labels ||= Object.fromEntries((await api("/api/answers")).form.flatMap(s => s.fields.map(f => [f.key, f.label])));
-    for (const a of found) { const f = now.fields.find(f => f.id === a.id); if (f) Object.assign(f, {value: a.value, key: a.key, from: a.from, near: a.near, guess: a.guess}); }
+    for (const a of found) { const f = now.fields.find(f => f.id === a.id); if (f) Object.assign(f, a.yours ? {trap: true} : {value: a.value, key: a.key, from: a.from, near: a.near, guess: a.guess}); }
   }
-  now.fields = now.fields.filter(f => f.from || !/: i (currently|still) /i.test(f.label)).filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
+  now.fields = now.fields.filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
   const country = !now.grown && now.fields.find(f => f.now && /^country/i.test(f.label) && !/phone|code/i.test(f.label));
   if (country) { const was = country.now; if (await change(now, country)) { said = `Country changed from ${was} to ${country.value}.`; return; } }
-  if (now.job && now.fields.some(isResume)) { const j = await api("/api/jobs/" + now.job.id), n = j.final || j.version; if (n) now.resume = {id: now.job.id, n}; }
+  const {job: mine} = about(now);
+  if (mine && now.fields.some(isResume)) await resumeOf(now, mine);
   for (const f of now.fields) if (f.value && !f.now) all.push({id: f.id, value: f.value, near: f.near});
-  if (now.resume && now.linked) all.push(await resumeFor(now));
+  if (now.resume) all.push(await resumeFor(now));
   const account = now.login && {host: new URL(now.url).hostname, password: (await api("/api/logins", {url: now.url, use: true, make: kind === "create"})).password};
   await put(now, all, account);
   if (kind === "signIn" && !now.result.not.length) return press(now, "signIn");
 }
+const resumeOf = async (now, mine) => { const j = await api("/api/jobs/" + mine.id), n = j.final || j.version; if (n && !j.tailoring) now.resume = {id: j.id, n, company: j.company}; };
 async function resumeFor(now) {
   const res = await fetch(`/jobs/${now.resume.id}/versions/${now.resume.n}/resume.pdf`); if (!res.ok) throw new Error("The resume PDF couldn't be opened.");
   const data = await new Promise(async done => { const r = new FileReader(); r.onload = () => done(r.result.split(",")[1]); r.readAsDataURL(await res.blob()); }), file = now.fields.find(isResume);
-  file.value = `Your ${now.job.company} resume, version ${now.resume.n}`;
+  file.value = `Your ${now.resume.company} resume, version ${now.resume.n}`;
   return {id: file.id, value: {data, name: /filename="?([^";]+)/.exec(res.headers.get("Content-Disposition"))?.[1] || "Resume.pdf"}};
 }
 // Puts answers in, and keeps count of what the page took.
 async function put(now, all, account) {
-  const got = all.length || account ? await inPage(now, {fill: all, account}) : [], had = now.result || {done: [], not: []};
-  if ((all.length || account) && !got.length) throw new Error("That page has changed since it was read, so nothing was filled in. Reload the page, then try again.");
+  const got = all.length || account ? await inPage(now, {fill: all, account}) : [], had = now.result || {done: now.kept, not: []};
+  if ((all.length || account) && !got.length) throw new Error(`The form on ${host(now.url)} has changed since it was read, so nothing was filled in. Reload the page, then try again.`);
   const tried = all.map(a => now.fields.find(f => f.id === a.id)), ok = f => got.some(d => d.id === f.id && d.ok);
+  tried.forEach(f => f.on = ok(f));
   now.result = {done: [...had.done, ...tried.filter(ok)], not: [...had.not.filter(f => !tried.includes(f)), ...tried.filter(f => !ok(f))]};
   if (account && !got.some(d => d.id === "account")) now.result.not.push({label: "Password", value: "It's under Answers, if you want to put it in yourself."});
-  if (location.hash === "#fill") fillPage();
+  drawFill();
 }
 // Changing one answer can change which questions there are, so they're read again.
 async function change(now, f) { const read = now.id, [got] = await inPage(now, {fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); return !!got?.ok; }
@@ -1817,64 +1857,170 @@ async function press(now, kind) {
   if (kind === "create") creating = now.url;
   const got = await inPage(now, {go: kind, terms: now.step.terms || ""});
   if (!got.moved) throw new Error(got.errors.length ? `The page says: ${got.errors.join(" ")}` : "Nothing happened on the page. Press the button there instead.");
-  filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("h1", null, "Autofill"), h("p.quiet", {role: "status"}, "Reading the next page…")));
+  forms.delete(now.tab); if (filling === now) { filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("p.quiet", {role: "status"}, "Reading the next page…"))); }
+}
+// Sends the application, because you pressed Submit here. It only counts as sent once the page says so.
+async function sendIt(now) {
+  const got = await inPage(now, {go: "send"});
+  if (!got.sent && !got.moved && got.errors.length) throw new Error(`It wasn't sent. The page says: ${got.errors.join(" ")}`);
+  now.sent = {sure: got.sent, at: Date.now()}; if (nearby?.tab === now.tab) { now.key = nearby.key; filling = now; }  // the page may have moved on already
+  if (got.sent) await counted(now);
+  drawFill();
+}
+async function counted(now) {
+  now.sent.sure = true; const {job: mine} = about(now);
+  if (mine && !mine.applied) { await api(`/api/jobs/${mine.id}/applied`, {applied: true}); now.sent.job = mine.id; sheetOld(); await refresh(); }
 }
 let fixes = Promise.resolve();  // corrections go to the page one at a time
+
+// ---- resumes made in the background ----
+let runsAt = 0;
+async function loadRuns(again) {
+  const busy = runs.some(r => !r.done); if (!again && Date.now() - runsAt < (busy ? 2500 : 12000)) return;
+  runsAt = Date.now(); let got; try { got = (await api("/api/tailor")).runs; } catch { return; }  // an older copy that's still running doesn't have it
+  if (JSON.stringify(got) === JSON.stringify(runs)) return;
+  const more = got.some(r => { const old = runs.find(o => o.id === r.id); return r.job && (!old || old.job !== r.job || old.done !== r.done); }); runs = got;
+  if (more) { sheetOld(); await refresh(); }
+  if (filling?.result && !filling.resume && filling.fields.some(f => isResume(f) && !f.on)) { const {job: mine} = about(); if (mine) await resumeOf(filling, mine).catch(() => {}); }
+  drawRuns(); if (location.hash === "#fill") { drawJob(); drawResume(); drawStep(); }
+}
+async function inBackground(body) {
+  try { await api("/api/tailor", body); await loadRuns(true); } catch (e) { complain(e.message); }
+}
+const complain = text => { const box = main.querySelector(".errors"); if (box) box.replaceChildren(h("p.notice.error", {role: "alert"}, text)); };
+const spin = () => h("span.spin", {"aria-hidden": "true"}), full = (job, text) => parent === window ? h("a", {href: "#job/" + job}, text) : h("a", {href: "/#job/" + job, target: "_blank"}, text);
+const runLine = r => [h("p.small", null, !r.done && spin(), r.done === "ready" ? `Your resume is ready.${r.score != null ? ` It scores ${r.score}.` : ""}` : r.done ? r.error : r.step),
+  r.done && h("div.row.small", null, r.done === "ready" ? full(r.job, "Read it over") : h("button.text", {onclick: () => inBackground(r.job ? {job: r.job} : {url: r.url})}, r.done === "skip" ? "Tailor it anyway" : "Try again"),
+    h("button.text", {onclick: async () => { runs = (await api("/api/tailor", {dismiss: r.id})).runs; drawRuns(); if (location.hash === "#fill") drawResume(); }}, "Clear"))];
+function drawRuns() {
+  const box = $("runs"); if (!box) return;
+  const shown = location.hash === "#fill" ? runs.filter(r => r !== about().run) : runs;
+  box.replaceChildren(...(shown.length ? [h("section.slip", null, h("b", null, "Resumes in the background"), h("ul", null, [...shown].reverse().map(r => h("li.answer", null, h("b.small", null, r.company || host(r.url)), r.role && h("span.quiet.small", null, ", ", r.role), runLine(r)))))] : []));
+}
+
+// ---- the panel's page: the job, how far along the form is, one button, then the answers ----
+const pill = (n, of, label) => h("div.pill", {style: `--n:${n}`, title: label}, h("b", null, String(n), of), h("span", null, label));
+function drawJob() {
+  const box = $("job"); if (!box) return;
+  const {seen, job: mine, company, role, url} = about(), k = seen?.skills, all = k ? k.have.length + k.missing.length : 0, sent = mine?.applied || appliedOn(url);
+  box.replaceChildren(h("div.who", null, h("div", null, h("p.quiet.small", null, company), h("h1", null, role)),
+      mine?.score != null ? pill(mine.score, "", "Resume score") : all ? pill(Math.round(100 * k.have.length / all), "%", "Skills match") : ""),
+    ...[sent && h("p.small.ok", null, `You applied${typeof sent === "string" ? " on " + onDay(sent, {month: "short", day: "numeric"}) : ""}.`),
+      seen?.visa === "no" && seen.needs_visa && h("p.small.flag", null, "The posting seems to rule out visa sponsorship."),
+      all ? h("details", null, h("summary.small", null, `You have ${outOf(k)} it names`), h("ul.chips", null, k.have.map(t => h("li.have", null, t, h("span.unseen", null, ", on your resumes"))), k.missing.map(t => h("li", null, t, h("span.unseen", null, ", not on your resumes")))))
+        : seen && mine?.score == null && h("p.small.quiet", null, "This page doesn't name enough skills to rate the match.")].filter(Boolean));
+}
+function drawResume() {
+  const box = $("resume"); if (!box) return;
+  const {job: mine, run: r} = about(), now = filling, open = now?.result && now.fields.find(f => isResume(f) && !f.on), made = mine && (mine.version || mine.final);
+  const again = h("button.ghost", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume");
+  box.replaceChildren(h("b", null, "Resume"), ...[
+    r && (!r.done || r.done !== "ready") ? runLine(r) : made ? [h("p.small", null, `Tailored for ${mine.company}.${mine.score != null ? ` It scores ${mine.score}.` : ""} `, full(mine.id, "Read it over"))]
+      : mine ? [h("p.small", null, "You started on this one."), h("div.row", null, h("button.ghost", {onclick: () => inBackground({job: mine.id})}, "Finish it"), full(mine.id, "Open it"))] : [h("p.small.quiet", null, "Not tailored for this job yet."), again],
+    r && !r.done && h("p.small.quiet", null, "You can go on with other applications. You'll get a notification when it's done."),
+    open && now.resume && h("button.ghost", {onclick: () => run("Attaching it.", async () => put(now, [await resumeFor(now)]))}, "Attach it to this form"),
+    open && !now.resume && !(r && !r.done) && state.jobs.filter(j => j.general && (j.version || j.final)).slice(0, 1).map(j => h("button.text.small", {onclick: () => run("Attaching it.", async () => { await resumeOf(now, j); if (!now.resume) throw new Error("That resume has no PDF yet."); await put(now, [await resumeFor(now)]); })}, `Attach my ${j.company} resume instead`))].flat().filter(Boolean));
+}
+const counts = now => { const all = now.all.filter(f => f.type !== "tick" || f.required), open = all.filter(f => !f.on && f.label !== now.step?.terms); return {all: all.length, on: all.filter(f => f.on).length, need: open.filter(f => f.required || f.trap), open}; };
+const see = (now, f) => f.id && parent.postMessage({show: f.id, read: now.id}, EXTENSION);
+// The one button, and how much of the form is done. Drawn again whenever an answer lands, here or on the page.
+function drawStep() {
+  const box = $("step"); if (!box || working && box.children.length) return;
+  const now = filling, wide = (text, onclick, soft) => h("button.whole" + (soft ? ".ghost" : ".gold"), {...(!soft && {"data-go": ""}), onclick}, text), small = (...t) => h("p.small.quiet", null, ...t), start = kind => () => parent.postMessage({start: kind, tab: nearby.tab}, EXTENSION);
+  if (!now) {
+    const kind = nearby?.kind, sent = about().job?.applied || appliedOn(about().url);
+    return box.replaceChildren(...(kind === "posting" ? [wide("Start the application", start("apply")), small("Opens the form and fills it in from ", h("a", {href: "#answers"}, "your answers"), ". Nothing is sent until you press Submit.")]
+      : [wide({form: "Autofill", create: "Create account & autofill", signIn: "Sign in & autofill"}[kind], start("form")), small(sent ? "You've applied for this one already." : "Fills in the page. Nothing is sent until you press Submit.")]));
+  }
+  if (!now.result) return;
+  const kind = now.step?.kind, c = counts(now), {job: mine} = about(), account = ["create", "signIn"].includes(kind), share = c.all ? Math.round(100 * c.on / c.all) : 100;
+  const go = (says, task) => () => run(says, async () => { await fixes; if (now.bad?.size) throw new Error(`The page didn't take your change to “${[...now.bad][0].label}”. Fix it there first.`); await task(); });
+  const task = {create: ["Create account", go("Creating your account.", () => press(now, "create"))], signIn: ["Sign in", go("Signing in.", () => press(now, "signIn"))], next: ["Save and continue", go("Going to the next step.", () => press(now, "next"))], send: ["Submit application", go("Sending your application.", () => sendIt(now))]}[kind];
+  const left = !account && task && c.need.length, tally = c.all > 0 && !account && [h("p.tally", {role: "status"}, h("b", null, `${c.on} of ${c.all} answered`), c.need.length ? h("span.need", null, `${c.need.length} required left`) : c.open.length ? h("span.need", null, `${c.open.length} optional left`) : h("span.ok", null, "All done")), h("div.bar", {"aria-hidden": "true"}, h("i", {style: `width:${share}%`}))];
+  const note = said; said = "";
+  box.replaceChildren(...[tally, note && small(note),
+    left ? [wide(`Show what's left (${left})`, () => { const f = c.need[now.seen = ((now.seen ?? -1) + 1) % left]; see(now, f); const li = main.querySelector(`[data-id="${f.id}"]`); li?.scrollIntoView({block: "center"}); li?.querySelector("input, select, textarea")?.focus({preventScroll: true}); }), wide(kind === "send" ? "Submit without them" : "Continue without them", task[1], true)] : task && wide(...task),
+    kind === "create" ? small(...(now.step.terms ? ["This accepts the site's terms: ", h("b", null, `“${now.step.terms}”`), " Read them on the page first."] : ["Check your details first."]))
+      : kind === "send" ? !left && small(`Look it over first. This sends it${about().company === host(now.url) ? "" : ` to ${about().company}`}.`) : kind || !mine ? !kind && small("When you've checked the page, send it there. Selvedge couldn't find its Submit button.") : mine.applied ? small(`${mine.company} is marked as applied.`)
+      : [small("When you've checked the page, send it there. Selvedge couldn't find its Submit button."), wide("I've sent it", () => run("Saving.", async () => { now.sent = {at: Date.now()}; await counted(now); drawFill(); }), true)]].flat(2).filter(Boolean));
+}
+function sentPage(now) {
+  const {job: mine, company, role, url} = about(), done = h("div.row.small", {role: "status"});
+  if (!now.sent.sure) return [h("div.notice", {role: "alert"}, h("b", null, "Check the page"), h("p", null, "Submit was pressed, but the page hasn't said it went through. It may want a code from your email, a check that you're a person, or a missing answer.")),
+    h("button.gold.whole", {"data-go": "", onclick: () => run("Saving.", async () => { await counted(now); drawFill(); })}, "It went through"), h("button.text.small", {onclick: () => { now.sent = null; drawFill(); }}, "It didn't, go back to the form")];
+  if (now.sent.job) done.append("Marked as applied.", h("button.text", {onclick: () => run("Saving.", async () => { await api(`/api/jobs/${now.sent.job}/applied`, {applied: false}); now.sent.job = ""; now.sent.undone = true; sheetOld(); await refresh(); drawFill(); })}, "Undo"));
+  else if (!mine && !now.sent.added && !appliedOn(url)) done.append(h("button.ghost", {onclick: () => run("Saving.", async () => { await api("/api/applications", {company, role, url}); now.sent.added = true; sheetOld(); await refresh(); drawFill(); })}, "Add it to my applications"));
+  else if (now.sent.added) done.append("Added to your applications.");
+  return [h("div.sent", {role: "status"}, h("b", null, "Application sent"), h("p.small", null, `${role}, ${company}`)), done, h("p.small.quiet", null, "Open the next job in this window and it shows up here.")];
+}
 function fillPage() {
   const now = filling; main.className = "panel plain autofill"; named("Autofill");
-  const kind = now?.step?.kind, site = now && host(now.url), account = ["create", "signIn"].includes(kind), {done, not} = now?.result || {done: [], not: []};
-  const head = now && h("header.where", null, h("h1", null, now.job && now.linked ? now.job.company : now.title.split(/ [|–—-] /)[0].replace(/^job application for /i, "").slice(0, 90) || site), h("p.quiet.small", null, now.job && now.linked ? `${now.job.role}, on ${site}` : site));
-  const top = (...more) => main.replaceChildren(h("div.stack", null, head || h("h1", null, "Autofill"), h("div.errors"), ...more));
-  const yours = h("a", {href: "#answers"}, "your answers"), wide = (text, onclick) => h("button.gold.whole", {"data-go": "", onclick}, text);
-  if (!now) return top(h("p", null, "Open a job's application form in Chrome and press the button on the Selvedge card. It uses ", yours, "."));
+  const kind = now ? now.step?.kind : nearby?.kind, site = now && host(now.url), {done, not} = now?.result || {done: [], not: []};
+  const top = (...more) => { main.replaceChildren(h("div.stack", null, h("section.slip.jobcard", {id: "job"}), h("div.errors"), ...more, h("div", {id: "runs"}))); drawJob(); drawResume(); drawStep(); drawRuns(); };
+  const step = h("div.nextstep", {id: "step"}), resume = h("section.slip", {id: "resume"}), yours = h("a", {href: "#answers"}, "your answers"), wide = (text, onclick) => h("button.gold.whole", {"data-go": "", onclick}, text);
+  if (!now && !kind) { main.replaceChildren(h("div.stack", null, h("h1", null, "No job on this page"), h("p", null, "Open a job posting or an application form in this window, and it shows up here."), h("div.errors"),
+      nearby && h("p.small.quiet", null, "Is this one? ", h("button.text", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume for it"), " or ", h("button.text", {onclick: () => parent.postMessage({start: "form", tab: nearby.tab}, EXTENSION)}, "fill in its form"), "."), h("div", {id: "runs"}))); return drawRuns(); }
+  if (!now) return top(step, ["create", "signIn"].includes(kind) ? "" : resume);
+  if (now.sent) return top(...sentPage(now));
   if (now.stuck) return top(h("div.notice.error", {role: "alert"}, h("p", null, now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`), h("p", null, kind === "signIn" ? "If it asked you to confirm your email, do that first." : "Check what it asks for on the page.")),
-    wide("Try again", () => run("Filling this in.", () => fillIn(now))), h("p.small.quiet", null, "The password Selvedge uses here is under ", yours, "."));
+    wide("Try again", () => run("Filling this in.", () => fillOrSay(now))), h("p.small.quiet", null, "The password Selvedge uses here is under ", yours, "."));
   if (now.asking) return top(h("p", null, `Selvedge doesn't know this site yet. Is `, h("b", null, site), " where you mean to apply?"), h("p.small.quiet", null, "Your answers, such as your name, email and phone, go into its form. You're only asked once for each site."),
-    wide(`Yes, fill in on ${site}`, () => { localStorage.setItem("fill-on", JSON.stringify([...fine(), site].slice(-300))); allowed = site; now.asking = false; run("Filling this in.", () => fillIn(now)); }));
-  if (!now.result) return top(h("p.quiet", {role: "status"}, "Filling in ", yours, ". Claude matches the questions that aren't plain, which can take a few seconds."));
+    wide(`Yes, fill in on ${site}`, () => { localStorage.setItem("fill-on", JSON.stringify([...fine(), site].slice(-300))); allowed = site; now.asking = false; run("Filling this in.", () => fillOrSay(now)); }));
+  if (!now.result && now.failed) return top(wide("Try again", () => run("Filling this in.", () => fillOrSay(now))), resume);
+  if (!now.result) return top(h("p.quiet", {role: "status"}, spin(), "Filling in ", yours, ". Claude matches the questions that aren't plain, which can take a few seconds."), resume);
   if (kind === "signIn" && !now.login?.saved) return top(h("p", null, `Selvedge has no password for ${site} yet. If you have an account, sign in on the page, and Selvedge fills in what comes next. If not, choose to create an account there.`));
-  if (!now.fields.length && !kind) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge couldn't read. Open it in its own tab." : "There are no empty questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "");
-  const applied = now.job && state.jobs.find(j => j.id === now.job.id)?.applied, by = f => ["tick", "file"].includes(f.type), left = now.fields.filter(f => !f.now && !done.includes(f) && !not.includes(f) && !(by(f) && f.label === now.step?.terms));
-  const [text, says, task] = kind === "create" ? ["Create Account", "Creating your account.", () => press(now, "create")] : kind === "signIn" ? ["Sign In", "Signing in.", () => press(now, "signIn")] : kind === "next" ? ["Save and continue", "Going to the next step.", () => press(now, "next")]
-    : now.job && !applied ? [`I've sent it, mark ${now.job.company} as applied`, "Saving.", async () => { await api(`/api/jobs/${now.job.id}/applied`, {applied: true}); sheetOld(); await refresh(); if (location.hash === "#fill") fillPage(); }] : [];
-  const see = f => f.id && parent.postMessage({show: f.id, read: now.id}, EXTENSION), find = f => f.id && h("button.text.small", {"aria-label": `Show ${f.label} on the page`, onclick: () => see(f)}, "Show on page");
-  const tally = h("p.tally", {role: "status"}), count_ = () => { const n = now.fields.filter(f => f.on).length, open = todo.filter(f => !f.on).length; tally.replaceChildren(h("b", null, `${n} filled in`), open ? h("span.need", null, `${open} for you`) : h("span.ok", null, "Nothing left for you")); };
-  const todo = [...not, ...left]; now.fields.forEach(f => f.on = done.includes(f));
+  if (!now.all.length && !kind) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge couldn't read. Open it in its own tab." : "There are no questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "", resume);
+  const by = f => ["tick", "file"].includes(f.type), account = ["create", "signIn"].includes(kind), left = now.fields.filter(f => !f.now && !done.includes(f) && !not.includes(f) && !(by(f) && f.label === now.step?.terms));
+  const find = f => f.id && h("button.text.small", {"aria-label": `Show ${f.label} on the page`, onclick: () => see(now, f)}, "Show on page"), must = f => f.required && h("span.must", null, "Required"), name = f => f.label.replace(/[\s:*]+$/, "");
+  const todo = [...not, ...left].sort((a, b) => !!b.required - !!a.required);
   // An answer as a box you can change. What's changed goes straight onto the page.
   const box = f => { const id = "f-" + f.id, was = f.now || f.value || "", said = h("span.small.quiet", {role: "status"}), keep = h("button.text.small", {hidden: true, onclick: async () => {
         // A typed answer replaces the saved one. A choice is worded for this form, so it's kept for this question alone.
         const own = f.options.length || !Object.hasOwn(now.labels || {}, f.key); keep.hidden = true;
         try { await api("/api/answers", own ? {question: f.label, answer: f.value, like: f.key} : {key: f.key, answer: f.value}); said.textContent = "Saved for next time"; } catch (e) { said.textContent = e.message; keep.hidden = false; } }}, "Use this next time too");
     const put = e => { const value = e.target.value.trim(); if (value === (f.on ? f.value : f.now || "")) return; said.textContent = "Changing it on the page…"; keep.hidden = true;
-      fixes = fixes.then(async () => { if (filling !== now) return; const [got] = await inPage(now, {fill: [{id: f.id, value, change: true}]});
-        if (!got?.ok) { said.textContent = "The page didn't take that. Change it there."; return; }
-        f.value = value; f.on = !!value; if (!now.result.done.includes(f)) now.result.done.push(f); now.result.not = now.result.not.filter(x => x !== f);
-        said.textContent = value ? "Changed on the page" : "Cleared on the page"; keep.hidden = !value; count_();
+      fixes = fixes.then(async () => { if (forms.get(now.tab) !== now) return; const [got] = await inPage(now, {fill: [{id: f.id, value, change: true}]}); now.bad ||= new Set();
+        if (!got?.ok) { now.bad.add(f); said.textContent = "The page didn't take that. Change it there."; return; }
+        now.bad.delete(f); f.value = value; f.on = !!value; if (!now.result.done.includes(f)) now.result.done.push(f); now.result.not = now.result.not.filter(x => x !== f);
+        said.textContent = value ? "Changed on the page" : "Cleared on the page"; keep.hidden = !value || !!f.trap; if (filling === now) drawStep();
         const read = now.id; if (f.now) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); }).catch(e => { said.textContent = e.message; }); };  // it can change which questions there are, so they're read again
-    const props = {id, onfocus: () => see(f), onchange: put, ...(f.max && {maxLength: f.max})}, value = f.options.find(o => o === was);
-    return h("li.answer", null, h("label", {htmlFor: id}, f.label.replace(/[\s:*]+$/, "")),
+    const props = {id, onfocus: () => see(now, f), onchange: put, ...(f.max && {maxLength: f.max})}, value = f.options.find(o => o === was);
+    return h("li.answer", {"data-id": f.id}, h("label", {htmlFor: id}, name(f), must(f)),
       account && isEmail(f) ? h("input", {type: "text", id, value: was, readOnly: true, title: "Change it under Answers"}) : f.options.length ? h("select", props, !value && h("option", {value: ""}, "Choose…"), f.options.map(o => h("option", {value: o, selected: o === value}, o)))
         : f.long || was.length > 90 ? h("textarea", {...props, rows: 3, value: was}) : h("input", {...props, type: f.type === "date" ? "date" : "text", value: was}),
       f.now ? h("span.small.quiet", null, `The page had this. You saved ${f.from.answer}.`) : not.includes(f) ? h("span.small.flag", null, "The page didn't take this. ") : f.guess && f.from.answer !== f.value ? h("span.small.quiet", null, `You saved: ${f.from.answer}`) : "", h("div.row.small", null, said, keep)); };
-  const line = f => h("li.answer.own", null, h("span", null, f.label, f.value && h("span.quiet.small", {style: "display:block"}, f.value)), find(f));
-  const card = (title, fields, open = true) => fields.length > 0 && h("details.slip", {open}, h("summary", null, h("b", null, title), h("span.quiet.small", null, String(fields.length))), h("ul", null, fields.map(f => by(f) || !f.options ? line(f) : box(f))));
-  const attach = now.resume && !now.linked && left.find(isResume), note = said; said = "";
+  const line = f => h("li.answer.own", {"data-id": f.id}, h("span", null, name(f), must(f), f.value && h("span.quiet.small", {style: "display:block"}, f.value)), find(f));
+  const card = (title, fields, open = true, why) => fields.length > 0 && h("details.slip", {open}, h("summary", null, h("b", null, title), h("span.quiet.small", null, String(fields.length))), why && h("p.small.quiet", null, why), h("ul", null, fields.map(f => by(f) || !f.options ? line(f) : box(f))));
   const secret = kind === "create" && h("li.answer.own", null, h("span", null, "Password", h("code", {style: "display:block"}, "••••••••••••")), h("button.text.small", {onclick: async e => { const {password} = await api("/api/logins", {url: now.url, use: true}); e.target.previousSibling.querySelector("code").textContent = password; e.target.remove(); }}, "Show"));
-  count_();
-  top(h("div.nextstep", null, tally, text && wide(text, () => run(says, async () => { await fixes; await task(); })),
-      h("p.small.quiet", null, note, note && " ", kind === "create" ? now.step.terms ? ["This accepts the site's terms: ", h("b", null, `“${now.step.terms}”`), " Read them on the page first."] : "Check your details first." : kind === "next" ? "Check the page, then go on." : kind === "signIn" ? "" : kind === "last" ? "This is the last step. Look the page over, then send it there yourself." : applied ? `${now.job.company} is marked as applied.` : "Look the page over, then send it there yourself.")),
-    card("For you to do", todo.filter(f => f !== attach)),
-    attach && h("section.slip", null, h("b", null, "Resume"), h("p.small", null, `Your ${now.job.company} resume, version ${now.resume.n}`), h("button.ghost", {onclick: () => run("Attaching it.", async () => put(now, [await resumeFor(now)]))}, "Attach it")),
+  top(step, card("Answer these yourself", todo.filter(f => f.trap), true, "These check that a person is applying, or ask about AI. Selvedge leaves them alone."),
+    card("For you to do", todo.filter(f => !f.trap && !(isResume(f) && now.resume))), !account && resume,
     card("Check these", [...now.fields.filter(f => f.now), ...done.filter(f => f.guess)]),
     secret && h("section.slip", null, h("ul", null, secret)),
     card("From your answers", done.filter(f => !f.guess)),
     h("p.small.quiet", null, "Change anything here and it changes on the page. ", h("a", {href: "#answers"}, "Edit all your answers")));
+  marks(now);
+}
+const marks = now => { for (const li of main.querySelectorAll("li[data-id]")) li.classList.toggle("done", !!now.all.find(f => f.id === li.dataset.id)?.on); };
+// Answers typed on the page itself count too.
+let polling = false;
+async function watchPage() {
+  const now = filling; if (polling || working || document.hidden || location.hash !== "#fill" || !now?.result || now.sent) return;
+  polling = true;
+  try {
+    const got = await inPage(now, {state: true}); if (filling !== now || working) return;
+    if (!got.length && now.all.length) { forms.delete(now.tab); filling = null; return drawFill(); }  // reloaded, so it has to be read again
+    let moved = false; for (const {id, on} of got) { const f = now.all.find(f => f.id === id); if (f && !!f.on !== on) { f.on = on; moved = true; } }
+    if (moved) { marks(now); drawStep(); }
+  } catch {} finally { polling = false; }
 }
 
 // ---------- start ----------
 // ---------- backup ----------
+// The extension keeps this setting itself, since job pages can't ask Selvedge.
+const extension = message => new Promise(ok => { try { chrome.runtime.sendMessage(new URL(EXTENSION).hostname, message, got => { void chrome.runtime.lastError; ok(got); }); } catch { ok(); } });
 async function settings() {
   const {made} = await api("/api/backup"), now = ready = await api("/api/setup").catch(() => null);  // an older copy that's still running doesn't have it
+  const logo = (await extension({}))?.logo;  // unknown without the extension
   if (location.hash !== "#settings") return;
   named("Settings");
   const last = h("p.quiet.small", {role: "status"}), said = h("div", {role: "status"});
@@ -1922,6 +2068,8 @@ async function settings() {
       now.sheet && h("button.text", {onclick: () => useSheet("")}, "Stop using this sheet")) || "",
     now?.mac && h("section.part.stack", null, h("h2", null, "Notifications"), h("p", null, now.alerts ? "On. This Mac checks for new roles every 10 minutes, and reminds you before assessments and interviews." : "Off. Turn them on to check for new roles every 10 minutes, and to hear before an assessment is due or an interview comes up. This adds a small background task to your Mac, and your Mac may ask you to allow notifications."),
       h("button.ghost", {onclick: () => run(now.alerts ? "Turning notifications off." : "Turning notifications on.", async () => { await api("/api/alerts", {on: !now.alerts}); await settings(); })}, now.alerts ? "Turn off" : "Turn on")) || "",
+    logo !== undefined && h("section.part.stack", null, h("h2", null, "On job pages"), h("label.use", null, h("input", {type: "checkbox", checked: logo, onchange: e => extension({logo: e.target.checked})}), "Show Selvedge's logo when a page is about a job"),
+      h("p.quiet.small", null, "Clicking it opens the panel. With this off, open the panel from Chrome's toolbar.")) || "",
     h("section.part.stack", null, h("h2", null, "Backup"), h("p", null, "Your jobs, saved versions, letters, prep, approved facts, form answers and base resumes exist only on this computer. A backup puts them all in one file. Keep it somewhere other than this computer, such as a USB drive or your cloud storage. It isn't encrypted and holds your contact details, so don't share it."),
       h("button", {onclick: saveIt}, "Back up now"), last),
     h("section.part.stack", null, h("h2", null, "Restore"), h("p", null, "Adds back whatever is missing here, including jobs you've deleted since. Anything you already have stays as it is."),
@@ -1944,7 +2092,7 @@ async function refresh() {
   $("old").replaceChildren(h("span", null, outdated()), state.started ? h("a", {href: "#settings", style: "color:var(--tape);white-space:nowrap"}, "Open Settings") : "");
   $("find").hidden = state.jobs.length < 8;
   const wanted = $("find").hidden ? [] : $("find").value.toLowerCase().split(/\s+/).filter(Boolean);
-  $("jobs").replaceChildren(...state.jobs.filter(j => wanted.every(w => `${j.company} ${j.role}`.toLowerCase().includes(w))).map(j => h("a", {href: "#job/" + j.id}, h("b", null, j.company), h("span", null, j.role), (j.final || j.applied) && h("div.marks", null, j.final && h("em.badge", null, "Final"), j.applied && h("em.badge" + (/Rejected|Withdrawn/.test(j.stage) ? ".over" : ".sent"), null, !j.stage || j.stage === "Application Sent" ? "Applied" : stageName(j.stage))), j.score != null && h("b.num", {title: "Tailored score"}, String(j.score)))));
+  $("jobs").replaceChildren(...state.jobs.filter(j => wanted.every(w => `${j.company} ${j.role}`.toLowerCase().includes(w))).map(j => h("a", {href: "#job/" + j.id}, h("b", null, j.company), h("span", null, j.role), (j.final || j.applied || runs.some(r => r.job === j.id && !r.done)) && h("div.marks", null, runs.some(r => r.job === j.id && !r.done) && h("em.badge", null, "Tailoring"), j.final && h("em.badge", null, "Final"), j.applied && h("em.badge" + (/Rejected|Withdrawn/.test(j.stage) ? ".over" : ".sent"), null, !j.stage || j.stage === "Application Sent" ? "Applied" : stageName(j.stage))), j.score != null && h("b.num", {title: "Tailored score"}, String(j.score)))));
   $("facts").textContent = state.facts || "";
   here();
 }
@@ -2001,24 +2149,23 @@ const prepping = () => tab === "Prep" && job && job.draft && (job.final || job.v
 function tellPanel(ready) { if (parent !== window) parent.postMessage(ready || (prepping() ? "prep" : location.hash === "#fill" ? "fill" : "job"), EXTENSION); }
 // In the browser extension's side panel. It hands over a page's address and text, or a form's questions, and fills in what's sent back.
 if (parent !== window) {
-  document.body.classList.add("inpanel");
+  document.body.classList.add("inpanel"); if (!location.hash) history.replaceState(null, "", "#fill");
   addEventListener("message", e => {
     if (e.origin !== EXTENSION || e.source !== parent) return;
     if (e.data.form) return readForm(e.data.form);
+    if (e.data.page) return beside(e.data.page);
     if (["fill", "new"].includes(e.data.view)) { location.hash = e.data.view; return; }
     if (e.data.filled || e.data.went) return heard.get(e.data.ask)?.(e.data.filled || e.data.went);
     if (!isLink(String(e.data.url))) return;
-    const {url, text} = e.data, done = doneFor({url});
+    const {url, text} = e.data;
     if (prepping()) {
       const id = job.id;
       run("Reading the thread.", async () => { const got = await api(`/api/jobs/${id}/prep/page`, {url, title: String(e.data.title), text: String(text)});
         if (job.id === id) { job.prep = got.prep; if (onJob(id)) reopen(); } });
       return;
     }
-    if (done) { location.hash = "job/" + done.id; return; }
-    if (working) { nagUntil = Date.now() + 5000; return; }
-    copied = {url, text: String(text)}; draftUrl = ""; draftText = url; fetchNow = true;
-    if (location.hash === "#new") route(); else location.hash = "new";
+    const known = glances.get(clean(url)) || {}, given = e.data.given || {};
+    inBackground({url, text: String(text), company: known.company || given.company, role: known.role || given.role});
   });
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) return;
@@ -2028,13 +2175,14 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) retur
 async function catchUp() {
   await refresh();
   if (!job || !onJob(job.id)) return;
-  const mark = j => JSON.stringify([j.version, j.final, j.applied, j.versions, j.draft, j.accepted, j.market_error, j.check]);
+  const mark = j => JSON.stringify([j.version, j.final, j.applied, j.versions, j.draft, j.accepted, j.market_error, j.check, !!j.tailoring]);
   const mine = job, now = await api("/api/jobs/" + mine.id);
   follow(mine.id);
   if (job === mine && !working && mark(now) !== mark(mine)) showJob(now);
 }
+setInterval(() => { if (!document.hidden) { loadRuns(); watchPage(); } }, 1500);
 loadSheet();
-refresh().then(async () => { await route(); tellPanel("ready"); tellPanel(); }, e => lost("Selvedge couldn't start", e.message, true));
+refresh().then(async () => { await loadRuns(true); await route(); tellPanel("ready"); tellPanel(); }, e => lost("Selvedge couldn't start", e.message, true));
 </script>
 </body>
 </html>

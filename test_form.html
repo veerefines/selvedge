@@ -1,6 +1,7 @@
 <!doctype html>
 <!-- The kinds of question application forms have. test_selvedge.py opens it in Chrome with extension/form.js. -->
 <meta charset="utf-8">
+<form id="news"><input type="email" id="letter" aria-label="Get our newsletter"><button>Submit</button></form>
 <form id="form">
   <label for="first">First name *</label><input id="first">
   <label for="last">Last name</label><input id="last" value="Already here">
@@ -20,7 +21,8 @@
 <pre id="out"></pre>
 <script>
 const $ = id => document.getElementById(id); let sent = 0, move = "";
-$("form").onsubmit = e => { e.preventDefault(); sent++; };
+let wrong = 0; $("news").onsubmit = e => { e.preventDefault(); wrong++; };
+$("form").onsubmit = e => { e.preventDefault(); sent++; setTimeout(() => $("form").innerHTML = "<h2>Thank you for applying</h2>", 400); };
 for (const b of document.querySelectorAll("button[type=button]")) b.onclick = () => move = b.textContent;
 // Like react-select: opens on the release, as Greenhouse has it, and its choices only exist while it's open.
 const school = $("school"), show = on => { school.setAttribute("aria-expanded", on); $("menu").replaceChildren(...(on ? ["Example State", "Sample Tech"] : []).map(t => { const o = document.createElement("div"); o.role = "option"; o.textContent = t; o.onclick = () => { $("picked").className = "select__single-value"; $("picked").textContent = t; show(false); }; return o; })); };
@@ -31,9 +33,10 @@ const city = $("city"); city.oninput = () => { city.setAttribute("aria-expanded"
 <script>FORM_JS</script>
 <script>
 (async () => {
-  const {fields} = await selvedge.scan(), value = {"First name": "Jo", Country: "united states", "Do you need sponsorship?": "No", "Can you relocate?": "Yes", School: "Sample Tech", City: "Springfield", "Resume/CV": {name: "cv.pdf", data: btoa("%PDF")}, "I agree to the terms": "yes"};
-  const filled = await selvedge.fill(fields.map(f => ({id: f.id, value: value[f.label], near: "Ohio"})));
-  $("out").textContent = JSON.stringify({asked: fields.map(f => [f.label, f.type, f.options]), filled: filled.map(f => f.ok),
-    page: {first: $("first").value, country: $("country").value, visa: document.querySelector("[name=visa]:checked")?.value, move, school: $("picked").textContent, city: $("town").textContent, resume: $("resume").files[0]?.name, agree: $("agree").checked, last: $("last").value, trap: $("trap").value, sent}});
+  const {fields, step} = await selvedge.scan(), value = {"First name": "Jo", Country: "united states", "Do you need sponsorship?": "No", "Can you relocate?": "Yes", School: "Sample Tech", City: "Springfield", "Resume/CV": {name: "cv.pdf", data: btoa("%PDF")}, "I agree to the terms": "yes"};
+  const filled = await selvedge.fill(fields.filter(f => value[f.label]).map(f => ({id: f.id, value: value[f.label], near: "Ohio"})));
+  const page = {first: $("first").value, country: $("country").value, visa: document.querySelector("[name=visa]:checked")?.value, move, school: $("picked").textContent, city: $("town").textContent, resume: $("resume").files[0]?.name, agree: $("agree").checked, last: $("last").value, trap: $("trap").value, sent};
+  const state = selvedge.state(), before = selvedge.thanks(), went = await selvedge.go("send");
+  $("out").textContent = JSON.stringify({asked: fields.map(f => [f.label, f.type, f.options]), had: fields.filter(f => f.on).map(f => f.label), required: fields.filter(f => f.required).map(f => f.label), step, filled: filled.map(f => f.ok), page, state, after: {before, went, thanks: selvedge.thanks(), sent, wrong}});
 })().catch(e => $("out").textContent = JSON.stringify({error: String(e.stack)}));
 </script>

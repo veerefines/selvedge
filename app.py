@@ -3,6 +3,7 @@ import copy
 import hashlib
 import json
 import os
+import queue
 import re
 import secrets
 import shutil
@@ -347,7 +348,7 @@ def set_by(job, mode):
 @lru_cache(maxsize=2000)
 def _summary(path, modified):
     j = read(path)
-    return {**{k: j[k] for k in ("id", "created", "company", "role", "url")}, **shown_score(j)}
+    return {**{k: j[k] for k in ("id", "created", "company", "role", "url")}, "general": bool(j.get("general")), "version": j.get("version"), **shown_score(j)}
 
 
 def summaries():
@@ -769,7 +770,7 @@ def view(job):
             why.append(f"The score is {s['total']}, and what you've told Selvedge could support about {s['best']}.")
     hidden = {*OLD, "shows", "base_tex", "fit_check", "kept"}
     other = "hem" if job.get("mode") == "recut" else "recut"
-    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, "check": fit_view(job), **version_list(job["id"]), "applied": applied(job["id"]), "application": application(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why, "other": other if job.get("draft") and set_by(job, other) else "", "ready": ready(job),
+    return jsonify({**{k: v for k, v in job.items() if k not in hidden}, "check": fit_view(job), "tailoring": next((r["step"] for r in TAILOR.values() if r["job"] == job["id"] and not r["done"]), ""), **version_list(job["id"]), "applied": applied(job["id"]), "application": application(job["id"]), "kit": kit_view(job), "prep": prep_view(job), "recut_reasons": why, "other": other if job.get("draft") and set_by(job, other) else "", "ready": ready(job),
                     "old_scale": any(s and not current(s) for s in (job.get("score_before"), job.get("score_after"))),
                     "system": postings.system(job["url"]), "advice": postings.ADVICE.get(postings.system(job["url"]), []),
                     "doc": engine.layout(job["base_tex"], job["draft"]) if job.get("draft") else [],
@@ -1183,6 +1184,157 @@ def new_job():
     save(job)
     adopt()  # they may have applied from the listing already
     return view(job)
+
+
+# ---------- from the browser extension: what a job is, and tailoring for it in the background ----------
+
+@lru_cache(maxsize=300)
+def _feed(url):
+    return postings.feed(url)[0]
+
+
+GLANCED = {}  # {cleaned link: what its posting said}, so the form a few pages later still knows
+
+
+@app.post("/api/glance")
+def glance():
+    """Company, role and how many of the skills you have, for the page you're looking at. Never asks Claude, since it runs on every job page."""
+    sent, url = request.json, str(request.json.get("url", "")).strip()
+    if not re.match(r"https?://\S+$", url):
+        abort(400)
+    key = tracker.clean(url)
+    post = _feed(key) or _feed(url)
+    if not post:
+        given = sent.get("given") if isinstance(sent.get("given"), dict) else {}
+        post = {**{k: " ".join(str(given.get(k, "")).split())[:200] for k in ("company", "role")}, "description": str(sent.get("text", ""))[:60_000]}
+        if key in GLANCED and (sent.get("kind") != "posting" or len(post["description"]) < len(GLANCED[key]["description"])):  # a form or a thank-you page says little about its job
+            post = GLANCED[key]
+        if len(GLANCED) > 300:
+            GLANCED.clear()
+        GLANCED[key] = post
+    return jsonify(url=url, company=post["company"], role=post["role"], visa=match.visa(post["description"]), needs_visa=read(DATA / "answers.json", {}).get("values", {}).get("sponsorship") == "Yes",
+                   skills=match.rate({"look": {"asked": match.asked(post["description"])}}))
+
+
+TAILOR = {}  # {id: run}, oldest first. shortcut: only kept until Selvedge stops, save them if that ever loses one that mattered
+TODO = queue.Queue()
+
+
+def shown(run):
+    return {k: run[k] for k in ("id", "url", "company", "role", "job", "step", "done", "error", "score")}
+
+
+@app.get("/api/tailor")
+def tailor_runs():
+    return jsonify(runs=[shown(r) for r in TAILOR.values()])
+
+
+@app.post("/api/tailor")
+def tailor():
+    """Line up a job to tailor for, and answer right away. text: the page as the user sees it. job: one that's in Selvedge, to go on with even if it's a poor fit."""
+    sent = request.json
+    if sent.get("dismiss"):
+        with LOCK:
+            if TAILOR.get(sent["dismiss"], {}).get("done"):
+                del TAILOR[sent["dismiss"]]
+        return tailor_runs()
+    job = load(str(sent["job"])) if sent.get("job") else None
+    url = job["url"] if job else str(sent.get("url", "")).strip()
+    if not job and not re.match(r"https?://\S+$", url):
+        raise ResumeError("Enter a full link that starts with https://")
+    job = job or next((load(j["id"]) for j in summaries() if j["url"] and tracker.clean(j["url"]) == tracker.clean(url)), None)
+    if job and job.get("draft") and job.get("version"):
+        raise ResumeError("You already have a resume for this job.")
+    said = lambda k, most: " ".join(str(sent.get(k, "")).split())[:most]
+    with LOCK:
+        same = [r for r in TAILOR.values() if job and r["job"] == job["id"] or url and tracker.clean(r["url"]) == tracker.clean(url)]
+        if any(not r["done"] for r in same):  # pressed twice
+            return tailor_runs()
+        for r in same:
+            del TAILOR[r["id"]]
+        run = {"id": secrets.token_hex(6), "url": url, "company": job["company"] if job else said("company", 200), "role": job["role"] if job else said("role", 300), "job": job["id"] if job else "",
+               "step": "Waiting for the one before it." if any(not r["done"] for r in TAILOR.values()) else "Starting.", "done": "", "error": "", "score": None, "text": str(sent.get("text", ""))[:200_000], "sure": bool(sent.get("job"))}
+        TAILOR[run["id"]] = run
+        RUNNING.add(run["id"])  # so Restart waits for it
+        TODO.put(run)
+        global WORKER
+        if not WORKER or not WORKER.is_alive():
+            WORKER = threading.Thread(target=work, daemon=True)
+            WORKER.start()
+    return tailor_runs()
+
+
+WORKER = None
+
+
+def notify(*args, **more):
+    import watch  # it imports this file
+    watch.notify(*args, **more)
+
+
+def work():
+    """One at a time: each already asks Claude several things at once, and they all count towards the same plan."""
+    while True:
+        run = TODO.get()
+        try:
+            tailor_one(run)
+        except (ResumeError, ai.AIError) as e:
+            run.update(done="failed", error=str(e))
+        except Exception:
+            app.logger.exception("Tailoring in the background failed")
+            run.update(done="failed", error="Something broke in the app. Its log shows the details.")
+        run.pop("text", None)
+        RUNNING.discard(run["id"])
+        who = run["company"] or urlsplit(run["url"]).hostname or "that job"
+        title, body = {"ready": (f"{who}: your resume is ready", f"{run['role']}." + (f" It scores {run['score']}." if run["score"] is not None else "") + " Read it over before you send it."),
+                       "skip": (f"{who} may not be a fit", f"{run['error']} Tailor it anyway from Selvedge if you like."), "failed": (f"{who}: no resume yet", run["error"])}[run["done"]]
+        try:
+            notify(title, body, page=f"job/{run['job']}" if run["job"] else "new")
+        except Exception as e:  # no notifications on this computer. The page shows it too
+            app.logger.warning("No notification: %s", e)
+
+
+def tailor_one(run):
+    """The same steps as the page takes, without a page waiting. It holds the job from start to end, so nothing else changes it in between."""
+    def do(route, *args, **body):
+        with app.test_request_context(json=body):
+            return getattr(route, "__wrapped__", route)(*args).get_json()
+    if not run["job"]:
+        run["step"] = "Reading the job."
+        with app.app_context():
+            post = ai.fetch_posting(run["url"], run["text"])
+        company = post["company"] or run["company"]  # the page's title often says it when the posting's text doesn't
+        made = do(new_job, jd=f"{post['role']}{' at ' + company if company else ''}\n\n{post['description']}", url=run["url"])
+        run.update(job=made["id"], company=made["company"], role=made["role"])
+    job_id = run["job"]
+    with LOCK:
+        if job_id in STEPS:
+            raise ResumeError("Selvedge was already working on this resume. Try again once that's done.")
+        STEPS[job_id] = "Starting."
+    def stage(what):
+        run["step"] = STEPS[job_id] = what
+    try:
+        job = load(job_id)
+        if not job.get("draft"):
+            if not job.get("fit_check"):
+                stage("Checking the fit.")
+                do(check_fit, job_id)
+            check = fit_view(load(job_id)) or {}
+            if check.get("verdict") == "skip" and not run["sure"]:
+                no = next((c["text"] for c in check["conditions"] if c["status"] == "conflicts"), "")
+                run.update(done="skip", error=f"It asks for something that rules you out: {no}." if no else f"Your resumes don't show {check['missing']} of the {check['asked']} things it requires.")
+                return
+            if "market_error" not in job:
+                stage("Researching the company and similar jobs. This takes a few minutes.")
+                do(research, job_id)
+            stage("Tailoring your resume. This takes a few minutes.")
+            do(hem, job_id)
+        stage("Building and scoring the PDF.")
+        job = load(job_id)
+        make_version(job, chosen(job))  # the changes the page would have turned on
+        run.update(done="ready", score=(job.get("score_after") or {}).get("total"))
+    finally:
+        STEPS.pop(job_id, None)
 
 
 @app.post("/api/jobs/<job_id>/fit")
