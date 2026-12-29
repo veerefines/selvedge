@@ -28,7 +28,8 @@ jobs:
       - name: Short folder names, as on a normal Windows drive
         if: runner.os == 'Windows'
         working-directory: /
-        run: fsutil 8dot3name set D: 0
+        run: |
+          fsutil 8dot3name set D: 0
       - uses: actions/checkout@v5
         with:
           path: ${{ matrix.folder || '.' }}
