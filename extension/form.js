@@ -1,8 +1,13 @@
-// Runs in the page, and only after you press a button to fill it in. It lists the questions, and puts in your saved answers.
+// Runs in the page when you press a button to fill it in, or by itself on a job system's application form. It lists the questions, and puts in your saved answers.
 // It leaves alone whatever already has one, except a country that isn't yours.
 // It can also make your account, sign in, go to the next step and send the application, each only when you press the button that says so.
 globalThis.selvedge ??= (() => {
-  const wait = ms => new Promise(r => setTimeout(r, ms)), tidy = t => t.replace(/[*✱]/g, " ").replace(/\s+/g, " ").trim(), same = t => tidy(t).replace(/’/g, "'").toLowerCase();
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  // Until the page has stopped adding things, so nothing waits longer than it has to.
+  const quiet = (still = 200, most = 1500) => new Promise(done => { let t; const end = () => { clearTimeout(t); clearTimeout(cap); eyes.disconnect(); done(); }, cap = setTimeout(end, most), eyes = new MutationObserver(() => { clearTimeout(t); t = setTimeout(end, still); });
+    eyes.observe(document, {childList: true, subtree: true}); t = setTimeout(end, still); });
+  const until = async (ok, most = 400) => { for (let n = 0; n < most / 20 && !ok(); n++) await wait(20); return !!ok(); };
+  const tidy = t => t.replace(/[*✱]/g, " ").replace(/\s+/g, " ").trim(), same = t => tidy(t).replace(/’/g, "'").toLowerCase();
   const all = (what, root = document) => [...root.querySelectorAll(what), ...[...root.querySelectorAll("*")].filter(e => e.shadowRoot).flatMap(e => all(what, e.shadowRoot))];
   // Only what a person can see. A page could hide extra fields to collect more than it shows.
   const seen = el => { const r = el.getBoundingClientRect(); return el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) && r.width > 3 && r.height > 3 && r.right + scrollX > 0 && r.bottom + scrollY > 0; };
@@ -62,19 +67,42 @@ globalThis.selvedge ??= (() => {
     return mine.length ? mine : el.getAttribute("aria-expanded") === "true" ? [...document.querySelectorAll("[role=listbox] [role=option]")].filter(seen) : []; };
   async function open(el) {
     if (el.getAttribute("aria-expanded") !== "true") press(control(el));  // the whole click, since some open on the press and Greenhouse on the release
-    for (let n = 0; n < 8 && !listed(el).length; n++) await wait(50);
+    await until(() => listed(el).length);
     return listed(el);
   }
   const close = el => { if (el.getAttribute("aria-expanded") === "true") for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Escape", code: "Escape", bubbles: true, cancelable: true})); el.blur(); };
   // Workday's search boxes keep what's picked beside the box, and only search once Enter is pressed.
   const PROMPT = "[data-automation-id=searchBox], [data-uxi-widget-type=selectinput]", picked = el => el.closest("[data-automation-id=multiSelectContainer], [data-automation-id^=formField]")?.querySelector("[data-automation-id=selectedItem]");
-  const prompts = () => [...document.querySelectorAll("[data-automation-id=promptOption]")].filter(seen).map(x => ({x: x.closest("[role=option], [data-automation-id=promptLeafNode]") || x, text: x.dataset.automationLabel || x.innerText}));
+  const prompts = () => [...document.querySelectorAll("[data-automation-id=promptOption]")].filter(x => seen(x) && !x.closest("[data-automation-id=selectedItem]")).map(x => ({x: x.closest("[role=option], [data-automation-id=promptLeafNode]") || x, text: x.dataset.automationLabel || x.innerText}));
   async function prompt(el, v, near) {
-    if (picked(el)) { const off = picked(el).querySelector("[data-automation-id=DELETE_charm]"); if (!off) return false; press(off); await wait(300); }
+    if (picked(el)) { const off = picked(el).querySelector("[data-automation-id=DELETE_charm]"); if (!off) return false; press(off); await until(() => !picked(el)); }
     press(el); el.focus(); put(el, v);
     for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
-    for (let n = 0, i; n < 25 && !picked(el); n++) { await wait(150); if ((i = pickFound(prompts(), v, near))) { press(i.x); await wait(300); } }
+    for (let n = 0, i; n < 75 && !picked(el); n++) { await wait(50); if ((i = pickFound(prompts(), v, near))) { press(i.x); await until(() => picked(el)); } }
     const ok = !!picked(el); if (!ok) put(el, ""); el.blur(); return ok;
+  }
+  // A box that takes many, such as Workday's skills: each is searched for, and only taken if the list has that very one. "Python (Programming Language)" is Python.
+  const pills = el => [...(el.closest("[data-automation-id=multiSelectContainer], [data-automation-id^=formField]")?.querySelectorAll("[data-automation-id=selectedItem]") || [])];
+  const plain = t => same(t).replace(/\s*\([^)]*\)/g, "").replace(/[^\p{L}\p{N}+#]/gu, ""), alike = (a, b) => { const [x, y] = [plain(a), plain(b)], bare = t => t.replace(/js$/, "").replace(/(?<=\w{3})s$/, ""); return !!x && (x === y || bare(x).length > 2 && bare(x) === bare(y)); };
+  // only: you changed the list by hand, so what isn't on it any more comes off.
+  async function several(el, list, only) {
+    const missed = [], text = p => p.querySelector("[data-automation-label]")?.dataset.automationLabel || p.innerText, there = v => pills(el).some(p => alike(text(p), v));
+    if (only) for (const p of pills(el)) if (!list.some(v => alike(text(p), v))) { const off = p.querySelector("[data-automation-id=DELETE_charm]"); if (off) { press(off); await until(() => !p.isConnected); } }
+    for (const v of list) {
+      if (there(v)) continue;
+      await pause(); const had = pills(el).length; let hit, seenAt = 0; const eyes = new MutationObserver(() => { seenAt = Date.now(); });
+      press(el); el.focus({preventScroll: true}); put(el, v.replace(/(?<=[A-Z]{2})s$/, ""));  // APIs is found under API
+      eyes.observe(document.body, {childList: true, subtree: true});
+      for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+      for (let n = 0; n < 50 && !hit && !there(v); n++) {  // up to 2.5 seconds, or until the page has answered this search and gone still
+        await wait(50); const all = prompts(); hit = all.find(o => plain(o.text) === plain(v)) || all.find(o => alike(o.text, v));
+        if (seenAt && Date.now() - seenAt > 600) break;
+      }
+      eyes.disconnect();
+      if (hit) { press(hit.x); await until(() => pills(el).length > had, 1000); }
+      if (!there(v)) missed.push(v);
+    }
+    put(el, ""); el.blur(); return missed;
   }
   const chosen = el => el.matches("input") ? !!el.value || !!control(el).querySelector("[class*=single-value i], [class*=singleValue i], [class*=multi-value i], [class*=multiValue i]") : !/^(select|choose|please|$)/i.test(tidy(el.innerText));
 
@@ -87,9 +115,11 @@ globalThis.selvedge ??= (() => {
   // From what a search turned up. Several places can share a name, so one is only taken if it's the sole match or in the state or country you saved.
   const pickFound = (items, value, near) => { const fit = items.filter(o => same(o.text).startsWith(same(value))); return pickOne(items, value) || (near ? fit.find(o => same(o.text).includes(same(near))) : fit.length === 1 && fit[0]); };
 
+  // How many boxes there are to fill in, to tell when more have come since the page was read. Some draw their questions a while after their heading.
+  let had = 0; const boxes = () => all("input:not([type=hidden]), textarea, select, [aria-haspopup=listbox]").filter(seen).length;
   let fields = [];  // {type, label, options, empty(), fill(value)}, kept here so answers can only go where they were asked for
   async function scan() {
-    fields = [];
+    await quiet(); fields = [];
     const add = (el, type, label, more) => label && fields.push({el, type, label: label.slice(0, 600), options: [], ...more});
     const done = new Set();
     for (const el of all("input, textarea, select, button, [role=radio], [role=combobox], [aria-haspopup=listbox]")) {
@@ -119,7 +149,7 @@ globalThis.selvedge ??= (() => {
         add(el, "choice", label(el), {options: items().map(o => tidy(o.text)), empty: () => el.value === "" || el.selectedIndex <= 0 && !/^\s*(yes|no)\s*$/i.test(el.selectedOptions[0]?.text || ""), fill: async v => { const i = pickOne(items(), v); if (!i) return false; put(el, i.value); return el.value === i.value; }});
         continue;
       }
-      if (el.matches(PROMPT)) { if (seen(el)) add(el, "search", label(el), {empty: () => !picked(el), fill: (v, near) => prompt(el, v, near)}); continue; }
+      if (el.matches(PROMPT)) { if (seen(el) && /\bskills?\b/i.test(label(el))) add(el, "search", label(el), {many: true, empty: () => !pills(el).length, fill: async (v, only) => { const missed = await several(el, v.split(",").map(s => s.trim()).filter(Boolean), only); return {ok: pills(el).length > 0, missed}; }}); else if (seen(el)) add(el, "search", label(el), {empty: () => !picked(el), fill: (v, near) => prompt(el, v, near)}); continue; }
       if (el.matches("[role=combobox], [aria-haspopup=listbox]")) {
         if (el.matches("[aria-haspopup=listbox]:not([role=combobox])") && el.querySelector("[role=combobox]") || !seen(control(el))) continue;
         let options = [];
@@ -127,9 +157,9 @@ globalThis.selvedge ??= (() => {
         if (!chosen(el) || set) { options = (await open(el)).map(o => tidy(o.innerText)).filter(t => t && !/^select one$/i.test(t)); close(el); }
         add(el, options.length ? "choice" : "search", label(el), {options, now: set, empty: () => !chosen(el), fill: async (v, near) => {
           let items = (await open(el)).map(x => ({x, text: x.innerText})), i = pickOne(items, v);
-          if (!i && el.matches("input")) { put(el, v); for (let n = 0; n < 25 && !i; n++) { await wait(120); items = listed(el).map(x => ({x, text: x.innerText})); i = pickFound(items, v, near); } }
+          if (!i && el.matches("input")) { put(el, v); for (let n = 0; n < 60 && !i; n++) { await wait(50); items = listed(el).map(x => ({x, text: x.innerText})); i = pickFound(items, v, near); } }
           if (!i) { if (el.matches("input")) put(el, ""); close(el); return false; }
-          i.x.scrollIntoView({block: "nearest"}); press(i.x); await wait(80); const ok = set ? !el.isConnected || same(el.innerText) === same(v) : chosen(el); el.blur(); return ok; }});
+          i.x.scrollIntoView({block: "nearest"}); press(i.x); await until(() => set ? !el.isConnected || same(el.innerText) === same(v) : chosen(el)); const ok = set ? !el.isConnected || same(el.innerText) === same(v) : chosen(el); el.blur(); return ok; }});
         continue;
       }
       if (el.matches("button")) {  // a Yes and a No button side by side
@@ -147,19 +177,26 @@ globalThis.selvedge ??= (() => {
     }
     const main = form(), stray = f => main && f.el.form && f.el.form !== main && fields.filter(x => x.el.form === f.el.form).length < 3 && fields.filter(x => x.el.form === main).length > 3;
     fields = fields.filter(f => !stray(f));  // a newsletter or a search box beside the application
-    return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, now: f.now || "", auto: (f.el.autocomplete || "").split(" ").pop(), hint: hint(f.el), required: needed(f.el), on: !f.empty()})),
+    had = boxes();
+    return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, many: !!f.many, now: f.now || "", auto: (f.el.autocomplete || "").split(" ").pop(), hint: hint(f.el), required: needed(f.el), on: !f.empty()})),
       step: step(), errors: wrong(), lists: ["Work Experience", "Education"].map(name => ({name, have: blocks(name), add: !!adder(name)})).filter(l => l.add),
       frames: [...document.querySelectorAll("iframe")].filter(f => seen(f) && f.offsetHeight > 250 && /^https:/.test(f.src) && new URL(f.src).origin !== location.origin).map(f => f.src)};
   }
   // Which questions have an answer now, wherever it was typed.
+  const more = () => boxes() > had;
   const state = () => fields.map(f => { try { return f.el.isConnected && !f.empty(); } catch { return false; } });
+  // Filling a box moves the keyboard to it, so it waits while you're typing on the page, and gives the keyboard back.
+  let typed = 0; document.addEventListener("keydown", e => { if (e.isTrusted) typed = Date.now(); }, true);
+  const pause = async () => { for (let n = 0; n < 50 && Date.now() - typed < 1500; n++) await wait(200); };
   async function fill(answers) {
-    const out = [];
+    const out = [], back = document.activeElement;
     for (const {id, value, near, change} of answers) {
+      await pause();
       const f = fields[id]; let ok = false;
       try { ok = !!f && f.el.isConnected && (change || f.empty()) && await f.fill(value, near); } catch {}
-      out.push({id, ok});
+      out.push({id, ...(ok?.missed ? ok : {ok})});
     }
+    if (back?.isConnected && back.matches("input, textarea") && document.hasFocus()) back.focus({preventScroll: true});
     return out;
   }
   // Brings a question into view and marks it for a moment. The panel keeps the keyboard, so typing there isn't interrupted.
@@ -197,7 +234,7 @@ globalThis.selvedge ??= (() => {
   const blocks = name => all("[role=group]").filter(g => byId(g, g.getAttribute("aria-labelledby")).some(e => new RegExp(`^${name} \\d+$`, "i").test(tidy(e.innerText)))).length;
   const adder = name => group(name) && [...group(name).querySelectorAll("button")].filter(b => /^add( another)?$/i.test(tidy(b.innerText))).pop();
   async function grow(lists) {
-    for (const {name, want} of lists) for (let n = blocks(name); n < want && adder(name); n++) { press(adder(name)); for (let t = 0; t < 20 && blocks(name) <= n; t++) await wait(100); if (blocks(name) <= n) break; }
+    for (const {name, want} of lists) for (let n = blocks(name); n < want && adder(name); n++) { press(adder(name)); for (let t = 0; t < 100 && blocks(name) <= n; t++) await wait(20); if (blocks(name) <= n) break; }
   }
   // The password only goes into the account form, on the site it was made for.
   async function account({host, password}) {
@@ -218,7 +255,7 @@ globalThis.selvedge ??= (() => {
     if (tick && !tick.checked && agreed === terms()) { tick.click(); await wait(50); }
     ([...button.parentElement.children].find(b => b.dataset.automationId === "click_filter") || button).click();  // only its own cover, never the one over another button
     const before = wrong().join();
-    for (let n = 0; n < 60; n++) { await wait(250); if (at() !== here || kind === "send" && !thanked && thanks()) { await wait(1500); return {moved: true, errors: []}; } if (n > 5 && wrong().length && (n > 20 || wrong().join() !== before)) break; }
+    for (let n = 0; n < 150; n++) { await wait(100); if (at() !== here || kind === "send" && !thanked && thanks()) { await until(() => step() || thanks(), 6000); await quiet(300); return {moved: true, errors: []}; } if (n > 14 && wrong().length && (n > 50 || wrong().join() !== before)) break; }
     return {moved: false, errors: wrong()};
   }
   // Opens the application from its posting. An address is handed back for the panel to open, since a page can't open a new tab without a real press.
@@ -231,5 +268,5 @@ globalThis.selvedge ??= (() => {
     if (b.matches("a[href]") && /^https:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]) return {url: b.href};
     b.click(); return {pressed: b.dataset.automationId || "apply"};
   }
-  return {thanks, scan, state, fill, show, grow, account, go, apply};
+  return {thanks, scan, state, more, fill, show, grow, account, go, apply};
 })();

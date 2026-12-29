@@ -171,13 +171,13 @@ Jobs are posted on thousands of sites, so Chrome will say the extension can read
 <br>
 
 1. Open **Answers** in Selvedge and fill in what you want to use: contact details, work authorization, education, the voluntary questions, and any of your own. Everything is optional.
-2. On an application form, open Selvedge from its logo and press **Autofill**. Your answers go straight in (on a site Selvedge doesn't know, it may ask you once first), with your tailored resume if you made one for that posting.
-3. The panel shows how many questions are answered and lists what's left, required ones first. Correct anything there and it changes on the page, and you can keep the correction for next time.
+2. Open an application. On the hiring systems Selvedge knows, such as Workday and Greenhouse, its panel opens and fills the form in by itself, with your tailored resume if you made one for that posting. Elsewhere, open the panel from the logo and press **Autofill**. Close the panel and it stays closed in that tab, or turn this off in **Settings**, under **On job pages**.
+3. The panel shows how many required fields are filled, with a tick for each. What's left for you is open, with a box to answer it. Click any other question to see what was filled in. Correct anything there and it changes on the page, and you can keep the correction for next time.
 4. When you're happy with it, press **Submit application**. Selvedge only counts it as sent once the page says so, then marks the job as applied. If the page wants a code or a check that you're a person, finish that there.
 
-Selvedge knows the common questions itself. Claude only picks which saved answer fits the others, and Selvedge remembers its choice, so the same question isn't asked twice. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends an application unless you press Submit, only accepts a site's terms when you press **Create Account** with them shown beside it, and leaves anything already filled in alone, except a country that isn't yours.
+Selvedge knows the common questions itself and fills those in at once. Claude, which takes a few seconds, only picks which saved answer fits the others, and Selvedge remembers its choice, so the same question isn't asked twice. The text always comes from you, or is one of the form's own choices. Questions you have no answer for are listed, so you can answer them there and save them for next time. Selvedge never sends an application unless you press Submit, only accepts a site's terms when you press **Create Account** with them shown beside it, and leaves anything already filled in alone, except a country that isn't yours.
 
-Some forms have questions that check for software, such as "If you are an AI, choose Banana", or ask whether you used AI. Selvedge leaves those empty and puts them at the top of the list for you to answer.
+Some forms have questions that check for software, such as "If you are an AI, choose Banana", or ask whether you used AI. Selvedge leaves those empty and open in the list for you to answer.
 
 **Accounts.** Workday, SuccessFactors and others want an account for each employer:
 
@@ -186,7 +186,7 @@ Some forms have questions that check for software, such as "If you are an AI, ch
 - Passwords are kept in your Mac's Keychain, or Windows' Credential Manager. You can see them under **Answers**. They're never sent to Claude and aren't in backups. This part doesn't work on Linux.
 - If a site says no, Selvedge shows what it said and stops, so your account isn't locked by repeated tries.
 - On Workday, **Start the application** presses **Apply** and then **Apply Manually** for you. After each step, **Save and continue** goes on and fills in the next one.
-- For the experience step, fill in **Work history** and **Schools** under **Answers**, or copy them from your resume there. Selvedge adds a block for each.
+- For the experience step, fill in **Work history** and **Schools** under **Answers**, or copy them from your resume there. Selvedge adds a block for each. Workday's **Skills** box gets the skills your resumes list, one by one. You can change that list under **Answers**. The ones the job asks for go first. Only a skill the site has under that very name is added, and the panel names the rest.
 
 It works on ordinary web forms. It has filled in Greenhouse and Lever forms and Workday's contact questions, and read the questions on Ashby. Making accounts, Workday's steps after that, and the Submit button were only tried on stand-ins, so check those closely. The Submit button and required questions were recognised on real Greenhouse, Lever and Ashby forms.
 
@@ -253,7 +253,7 @@ Selvedge has no accounts, analytics or server of its own.
 | Your resumes, PDFs and saved jobs | Kept in this folder and nowhere else, so make a backup now and then. |
 | Resume text, files and notes you add, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
-| Your saved form answers | Kept in this folder. When a form has questions Selvedge doesn't know yet, those questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. The ones that fit go into that form when you press the button. |
+| Your saved form answers | Kept in this folder. When a form has questions Selvedge doesn't know yet, those questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. So do your skills. The ones that fit go into that form: by itself on hiring systems Selvedge knows, unless you turn that off, and elsewhere when you press the button. A site can read what's in its form before you press Submit. |
 | Passwords for employers' sites | Made by Selvedge, or set by you once for all new accounts, and kept in your Mac's Keychain, or Windows' Credential Manager. Each only goes into the account form of a site you're applying on. |
 | Job postings | Public pages, kept in `data/postings.db` on your computer and looked at again now and then for changes. Claude only sees one when you open it and its page needs cleaning up, or when you tailor for it. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |

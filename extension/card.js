@@ -35,7 +35,8 @@
   const el = (tag, more = {}, ...kids) => { const e = Object.assign(document.createElement(tag), more); e.append(...kids); return e; };
   // host: the logo. frame: the panel. They're never there together. want: whether the panel was open on the page before this one, once that's known.
   // lost: the page wouldn't show the panel. saved: {off, hidden, top}, see setting.js
-  let host = null, frame = null, now = null, shut = false, lost = false, want, saved = {}, slow;
+  // closed: you shut the panel in this tab, so it doesn't open by itself again.
+  let closed = false, host = null, frame = null, now = null, shut = false, lost = false, want, saved = {}, slow;
   const send = async message => { try { return await chrome.runtime.sendMessage(message); } catch {} };
   // A layer above everything else on the page, closed so the page can't reach in. Some pages pull the keyboard back into their own window, so they aren't told about it.
   function layer(css, more = {}) {
@@ -44,6 +45,10 @@
     look.replaceSync(css); root.adoptedStyleSheets = [look]; box.addEventListener("focusin", e => e.stopPropagation());
     return [box, root, () => { document.documentElement.append(box); box.popover = "manual"; box.showPopover?.(); }];
   }
+  // An application, as opposed to a posting: on a job system known here, its form, or an account it wants first. auto: it can be filled in without a press.
+  // Signing in is always yours to press, since a wrong password a few times over can lock an account.
+  const applying = (at = now) => !!at && at.kind !== "posting" && saved.auto !== false && !saved.hidden?.includes(location.hostname) && selvedgeKnows() && (at.kind === "form" || /\/apply\b/i.test(location.pathname));
+  const told = at => at && {...at, auto: at.kind !== "signIn" && applying(at)};
   function panel(open, still) {
     clearTimeout(slow); frame?.remove(); frame = null; lost = false; want = null;
     if (open) {
@@ -103,15 +108,16 @@
     // Greenhouse redraws its whole page once, and what's been added goes with it
     if (frame && !frame.isConnected || want?.open && (now || want.doing || want.prep) && document.readyState === "complete") return panel(true, true);
     if (now?.key === was && !again && (!host || host.isConnected)) return place();
-    if (frame && now?.key !== was) send({beside: now});
+    if (frame && now?.key !== was) send({beside: told(now)});
+    if (!frame && !closed && !lost && !shut && !saved.off && want === null && document.readyState === "complete" && applying()) return panel(true);
     draw();
   }
-  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m.ask) reply(look()); if ("panel" in m) panel(m.panel); if (m.toggle) { panel(!frame); reply(!!frame); } if (m.here) clearTimeout(slow); });
-  send({entry: true}).then(e => { want = e?.open ? e : null; check(true); });
-  chrome.storage?.local.get(["off", "hidden", "top"]).then(s => { saved = s; draw(); });
+  chrome.runtime.onMessage.addListener((m, _, reply) => { if (m.ask) reply(told(look())); if ("panel" in m) { closed = !m.panel; panel(m.panel); } if (m.toggle) { closed = !!frame; panel(!frame); reply(!!frame); } if (m.here) clearTimeout(slow); });
+  send({entry: true}).then(e => { want = e?.open ? e : null; closed = !!e?.closed; check(true); });
+  chrome.storage?.local.get(["off", "hidden", "top", "auto"]).then(s => { saved = s; draw(); });
   chrome.storage?.onChanged.addListener(c => { for (const k in c) saved[k] = c[k].newValue; draw(); });
   document.addEventListener("visibilitychange", () => check(true));
   let sized; addEventListener("resize", () => { clearTimeout(sized); sized = setTimeout(() => check(true), 250); });
-  const timer = setInterval(check, 1500);  // these sites change page without loading a new one
+  let beat = 0; const timer = setInterval(() => { if (selvedgeKnows() || ++beat % 3 === 0) check(); }, 500);  // these sites change page without loading a new one
   check();
 })();

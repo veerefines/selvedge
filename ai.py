@@ -1010,6 +1010,9 @@ Leave the question out if it's worded the other way round, asks for more, or wan
 - With options, option is the one that says the same as the saved answer, copied exactly. Mind the wording: someone who \
 needs sponsorship answers No to "Can you work without sponsorship?". Leave the question out if no option clearly says the \
 same, or if it depends on a detail the answer doesn't give.
+- The answer with the key "skills" lists what the applicant can do. It answers Yes to whether they have used, know or have \
+experience with something that's in that list by name. It says nothing about years, level or anything that isn't listed, and it \
+never means No. Without options it only fits a question that asks for a list of skills.
 - A question about one country, employer, place or person is only answered by a saved answer about the same one. The \
 work authorization answers are about the United States.
 - Never answer a question that asks the applicant to agree, certify, sign or consent.

@@ -412,10 +412,12 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 .inpanel .tags li:not(.kind, .none) { background: #eef2fc; } .jobcard .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; } .tags li { background: var(--mist); color: #3d4668; border-radius: 99px; padding: 2px 10px; font-size: 11.5px; font-weight: 500; overflow-wrap: anywhere; } .tags .kind { background: var(--indigo); color: #fff; font-weight: 600; } .tags .none { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); } .jobcard .warn { background: var(--blush); color: #a30e2f; border-radius: 9px; padding: 6px 10px; font-weight: 600; } .jobcard details { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 11px; } .jobcard > * + * { margin-top: 6px; } .slip .ok { color: var(--good); font-weight: 600; } .jobcard .chips { margin-top: 8px; }
 .pill { text-align: center; } .pill b { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 2px; font-size: 12.5px; line-height: 1; border-radius: 50%; background: radial-gradient(closest-side, #fff 81%, transparent 83%), conic-gradient(var(--c, var(--good)) calc(var(--n) * 1%), var(--line) 0); } .pill.part { --c: var(--tape); } .pill.weak { --c: #b9c3e4; } .pill span { display: block; white-space: nowrap; font-size: 10.5px; line-height: 1.2; color: var(--soft); }
 .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; transition: width .3s; }
-.must { margin-left: 6px; font-size: 11px; font-weight: 600; color: #5c4300; background: #fff0c2; border-radius: 99px; padding: 1px 7px; white-space: nowrap; } li.done .must { display: none; } li.done > label::after, li.done.own > span::before { content: " ✓"; color: var(--good); font-weight: 700; } li.done.own > span::before { content: "✓ "; }
+.must { margin-left: 6px; font-size: 11px; font-weight: 600; color: #5c4300; background: #fff0c2; border-radius: 99px; padding: 1px 7px; white-space: nowrap; }
 .spin { display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--indigo); border-radius: 50%; animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 div.sent { background: var(--mint); color: var(--good); border-radius: 14px; padding: 12px; } div.sent b { font-size: 15px; } .slip > .small, .slip > .row, .slip > button { margin-top: 6px; } .slip > button { margin-right: 8px; }
-.tally { display: flex; justify-content: space-between; gap: 10px; } .tally .need, .tally .ok { border-radius: 99px; padding: 0 9px; font-size: 12px; font-weight: 600; background: #fff0c2; color: #5c4300; } .tally .ok { background: var(--mint); color: var(--good); }
+.inpanel .asks { padding: 14px; } .asks > summary { font-size: 14px; } .asks .percent { border-left: 1px solid var(--line); padding-left: 9px; margin-left: 3px; font-size: 14.5px; } .asks > .bar { margin: 11px 0 4px; height: 8px; } .asks > .bar i { background: #35c98a; } .inpanel .asks h3 { margin: 14px 0 2px; font-size: 13.5px; }
+.asked > details > summary { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 9px; align-items: start; padding: 7px 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; list-style: none; } .asked > details > summary::after { display: none; } .asked > details > summary::-webkit-details-marker { display: none; } .asked summary:hover > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+.asked .mark { display: grid; place-items: center; width: 20px; height: 20px; margin: 0; border-radius: 50%; background: #e6e9f4; color: var(--ink); font-size: 11px; font-weight: 700; } .asked.done .mark { background: #6ee7a8; } .asked .answer { padding: 0 0 8px 29px; } .asked .answer > * + * { margin-top: 5px; }
 .slip { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; } .slip summary { display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13.5px; } .slip summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); } .slip[open] summary::after { transform: rotate(225deg); }
 .answer { padding: 8px 0 0; } .answer + .answer { margin-top: 8px; border-top: 1px solid var(--line); } .answer > label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; overflow-wrap: anywhere; } .answer select { width: 100%; } .answer input[readonly] { background: var(--mist); } .answer .row:not(:has(:not(:empty):not([hidden]))) { display: none; }
 .answer.own { display: flex; justify-content: space-between; gap: 12px; align-items: start; } .answer.own > span { min-width: 0; overflow-wrap: anywhere; } .answer.own button { flex: none; }
@@ -1820,12 +1822,19 @@ async function answersPage() {
       usualBox(data.usual, () => route()), h("ul", null, Object.entries(data.logins || {}).map(([host, l]) => { const shown = h("code");
       const li = h("li.claim", null, h("b", null, host), h("p.small", null, l.email), h("div.row.small", null, h("button.text", {"aria-label": `Show the password for ${host}`, onclick: () => run("Getting the password.", async () => { shown.textContent = (await api("/api/logins", {host, use: true})).password; })}, "Show password"), shown,
         h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from this computer. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; })));
-  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. On an application form, open Selvedge from its logo and press Autofill. Selvedge puts in the answer each question needs, and you check the page. Claude only helps with questions Selvedge doesn't know yet. It never writes an answer of its own, and only sends the application when you press Submit."),
+  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. When you open an application, Selvedge puts in the answer each question needs, and you check the page. Claude only helps with questions Selvedge doesn't know yet. It never writes an answer of its own, and only sends the application when you press Submit."),
       h("p.quiet.small", null, "Kept on this computer. When Claude helps, it sees those questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
     ...data.form.flatMap((s, n) => [h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field))), n === 0 && accounts]).filter(Boolean),
     past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
     past("schools", "Schools", "The same, for each school. To can be a date you expect.", [["school", "School"], ["degree", "Degree"], ["major", "Field of study"], ["gpa", "GPA"], ["from", "From", "09/2025"], ["to", "To", "05/2027"]]),
+    skillsPart(data, save),
     h("section.part.stack", null, h("h2", null, "Your own questions"), h("p.quiet", null, "Anything else you keep getting asked."), mine, h("div.row", null, h("button.ghost", {onclick: () => { const box = row({}); mine.append(box); box.querySelector("input").focus(); }}, "Add a question"))));
+}
+function skillsPart(data, save) {
+  const box = h("textarea", {rows: 5, maxLength: 8000, "aria-label": "Your skills", placeholder: "Python, SQL, Docker"}), said = h("p.quiet"), back = h("button.ghost", {onclick: () => save({resume: true}, show, "/api/answers/skills")}, "Use my resumes' skills again");
+  const show = got => { box.value = got.skills.join(", "); back.hidden = !got.own_skills; said.textContent = `Workday asks for these one by one. ${got.own_skills ? "This is your own list." : got.skills.length ? "They come from your resumes, and follow them until you change something here." : "Your resumes list none yet, so add them here."} Put a comma between them.`; };
+  box.onchange = () => save({skills: box.value}, show, "/api/answers/skills"); show(data);
+  return h("section.part.stack", null, h("h2", null, "Skills"), said, box, h("div.row", null, back));
 }
 // ---------- beside a job page, in the extension's panel ----------
 // Your own password for new accounts, set once.
@@ -1844,7 +1853,10 @@ let runs = [];  // resumes being made in the background, and the ones just done
 // It's tied to the form it was meant for, since another may have been read by the time it's sent.
 const inPage = (now, message) => new Promise((ok, no) => { const ask = ++asks, stop = setTimeout(() => { heard.delete(ask); no(new Error("The page didn't answer. Reload it, then try again.")); }, 90000);
   heard.set(ask, (got, sorry) => { clearTimeout(stop); heard.delete(ask); if (sorry) no(new Error(sorry)); else ok(got); }); parent.postMessage({...message, read: now.id, ask}, EXTENSION); });
-const drawFill = () => { if (location.hash === "#fill") fillPage(); };
+let redrawing = false;  // taking a box away counts as leaving it, which would send what's half typed
+// Drawn again as answers land, without taking away what you're typing.
+const drawFill = () => { if (location.hash !== "#fill") return; const at = document.activeElement, typing = main.contains(at) && at.id.startsWith("f-") && at.value; redrawing = true; try { fillPage(); } finally { redrawing = false; }
+  const again = typing !== false && $(at.id); if (again) { again.closest("details")?.setAttribute("open", ""); again.value = typing; again.focus({preventScroll: true}); again.addEventListener("blur", () => again.dispatchEvent(new Event("change")), {once: true}); } };  // a value put back here doesn't count as a change by itself
 let began = null;  // the page this application started on, when your presses here led to another: {url, title, seen, logo}
 // Another page, or another step of this one.
 function beside(page) {
@@ -1868,8 +1880,11 @@ function about(of = filling || nearby) {
   const title = String(from?.title || of?.title || "").replace(/^job application for /i, "").split(/ [|–—-] | at /)[0].slice(0, 90);
   return {url, seen, job: mine, company: mine?.company || seen?.company || !from && of?.given?.company || host(url), role: mine?.role || seen?.role || of?.given?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
 }
+let unasked = false;  // whether this form was started without a press of yours. Then it's filled in, but signing in waits for you: a wrong password a few times over can lock an account
 async function readForm(form) {
   opening = "";
+  if (form.auto || form.sure) unasked = !!form.auto;
+  if (form.auto && (about(nearby).job?.applied || appliedOn(about(nearby).url))) return drawFill();  // you're only looking at one you've sent already
   if (working) { nagUntil = Date.now() + 5000; return; }
   const short = form.lists?.length && !form.grown ? await api("/api/answers").then(d => [["Work Experience", d.jobs], ["Education", d.schools]].map(([name, all]) => ({name, want: all.length, have: form.lists.find(l => l.name === name)?.have ?? Infinity})).filter(l => l.want > l.have), () => []) : [];
   if (short.length) return parent.postMessage({grow: short, read: form.id}, EXTENSION);  // the page needs room for each job and school first, then it's read again
@@ -1908,20 +1923,47 @@ async function fillIn(now) {
   }
   if (kind === "signIn") { const f = now.fields.find(isEmail); if (f) Object.assign(f, {value: now.login.email}); }
   else if (now.fields.some(f => !["file", "tick"].includes(f.type))) {
-    const {found, missed} = await api("/api/autofill", {fields: now.fields}); now.missed = missed;
+    const {found, more} = await api("/api/autofill", {fields: now.fields, quick: true}); now.more = more;
     now.labels ||= Object.fromEntries((await api("/api/answers")).form.flatMap(s => s.fields.map(f => [f.key, f.label])));
-    for (const a of found) { const f = now.fields.find(f => f.id === a.id); if (f) Object.assign(f, a.yours ? {trap: true} : {value: a.value, key: a.key, from: a.from, near: a.near, guess: a.guess}); }
+    matched(now, found);
   }
   now.fields = now.fields.filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
   const country = !now.grown && now.fields.find(f => f.now && /^country/i.test(f.label) && !/phone|code/i.test(f.label));
   if (country) { const was = country.now; if (await change(now, country)) { said = `Country changed from ${was} to ${country.value}.`; return; } }
   const {job: mine} = about(now);
   if (mine && now.fields.some(isResume)) await resumeOf(now, mine);
-  for (const f of now.fields) if (f.value && !f.now) all.push({id: f.id, value: f.value, near: f.near});
+  for (const f of now.fields) if (f.value && !f.now && !f.many) all.push({id: f.id, value: f.value, near: f.near});
   if (now.resume) all.push(await resumeFor(now));
   const account = now.login && {host: new URL(now.url).hostname, password: (await api("/api/logins", {url: now.url, use: true, make: kind === "create" || !now.login.saved})).password};
   await put(now, all, account);
-  if (kind === "signIn" && !now.result.not.length) return press(now, "signIn");
+  if (kind === "signIn" && !unasked && !now.result.not.length) return press(now, "signIn");
+  now.rest = later(now);
+}
+const matched = (now, found) => { for (const a of found) { const f = now.all.find(f => f.id === a.id); if (f && (!f.on || f.now)) Object.assign(f, a.yours ? {trap: true} : {value: a.value, key: a.key, from: a.from, near: a.near, guess: a.guess}); } };
+// What takes longer, once everything else is on the page: your skills, a few at a time, and the questions only Claude can match. You can go on correcting things meanwhile.
+async function later(now) {
+  const here = () => forms.get(now.tab) === now && !now.sent, typing = () => document.hasFocus() && !document.hidden && document.activeElement.id.startsWith("f-") && document.activeElement.matches("input, textarea"),
+    queue = async task => { while (here() && typing()) await new Promise(r => setTimeout(r, 200));  // filling the page moves the keyboard there
+      const done = fixes.then(() => here() && task()); fixes = done.catch(() => {}); return done; };
+  const claude = now.more && (async () => {
+    drawStep(); const {found, missed} = await api("/api/autofill", {fields: now.all.filter(f => (!f.on || f.now) && !f.value)}).catch(e => ({found: [], missed: e.message}));
+    now.more = 0; if (!here()) return;
+    now.missed = missed; matched(now, found);
+    const country = now.all.find(f => f.now && /^country/i.test(f.label) && !/phone|code/i.test(f.label) && f.value && f.value !== f.now), was = country?.now;
+    if (country && await queue(() => change(now, country))) { said = `Country changed from ${was} to ${country.value}.`; return; }
+    await queue(() => put(now, now.fields.filter(f => found.some(a => a.id === f.id) && f.value && !f.on && !f.many).map(f => ({id: f.id, value: f.value, near: f.near}))));
+  })();
+  const skills = (async () => { for (const f of now.fields.filter(f => f.many && f.value && !f.on)) {
+    const asked = new Set(about(now).seen?.skills?.have || []), all = f.value.split(", ").sort((a, b) => asked.has(b) - asked.has(a)), missed = [];  // what this job asks for goes first
+    for (let n = 0; n < all.length && here(); n += 5) {
+      if (now.skip) { missed.push(...all.slice(n)); break; }
+      now.adding = `Adding your skills, ${n} of ${all.length}`; if (filling === now) drawStep();
+      await queue(async () => { const [got] = await inPage(now, {fill: [{id: f.id, value: all.slice(n, n + 5).join(", "), change: true}]}); if (got?.ok) f.on = true; missed.push(...(got?.missed || all.slice(n, n + 5))); });
+    }
+    now.adding = ""; if (!here()) return;
+    f.value = all.filter(s => !missed.includes(s)).join(", "); f.missed = missed; now.result[f.on ? "done" : "not"].push(f); if (filling === now) drawFill();
+  } })();
+  try { await Promise.all([claude, skills]); } catch (e) { now.missed = e.message; } finally { now.more = 0; now.adding = ""; if (filling === now) drawFill(); }
 }
 const resumeOf = async (now, mine) => { const j = await api("/api/jobs/" + mine.id), n = j.final || j.version; if (n && !j.tailoring) now.resume = {id: j.id, n, company: j.company}; };
 async function resumeFor(now) {
@@ -1941,7 +1983,7 @@ async function put(now, all, account) {
   drawFill();
 }
 // Changing one answer can change which questions there are, so they're read again.
-async function change(now, f) { const read = now.id, [got] = await inPage(now, {fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); return !!got?.ok; }
+async function change(now, f) { const read = now.id, [got] = await inPage(now, {fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 250); return !!got?.ok; }
 async function press(now, kind) {
   if (kind === "create" || kind === "signIn" && !now.login?.made) creating = now.url;
   opening = "Reading the next page";
@@ -1958,9 +2000,9 @@ async function refused() {
   try { const l = await api("/api/logins", {url}); if (l.saved && l.usual && !l.made) await api("/api/logins", {url, forget: true}); } catch {}
 }
 // The next page can be a new one, and this panel goes with the old one. This is what the new panel needs to go on.
-const keepOf = ({url, title, step}) => ({form: {url, title, step}, began: began || {url, title, seen: glances.get(clean(url)), logo: logos.get(clean(url))}, creating});
-async function goOn({form, began: first, creating: made}, went) {
-  began = first; creating = made; if (first.logo) logos.set(clean(first.url), first.logo);
+const keepOf = ({url, title, step}) => ({form: {url, title, step}, began: began || {url, title, seen: glances.get(clean(url)), logo: logos.get(clean(url))}, creating, unasked});
+async function goOn({form, began: first, creating: made, unasked: alone}, went) {
+  began = first; creating = made; unasked = !!alone; if (first.logo) logos.set(clean(first.url), first.logo);
   if (went) await landed({...form, id: "", tab: nearby.tab, all: [], fields: [], kept: [], result: {done: [], not: []}}, went.sent);
 }
 // Sends the application, because you pressed Submit here. It only counts as sent once the page says so.
@@ -2042,7 +2084,7 @@ const counts = now => { const all = now.all.filter(f => f.type !== "tick" || f.r
 const see = (now, f) => f.id && parent.postMessage({show: f.id, read: now.id}, EXTENSION);
 // The one button, and how much of the form is done. Drawn again whenever an answer lands, here or on the page.
 function drawStep() {
-  const box = $("step"); if (!box || working && box.children.length) return;
+  const box = $("step"); if (!box || working && box.children.length && !filling?.adding) return;
   const now = filling, wide = (text, onclick, soft) => h("button.whole" + (soft ? ".ghost" : ".gold"), {...(!soft && {"data-go": ""}), onclick}, text), small = (...t) => h("p.small.quiet", null, ...t), start = kind => () => parent.postMessage({start: kind, tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION);
   if (!now && opening) return box.replaceChildren(h("button.whole.gold", {disabled: true, role: "status"}, spin(), `${opening}…`));
   if (!now) {
@@ -2051,13 +2093,14 @@ function drawStep() {
       : [wide({form: "Autofill", create: "Create account & autofill", signIn: "Sign in & autofill"}[kind], start("form")), small(sent ? "You've applied for this one already." : "Fills in the page. Nothing is sent until you press Submit.")]));
   }
   if (!now.result) return;
-  const kind = now.step?.kind, c = counts(now), {job: mine} = about(), account = ["create", "signIn"].includes(kind), share = c.all ? Math.round(100 * c.on / c.all) : 100;
-  const go = (says, task) => () => run(says, async () => { await fixes; if (now.bad?.size) throw new Error(`The page didn't take your change to “${[...now.bad][0].label}”. Fix it there first.`); await task(); });
+  const kind = now.step?.kind, c = counts(now), {job: mine} = about(), account = ["create", "signIn"].includes(kind);
+  const go = (says, task) => () => run(now.adding ? "Adding the rest of your skills first." : says, async () => { unasked = false; await now.rest; await fixes; if (now.bad?.size) throw new Error(`The page didn't take your change to “${[...now.bad][0].label}”. Fix it there first.`); await task(); });
   const task = {create: ["Create account", go("Creating your account.", () => press(now, "create"))], signIn: ["Sign in", go("Signing in.", () => press(now, "signIn"))], next: ["Save and continue", go("Going to the next step.", () => press(now, "next"))], send: ["Submit application", go("Sending your application.", () => sendIt(now))]}[kind];
-  const left = !account && task && c.need.length, tally = c.all > 0 && !account && [h("p.tally", {role: "status"}, h("b", null, `${c.on} of ${c.all} answered`), c.need.length ? h("span.need", null, `${c.need.length} required left`) : c.open.length ? h("span.need", null, `${c.open.length} optional left`) : h("span.ok", null, "All done")), h("div.bar", {"aria-hidden": "true"}, h("i", {style: `width:${share}%`}))];
+  const left = !account && task && c.need.length, still = [now.adding, now.more && `Claude is matching ${count(now.more, "more question")}`].filter(Boolean).join(". ");
+  drawCount(now);
   const note = said; said = "";
-  box.replaceChildren(...[tally, note && small(note),
-    left ? [wide(`Show what's left (${left})`, () => { const f = c.need[now.seen = ((now.seen ?? -1) + 1) % left]; see(now, f); const li = main.querySelector(`[data-id="${f.id}"]`); li?.scrollIntoView({block: "center"}); li?.querySelector("input, select, textarea")?.focus({preventScroll: true}); }), wide(kind === "send" ? "Submit without them" : "Continue without them", task[1], true)] : task && wide(...task),
+  box.replaceChildren(...[note && small(note), still && h("p.small.quiet", {role: "status"}, spin(), still + "… ", now.adding && !now.skip && h("button.text", {onclick: () => { now.skip = true; drawStep(); }}, "Leave out the rest")),
+    left ? [!still && h("p.small", {role: "status"}, h("b", null, `${count(left, "required question")} left for you.`), " Answer here or on the page."), wide(`Show what's left (${left})`, () => { const f = c.need[now.seen = ((now.seen ?? -1) + 1) % left]; see(now, f); const li = main.querySelector(`[data-id="${f.id}"]`); li?.querySelector("details")?.setAttribute("open", ""); li?.scrollIntoView({block: "center"}); li?.querySelector("input, select, textarea")?.focus({preventScroll: true}); }), wide(kind === "send" ? "Submit without them" : "Continue without them", task[1], true)] : task && wide(...task),
     kind === "create" && now.step.signIn && wide("I already have an account here", go("Going to the sign-in.", () => press(now, "toSignIn")), true),
     kind === "signIn" && small("Is your password different here? Type it on the page first, then press Sign in."),
     kind === "create" ? small(...(now.step.terms ? ["This accepts the site's terms: ", h("b", null, `“${now.step.terms}”`), " Read them on the page first."] : ["Check your details first."]))
@@ -2091,39 +2134,46 @@ function fillPage() {
   if (kind === "signIn" && !now.login?.saved) return top(h("p", null, `Selvedge has no password for ${site}. Sign in on the page, and Selvedge fills in what comes next.${now.step.create ? "" : " If you have no account, choose to create one there."}`),
     now.step.create && h("button.whole.ghost", {onclick: () => run("Going to the account form.", () => press(now, "toCreate"))}, "Create an account instead"));
   if (!now.all.length && !kind) return top(h("p", null, now.frames?.length ? "This form sits inside another site's frame, which Selvedge couldn't read. Open it in its own tab." : now.after === "create" ? "Your account was sent off. If the page asks you to confirm your email, do that, then open the job again and Selvedge signs you in." : "There are no questions on this page. If the form opens after a button such as Apply, press that first."), now.frames?.length ? link(now.frames[0], `Open the form from ${host(now.frames[0])}`) : "", resume);
-  const by = f => ["tick", "file"].includes(f.type), account = ["create", "signIn"].includes(kind), left = now.fields.filter(f => !f.now && !done.includes(f) && !not.includes(f) && !(by(f) && f.label === now.step?.terms));
-  const find = f => f.id && h("button.text.small", {"aria-label": `Show ${f.label} on the page`, onclick: () => see(now, f)}, "Show on page"), must = f => f.required && h("span.must", null, "Required"), name = f => f.label.replace(/[\s:*]+$/, "");
-  const todo = [...not, ...left].sort((a, b) => !!b.required - !!a.required);
+  const by = f => ["tick", "file"].includes(f.type), account = ["create", "signIn"].includes(kind);
+  const find = f => f.id && h("button.text.small", {"aria-label": `Show ${f.label} on the page`, onclick: () => see(now, f)}, "Show on page"), name = f => f.label.replace(/[\s:*]+$/, "");
   // An answer as a box you can change. What's changed goes straight onto the page.
   const box = f => { const id = "f-" + f.id, was = f.now || f.value || "", said = h("span.small.quiet", {role: "status"}), keep = h("button.text.small", {hidden: true, onclick: async () => {
         // A typed answer replaces the saved one. A choice is worded for this form, so it's kept for this question alone.
         const own = f.options.length || !Object.hasOwn(now.labels || {}, f.key); keep.hidden = true;
         try { await api("/api/answers", own ? {question: f.label, answer: f.value, like: f.key} : {key: f.key, answer: f.value}); said.textContent = "Saved for next time"; } catch (e) { said.textContent = e.message; keep.hidden = false; } }}, "Use this next time too");
-    const put = e => { const value = e.target.value.trim(); if (value === (f.on ? f.value : f.now || "")) return; said.textContent = "Changing it on the page…"; keep.hidden = true;
-      fixes = fixes.then(async () => { if (forms.get(now.tab) !== now) return; const [got] = await inPage(now, {fill: [{id: f.id, value, change: true}]}); now.bad ||= new Set();
+    const put = e => { const value = e.target.value.trim(); if (redrawing || value === (f.on ? f.value : f.now || "")) return; said.textContent = "Changing it on the page…"; keep.hidden = true;
+      fixes = fixes.then(async () => { if (forms.get(now.tab) !== now) return; const [got] = await inPage(now, {fill: [{id: f.id, value, change: true, ...(f.many && {near: "only"})}]}); now.bad ||= new Set();
         if (!got?.ok) { now.bad.add(f); said.textContent = "The page didn't take that. Change it there."; return; }
         now.bad.delete(f); f.value = value; f.on = !!value; if (!now.result.done.includes(f)) now.result.done.push(f); now.result.not = now.result.not.filter(x => x !== f);
-        said.textContent = value ? "Changed on the page" : "Cleared on the page"; keep.hidden = !value || !!f.trap; if (filling === now) drawStep();
-        const read = now.id; if (f.now) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); }).catch(e => { said.textContent = e.message; }); };  // it can change which questions there are, so they're read again
-    const props = {id, onfocus: () => see(now, f), onchange: put, ...(f.max && {maxLength: f.max})}, value = f.options.find(o => o === was);
-    return h("li.answer", {"data-id": f.id}, h("label", {htmlFor: id}, name(f), must(f)),
-      account && isEmail(f) ? h("input", {type: "text", id, value: was, readOnly: true, title: "Change it under Answers"}) : f.options.length ? h("select", props, !value && h("option", {value: ""}, "Choose…"), f.options.map(o => h("option", {value: o, selected: o === value}, o)))
-        : f.long || was.length > 90 ? h("textarea", {...props, rows: 3, value: was}) : h("input", {...props, type: f.type === "date" ? "date" : "text", value: was}),
-      f.now ? h("span.small.quiet", null, `The page had this. You saved ${f.from.answer}.`) : not.includes(f) ? h("span.small.flag", null, "The page didn't take this. ") : f.guess && f.from.answer !== f.value ? h("span.small.quiet", null, `You saved: ${f.from.answer}`) : "", h("div.row.small", null, said, keep)); };
-  const line = f => h("li.answer.own", {"data-id": f.id}, h("span", null, name(f), must(f), f.value && h("span.quiet.small", {style: "display:block"}, f.value)), find(f));
-  const card = (title, fields, open = true, why) => fields.length > 0 && h("details.slip", {open}, h("summary", null, h("b", null, title), h("span.quiet.small", null, String(fields.length))), why && h("p.small.quiet", null, why), h("ul", null, fields.map(f => by(f) || !f.options ? line(f) : box(f))));
+        said.textContent = value ? "Changed on the page" : "Cleared on the page"; keep.hidden = !value || !!f.trap; if (filling === now) { marks(now); drawStep(); }
+        const read = now.id; if (f.now) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 250); }).catch(e => { said.textContent = e.message; }); };  // it can change which questions there are, so they're read again
+    const props = {id, "aria-label": name(f), onfocus: () => see(now, f), onchange: put, ...(f.max && {maxLength: f.max})}, value = f.options.find(o => o === was);
+    return [account && isEmail(f) ? h("input", {type: "text", id, value: was, readOnly: true, title: "Change it under Answers"}) : f.options.length ? h("select", props, !value && h("option", {value: ""}, "Choose…"), f.options.map(o => h("option", {value: o, selected: o === value}, o)))
+        : f.long || f.many || was.length > 90 ? h("textarea", {...props, rows: 3, value: was}) : h("input", {...props, type: f.type === "date" ? "date" : "text", value: was}),
+      f.now ? h("span.small.quiet", null, `The page had this. You saved ${f.from.answer}.`) : not.includes(f) ? h("span.small.flag", null, "The page didn't take this. ") : f.guess && f.from.answer !== f.value ? h("span.small.quiet", null, `You saved: ${f.from.answer}`) : "", h("div.row.small", null, said, keep)]; };
+  // One question: whether it has an answer, and what that is once you open it. What's left for you is open already.
+  const row = f => { const open = !f.on && !f.now && (f.required || f.trap), editable = now.fields.includes(f) && !by(f), why = f.trap ? "This checks that a person is applying, or asks about AI, so Selvedge leaves it to you." : f.missed?.length ? `Not added: ${f.missed.join(", ")}.` : "";
+    return h("li.asked", {"data-id": f.id}, h("details", {open}, h("summary", null, h("span.mark", {role: "img"}), h("span", null, name(f), (f.guess || f.now && f.value && f.value !== f.now) && h("span.must", null, "Check"))),
+      h("div.answer", null, why && h("p.small.quiet", null, why), editable ? box(f) : h("p.small.quiet", null, f.value ? f.value + " " : f.type === "file" && !f.on ? "Choose the file on the page. " : f.on ? "Answered on the page. " : f.type === "tick" ? "Tick it on the page if you agree. " : "", find(f))))); };
+  const those = now.all.filter(f => f.type !== "tick" || f.required).filter(f => f.label !== now.step?.terms), musts = those.filter(f => f.required || f.trap), rest = those.filter(f => !musts.includes(f));
+  const list = !account && those.length > 0 && h("details.slip.asks", {open: now.folded !== true, ontoggle: e => { if (e.target === e.currentTarget) now.folded = !e.target.open; }}, h("summary", {id: "count"}), h("div.bar", {"aria-hidden": "true"}, h("i", {id: "share"})),
+    musts.length > 0 && [h("h3", null, "Required"), h("ul", null, musts.map(row))], rest.length > 0 && [h("h3", null, musts.length ? "Optional" : "Questions"), h("ul", null, rest.map(row))]);
   const secret = kind === "create" && [h("li.answer.own", null, h("span", null, "Password", h("code", {style: "display:block"}, "••••••••••••")), h("button.text.small", {onclick: async e => { const {password} = await api("/api/logins", {url: now.url, use: true}); e.target.previousSibling.querySelector("code").textContent = password; e.target.remove(); }}, "Show")),
     h("li.answer", null, now.login.usual ? h("span.small.quiet", null, "The one you set for new accounts. ", h("a", {href: "#answers"}, "Change it")) : h("details", null, h("summary.small", null, "Made for this site. Use your own instead?"), usualBox(false, () => run("Putting your password in.", async () => {
       const {password, ...login} = await api("/api/logins", {url: now.url, use: true, make: true}); now.login = login; await put(now, [], {host: new URL(now.url).hostname, password}); }))))];
-  top(step, now.missed && h("p.notice.small", {role: "status"}, `${now.missed} Selvedge filled in what it could by itself, and the rest is listed for you.`), card("Answer these yourself", todo.filter(f => f.trap), true, "These check that a person is applying, or ask about AI. Selvedge leaves them alone."),
-    card("For you to do", todo.filter(f => !f.trap && !(isResume(f) && now.resume))), !account && resume,
-    card("Check these", [...now.fields.filter(f => f.now), ...done.filter(f => f.guess)]),
+  top(step, now.missed && h("p.notice.small", {role: "status"}, `${now.missed} Selvedge filled in what it could by itself, and the rest is listed for you.`), list,
     secret && h("section.slip", null, h("ul", null, secret)),
-    card("From your answers", done.filter(f => !f.guess)),
+    account && those.length > 0 && h("section.slip", null, h("ul", null, now.fields.filter(f => f.type !== "tick" && !by(f)).map(f => h("li.answer", {"data-id": f.id}, h("b.small", null, name(f)), box(f))))), !account && resume,
     h("p.small.quiet", null, "Change anything here and it changes on the page. ", h("a", {href: "#answers"}, "Edit all your answers")));
   marks(now);
 }
-const marks = now => { for (const li of main.querySelectorAll("li[data-id]")) li.classList.toggle("done", !!now.all.find(f => f.id === li.dataset.id)?.on); };
+const marks = now => { for (const li of main.querySelectorAll("li[data-id]")) { const on = !!now.all.find(f => f.id === li.dataset.id)?.on, mark = li.querySelector(".mark"); li.classList.toggle("done", on); if (mark) { mark.textContent = on ? "✓" : "–"; mark.setAttribute("aria-label", on ? "Filled in" : "Not filled in"); } } };
+// "5/6 required fields filled | 83%", or of all of them if none is required.
+function drawCount(now) {
+  const box = $("count"); if (!box) return;
+  const all = now.all.filter(f => f.type !== "tick" || f.required).filter(f => f.label !== now.step?.terms), musts = all.filter(f => f.required || f.trap), of = musts.length ? musts : all, on = of.filter(f => f.on).length, share = Math.round(100 * on / of.length);
+  box.replaceChildren(h("span", {role: "status"}, h("b", null, `${on}/${of.length}`), ` ${musts.length ? "required " : ""}${of.length === 1 ? "field" : "fields"} filled`), h("b.percent", null, `${share}%`)); $("share").style.width = share + "%";
+}
 // Answers typed on the page itself count too.
 let polling = false;
 async function watchPage() {
@@ -2131,6 +2181,7 @@ async function watchPage() {
   polling = true;
   try {
     const got = await inPage(now, {state: true}); if (filling !== now || working) return;
+    if (got.some(g => g.more) && !now.more && !now.adding) return parent.postMessage({reread: true, read: now.id}, EXTENSION);  // more questions have come
     if (!got.length && now.all.length) { forms.delete(now.tab); filling = null; return drawFill(); }  // reloaded, so it has to be read again
     let moved = false; for (const {id, on} of got) { const f = now.all.find(f => f.id === id); if (f && !!f.on !== on) { f.on = on; moved = true; } }
     if (moved) { marks(now); drawStep(); }
@@ -2146,7 +2197,7 @@ const extension = message => new Promise(ok => { setTimeout(ok, 3000);
   try { chrome.runtime.sendMessage(new URL(EXTENSION).hostname, message, got => { void chrome.runtime.lastError; ok(got); }); } catch { ok(); } });
 async function settings() {
   const {made} = await api("/api/backup"), now = ready = await api("/api/setup").catch(() => null);  // an older copy that's still running doesn't have it
-  const {logo, hidden = []} = await extension({}) || {};  // unknown without the extension
+  const {logo, auto, hidden = []} = await extension({}) || {};  // unknown without the extension
   if (location.hash !== "#settings") return;
   named("Settings");
   const last = h("p.quiet.small", {role: "status"}), said = h("div", {role: "status"});
@@ -2197,6 +2248,8 @@ async function settings() {
     h("section.part.stack", null, h("h2", null, "On job pages"), logo === undefined ? h("p", null, "The browser extension didn't answer. If you've added it, open its panel on any page and change this in Settings there. ", link("https://github.com/veerefines/selvedge#readme", "How to add it"))
       : [h("label.use", null, h("input", {type: "checkbox", checked: logo, onchange: e => extension({logo: e.target.checked})}), "Show Selvedge's logo when a page is about a job"),
         h("p.quiet.small", null, "Clicking it opens the panel. With this off, open the panel from Chrome's toolbar."),
+        auto !== undefined && [h("label.use", null, h("input", {type: "checkbox", checked: auto, onchange: e => extension({auto: e.target.checked})}), "Fill in an application as soon as it opens"),
+          h("p.quiet.small", null, "On hiring systems Selvedge knows, such as Workday and Greenhouse. The panel opens by itself, and nothing is sent until you press Submit. Close the panel and it stays closed in that tab.")],
         hidden.length > 0 && h("div", null, h("p", null, "Hidden on these sites:"), h("ul", null, hidden.map(site => h("li.row", {style: "margin-top:6px"}, site, h("button.text", {onclick: async () => { await extension({show: site}); await settings(); }, "aria-label": `Show it on ${site} again`}, "Show it again")))))]),
     h("section.part.stack", null, h("h2", null, "Backup"), h("p", null, "Your jobs, saved versions, letters, prep, approved facts, form answers and base resumes exist only on this computer. A backup puts them all in one file. Keep it somewhere other than this computer, such as a USB drive or your cloud storage. It isn't encrypted and holds your contact details, so don't share it."),
       h("button", {onclick: saveIt}, "Back up now"), last),
