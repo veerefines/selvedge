@@ -126,7 +126,7 @@ class Visa(unittest.TestCase):
     def test_look_keeps_it(self):
         page = {"title": "", "text": "We do not offer visa sponsorship.", "why": "unread"}
         with mock.patch.object(match.postings, "page", return_value=page):
-            self.assertEqual(match.look({"url": "u"}), {"asked": [], "place": "", "visa": "no"})
+            self.assertEqual(match.look({"url": "u"}), {"asked": [], "place": "", "visa": "no", "facts": {}})
         # Roles saved before this was read still rate.
         self.assertEqual(match.rate({"look": {"asked": ["Python", "Go", "Kafka"], "place": ""}})["fit"], "strong")
 

@@ -95,7 +95,7 @@ def toast(title, body, page):
     """What Windows is given to show. A click opens the page."""
     clean = lambda t: escape(re.sub(r"[\x00-\x1f\ufffe\uffff]+", " ", t))
     return (f'<toast activationType="protocol" launch={quoteattr(f"http://127.0.0.1:5050/#{page}")}><visual><binding template="ToastGeneric"><text>{clean(title)}</text><text>{clean(body)}</text>'
-            f'<image placement="appLogoOverride" src={quoteattr((ROOT / "brand/selvedge-icon.png").as_uri())}/></binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>')
+            f'<image placement="appLogoOverride" src={quoteattr((ROOT / "brand/favicon-512x512.png").as_uri())}/></binding></visual><audio src="ms-winsoundevent:Notification.Default"/></toast>')
 
 
 def notify(title, body, page):
@@ -107,7 +107,7 @@ Set-ItemProperty $key DisplayName 'Selvedge'; Set-ItemProperty $key IconUri $env
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] | Out-Null
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument; $xml.LoadXml($env:SELVEDGE_TOAST)
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Selvedge').Show([Windows.UI.Notifications.ToastNotification]::new($xml))
-""", SELVEDGE_ICON=str(ROOT / "brand/selvedge-icon.png"), SELVEDGE_TOAST=toast(title, body, page))
+""", SELVEDGE_ICON=str(ROOT / "brand/favicon-512x512.png"), SELVEDGE_TOAST=toast(title, body, page))
 
 
 def schedule():

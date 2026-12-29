@@ -25,6 +25,7 @@ if __name__ == "__main__" and os.name == "nt":
     windows.stay(5050 if os.environ.get("SELVEDGE_OPEN") else None)
 
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
+from werkzeug.exceptions import HTTPException
 
 import ai
 import answers
@@ -80,6 +81,8 @@ def only_this_page():
         the_panel = request.path == "/api/panel" and origin == EXTENSION
         if not (request.is_json or a_file) or (origin and origin.removeprefix("http://") not in here and not the_panel):
             abort(403)
+        if request.is_json and not isinstance(request.json, dict):
+            abort(400)
         request.environ["selvedge.ticket"] = ticket = object()
         RUNNING.add(ticket)
 
@@ -111,6 +114,15 @@ def show_gone(e):
 @app.errorhandler(ResumeError)
 def show_problem(e):
     return jsonify(error=str(e)), 422
+
+
+@app.errorhandler(HTTPException)
+def show_refusal(e):
+    """In words the page can show. It works out a 404 itself: usually its own copy is older or newer than this one."""
+    if not request.path.startswith("/api/"):
+        return e
+    said = {400: "Selvedge couldn't make sense of that. Reload the page and try again.", 403: "Only Selvedge's own page may do that.", 500: "Something broke in the app. The window it runs in shows the details."}
+    return jsonify(error=said.get(e.code, "")), e.code
 
 
 def busy(what):
@@ -829,8 +841,8 @@ def openings():
     kept, own = read(DATA / "openings.json", {"roles": [], "checked": ""}), tuple(engine.bases().items())
     done = CHECKING and CHECKING.poll()
     return jsonify(checked=kept.get("checked", ""), checking=bool(CHECKING) and done is None, failed=bool(done), prefs={"only": "", "never": "", "all": False, **read(DATA / "role_alerts.json", {})},
-                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), "visa": (r.get("look") or {}).get("visa"), **match.rate(r, own)}
-                          for r in kept["roles"]])
+                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), "visa": (r.get("look") or {}).get("visa"), "facts": (r.get("look") or {}).get("facts", {}), "sponsor": r.get("sponsor", ""), "page": r.get("page", ""), "list": r.get("list") or "Direct Consideration", **match.rate(r, own)}
+                          for r in match.once(kept["roles"])])
 
 
 @app.post("/api/openings")
@@ -1765,7 +1777,10 @@ def restore_job(job_id):
 def draft_kit(job_id):
     """Draft the letter, answers to pasted questions, or both. Answers are added; only {"letter": true} replaces the letter."""
     job, letter = load(job_id), bool(request.json.get("letter"))
-    asked = [str(q).strip() for q in request.json.get("questions", []) if str(q).strip()]
+    asked = request.json.get("questions", [])
+    if not isinstance(asked, list):
+        abort(400)
+    asked = [str(q).strip() for q in asked if str(q).strip()]
     n = sent_version(job_id, job)
     if not n:
         raise ResumeError("Build your PDF first, so the letter matches the resume you're sending.")
@@ -2012,6 +2027,8 @@ def rebuild(job, given, small):
     asked = job.get("questions")
     if asked is None:
         raise ResumeError("Start Recut first.")
+    if not isinstance(given, list) or not all(isinstance(a, dict) for a in given):
+        abort(400)
     known = groups()
     job["answers"] = [{"text": str(a["text"]).strip(), "about": a["about"] if a["about"] in known else "",
                        "question": q["question"]} for q, a in zip(asked, given) if str(a["text"]).strip()]
@@ -2414,7 +2431,9 @@ def suggest(found, source, title, chat_id=""):
 @app.post("/api/profile")
 def save_profile():
     """Save edits, approvals, deletions and facts the user typed in. Facts the page didn't mention are kept."""
-    known, given, out = groups(), request.json["facts"], []
+    known, given, out = groups(), request.json.get("facts"), []
+    if not isinstance(given, list) or not all(isinstance(f, dict) for f in given):
+        abort(400)
     sent = {f.get("id") for f in given} | set(request.json.get("deleted", []))
     with LOCK:
         before = {f["id"]: f for f in profile()}
