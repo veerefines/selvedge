@@ -66,7 +66,7 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .side [aria-current]::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; border-left: 2px dashed var(--thread); }
 
 .top { display: flex; align-items: center; justify-content: space-between; }
-.bg:has(+ .bg) { margin-bottom: -14px; }
+.bg:has(+ .bg) { margin-bottom: -14px; } .places { display: contents; } .places svg, .side .beside { display: none; }
 .fold { background: none; padding: 8px; line-height: 0; }
 .fold:hover { background: #ffffff24; }
 @media (min-width: 861px) {
@@ -378,43 +378,55 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 }
 @media (max-width: 480px) { .side { padding: 10px; gap: 8px 2px; } .side .gold { margin-left: auto; } .bg { font-size: 13.5px; padding: 6px 7px; gap: 0 4px; } }
 /* the browser extension's side panel */
-.inpanel .top { display: none; } .inpanel .side { padding: 2px 10px 10px; gap: 6px 2px; font-size: 13.5px; } .inpanel .side .gold { background: #ffffff1f; color: #fff; padding: 6px 12px; } .inpanel .bg { padding: 6px 5px; gap: 0 4px; }
-.inpanel .home { padding: 18px 12px 30px; } .inpanel .home h1 { font-size: 26px; margin-bottom: 16px; } .inpanel .slab textarea.long { min-height: 38vh; }
-.tuck { display: none; } .inpanel .tuck { display: flex; align-items: center; gap: 6px; background: none; color: #fff; padding: 6px; border-radius: 8px; font-size: 13.5px; } .tuck:hover { background: #ffffff1f; } .tuck span { display: none; }
+.inpanel { --pale: #f3f5fc; --mist: #e7ecf9; display: flex; flex-direction: column; background: var(--pale); padding-bottom: 60px; } .inpanel main { order: 1; width: 100%; } .inpanel .panel { border-radius: 0; background: none; } .inpanel .plain { padding: 16px 14px 32px; }
+.inpanel .side { display: contents; } .inpanel .side > * { order: 2; display: none; } .inpanel .side .places { position: fixed; inset: auto 0 0; z-index: 4; display: flex; gap: 1px; padding: 5px 5px 6px; background: #fff; border-top: 1px solid var(--line); }
+.inpanel .side .bg { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; justify-items: center; gap: 2px; padding: 5px 4px 4px; font-size: 10px; font-weight: 600; line-height: 1.2; color: var(--soft); border-radius: 9px; white-space: nowrap; } .inpanel .bg svg { display: block; } .inpanel .bg:hover { background: var(--mist); }
+.inpanel .bg span, .inpanel .bg[href="#settings"], .inpanel .side [aria-current]::before { display: none; } .inpanel .bg[aria-current] { background: var(--mist); color: var(--indigo); }
+/* its first page: a box for the next job, your jobs, then roles that fit */
+.inpanel .home { display: contents; color: var(--ink); } .inpanel .home > * { order: 1; margin-left: 14px; margin-right: 14px; } .inpanel .home > .next { order: 3; margin-bottom: 28px; } .inpanel .home h1 { margin: 16px 14px 10px; letter-spacing: -.02em; } .inpanel .home .under { color: var(--soft); } .inpanel .home .under .text, .inpanel .setup :is(a, .text) { color: var(--link); } .inpanel .setup { background: #fff; border-color: var(--line); padding: 12px 14px; } .inpanel .setup p { color: var(--soft); font-size: 12px; }
+.inpanel .slab { border: 1px solid var(--line); border-radius: 14px; box-shadow: none; } .inpanel .slab:focus-within { border-color: var(--indigo); box-shadow: 0 0 0 3px #1d2a781f; } .inpanel .tape { display: none; } .inpanel .slab textarea { border: 0; padding: 12px 14px 4px; min-height: 60px; font-size: 13.5px; } .inpanel .slab textarea.long { min-height: 38vh; } .inpanel .slab .row { padding: 6px 14px 12px; gap: 10px; } .inpanel .slab .row p { font-size: 12px; } .inpanel .slab .gold { padding: 9px 14px; font-size: 13.5px; } .inpanel kbd { display: none; }
+.inpanel .next { gap: 20px; margin-top: 0; } .inpanel .next h2 { border: 0; padding: 0 0 6px; } .inpanel .next ul, .inpanel:has(.home) .jobs { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; } .inpanel .next li + li { border-top: 1px solid var(--line); } .inpanel .next li > * { color: var(--ink); margin: 0; width: 100%; padding: 9px 14px; border-radius: 0; } .inpanel .next li > :hover { background: var(--mist); } .inpanel .next li span { color: var(--soft); font-size: 12px; } .inpanel .next li em { color: var(--link); font-size: 12px; } .inpanel .next section > a { color: var(--link); font-size: 12px; margin-top: 8px; }
+.inpanel:has(.home) .side > h2 { display: block; color: var(--ink); margin: 20px 14px 6px; } .inpanel:has(.home) .find:not([hidden]) { display: block; width: auto; margin: 0 14px 8px; background: #fff !important; border: 1px solid var(--line) !important; color: var(--ink) !important; } .inpanel .find::placeholder { color: var(--soft); }
+.inpanel:has(.home) .jobs { display: block; flex: none; margin: 0 14px 24px; padding: 0; } .inpanel .owned li { width: 100%; background: #fff; border: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0 14px; } .inpanel .owned li > :is(b, span) { flex: 0 0 100%; } .inpanel .jobs:empty, .inpanel:has(.jobs:empty) .side > h2 { display: none !important; } .inpanel .jobs a { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 10px; padding: 9px 14px; border-radius: 0; background: none; color: var(--ink); } .inpanel .jobs a + a { border-top: 1px solid var(--line); } .inpanel .jobs a:hover { background: var(--mist); }
+.inpanel .jobs span { color: var(--soft); } .inpanel .jobs .marks { grid-area: 1 / 2 / 3 / 3; margin: 0; flex-direction: column; align-items: end; gap: 3px; } .inpanel .jobs .badge { font-size: 11px; padding: 0 8px; border-radius: 99px; } .inpanel .jobs .badge.over { background: var(--mist); color: var(--soft); } .inpanel .jobs .num { grid-area: 1 / 3 / 3 / 4; color: var(--indigo); min-width: 20px; text-align: right; }
 /* a side panel is narrow, so its text is smaller than a page's */
-.inpanel { font-size: 13px; line-height: 1.45; } .inpanel .small, .inpanel .side, .inpanel .tuck, .inpanel .jobs span, .inpanel .claim q, .inpanel .claim a { font-size: 12px; } .inpanel .jobs .num { font-size: 14px; }
+.inpanel { font-size: 13px; line-height: 1.45; } .inpanel .small, .inpanel .jobs span, .inpanel .claim q, .inpanel .claim a { font-size: 12px; } .inpanel .jobs .num { font-size: 14px; }
 .inpanel h1, .inpanel .home h1 { font-size: 18px; } .inpanel h2 { font-size: 14.5px; } .inpanel h3 { font-size: 13px; } .inpanel button, .inpanel .button { padding: 7px 12px; border-radius: 8px; } .inpanel button.text { padding: 0; }
 .inpanel :is(input[type=text], input[type=date], select, textarea) { font-size: 13px; padding: 6px 9px; border-radius: 8px; border-width: 1px; } .inpanel input[type=checkbox] { width: 15px; height: 15px; } .inpanel .part { margin-top: 24px; } .inpanel .stack > * + * { margin-top: 10px; }
 /* autofill, in the extension's panel: light and compact, with the next step always in sight */
-.inpanel:has(.autofill) { background: #f3f5fc; } .inpanel:has(.autofill) .side { display: none; } .inpanel .autofill { background: none; border-radius: 0; padding: 14px 14px 40px; }
-.inpanel .autofill .where h1 { font-size: 15px; } .nextstep { position: sticky; top: 0; z-index: 2; background: #f3f5fc; padding: 8px 0 10px; } .nextstep > * + * { margin-top: 8px; } .inpanel .whole { width: 100%; padding: 10px 14px; font-size: 14px; }
-.jobcard .who { display: flex; gap: 10px; justify-content: space-between; align-items: start; } .jobcard .who > div:first-child { min-width: 0; overflow-wrap: anywhere; } .inpanel .jobcard h1 { font-size: 15px; line-height: 1.3; } .jobcard > * + * { margin-top: 6px; } .slip .ok { color: var(--good); font-weight: 600; } .jobcard .chips { margin-top: 8px; }
-.pill { flex: none; text-align: center; } .pill b { display: block; min-width: 58px; padding: 4px 10px; font-size: 14px; border-radius: 99px; border: 3px solid transparent; background: linear-gradient(#fff, #fff) padding-box, conic-gradient(var(--good) calc(var(--n) * 1%), var(--line) 0) border-box; } .pill span { font-size: 11px; color: var(--soft); }
+.inpanel .autofill { padding: 14px 14px 32px; } .inpanel .busy:not(.old), .inpanel .buildbar { bottom: 72px; }
+.inpanel .autofill .where h1 { font-size: 15px; } .nextstep { position: sticky; top: 0; z-index: 2; background: var(--pale, #fff); padding: 8px 0 10px; } .nextstep > * + * { margin-top: 8px; } .inpanel .whole { width: 100%; padding: 10px 14px; font-size: 14px; }
+.jobcard { box-shadow: 0 6px 20px -14px #1d2a7866; } .inpanel .slip.jobcard { padding: 14px; } .jobcard .who { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; } .jobcard .who > div { min-width: 0; overflow-wrap: anywhere; } .inpanel .jobcard h1 { font-size: 15px; line-height: 1.25; } .jobcard .company { font-size: 12.5px; font-weight: 600; color: var(--soft); }
+.logo { width: 44px; height: 44px; border-radius: 11px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; overflow: hidden; } .logo img { width: 100%; height: 100%; object-fit: contain; padding: 5px; } .logo b { font-size: 19px; color: #fff; } .logo:has(b) { border: 0; }
+.inpanel .tags li { background: #eef2fc; } .jobcard .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; } .tags li { background: var(--mist); color: #3d4668; border-radius: 99px; padding: 2px 10px; font-size: 11.5px; font-weight: 500; overflow-wrap: anywhere; } .inpanel .tags .kind { background: var(--indigo); color: #fff; font-weight: 600; } .inpanel .tags .none { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); } .jobcard .warn { background: var(--blush); color: #a30e2f; border-radius: 9px; padding: 6px 10px; font-weight: 600; } .jobcard details { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 11px; } .jobcard > * + * { margin-top: 6px; } .slip .ok { color: var(--good); font-weight: 600; } .jobcard .chips { margin-top: 8px; }
+.pill { text-align: center; } .pill b { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 2px; font-size: 12.5px; line-height: 1; border-radius: 50%; background: radial-gradient(closest-side, #fff 81%, transparent 83%), conic-gradient(var(--good) calc(var(--n) * 1%), var(--line) 0); } .pill span { display: block; white-space: nowrap; font-size: 10.5px; line-height: 1.2; color: var(--soft); }
 .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; transition: width .3s; }
 .must { margin-left: 6px; font-size: 11px; font-weight: 600; color: #5c4300; background: #fff0c2; border-radius: 99px; padding: 1px 7px; white-space: nowrap; } li.done .must { display: none; } li.done > label::after, li.done.own > span::before { content: " ✓"; color: var(--good); font-weight: 700; } li.done.own > span::before { content: "✓ "; }
 .spin { display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--indigo); border-radius: 50%; animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
-.sent { background: var(--mint); color: var(--good); border-radius: 14px; padding: 12px; } .sent b { font-size: 15px; } .slip > .small, .slip > .row, .slip > button { margin-top: 6px; }
+div.sent { background: var(--mint); color: var(--good); border-radius: 14px; padding: 12px; } div.sent b { font-size: 15px; } .slip > .small, .slip > .row, .slip > button { margin-top: 6px; }
 .tally { display: flex; justify-content: space-between; gap: 10px; } .tally .need, .tally .ok { border-radius: 99px; padding: 0 9px; font-size: 12px; font-weight: 600; background: #fff0c2; color: #5c4300; } .tally .ok { background: var(--mint); color: var(--good); }
 .slip { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; } .slip summary { display: flex; gap: 6px; align-items: center; cursor: pointer; font-size: 13.5px; } .slip summary::after { content: ""; margin-left: auto; width: 7px; height: 7px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(45deg); } .slip[open] summary::after { transform: rotate(225deg); }
 .answer { padding: 8px 0 0; } .answer + .answer { margin-top: 8px; border-top: 1px solid var(--line); } .answer > label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; overflow-wrap: anywhere; } .answer select { width: 100%; } .answer input[readonly] { background: var(--mist); } .answer .row:not(:has(:not(:empty):not([hidden]))) { display: none; }
 .answer.own { display: flex; justify-content: space-between; gap: 12px; align-items: start; } .answer.own > span { min-width: 0; overflow-wrap: anywhere; } .answer.own button { flex: none; }
-.inpanel.tucked .side { padding: 0 10px 6px; } .inpanel.tucked .side > :not(.tuck) { display: none; }
-.tucked .tuck svg { transform: rotate(180deg); } .tucked .tuck span { display: inline; } .inpanel.tucked .tuck { flex: 1; justify-content: center; padding: 3px; }
 </style>
 </head>
 <body>
 <nav class="side" aria-label="Jobs">
-  <button class="tuck" id="tuck"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5 8 6l4.5 4.5"/></svg><span>Show menu</span></button>
   <div class="top"><a class="name" href="#new"><img class="full" src="/brand/selvedge-logo-on-dark.svg" alt="Selvedge" width="149" height="36"><img class="glyph" src="/brand/favicon.svg" alt="Selvedge" width="32" height="32"></a>
     <button class="fold" id="fold" aria-controls="jobs"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button></div>
   <a class="button gold" href="#new">New job</a>
+  <h2 class="beside">Your jobs</h2>
   <input class="find" id="find" type="text" placeholder="Find a job" aria-label="Find a job by company or role" hidden>
   <div class="jobs" id="jobs"></div>
-  <a class="bg" href="#applications">Applications <span id="applied"></span></a>
-  <a class="bg" href="#roles">New roles</a>
-  <a class="bg" href="#background">Background <span id="facts"></span></a>
-  <a class="bg" href="#answers">Answers</a>
-  <a class="bg" href="#settings">Settings</a>
+  <div class="places">
+    <a class="bg beside" href="#fill"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M12 3.5v13"/></svg>This page</a>
+    <a class="bg beside" href="#new"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="15" height="10.5" rx="2"/><path d="M7 6V4.8A1.3 1.3 0 0 1 8.3 3.5h3.4A1.3 1.3 0 0 1 13 4.8V6M2.5 10.5h15"/></svg>Jobs</a>
+    <a class="bg" href="#applications"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3 9 11M17 3l-5 14-3-6-6-3z"/></svg>Applications <span id="applied"></span></a>
+    <a class="bg" href="#roles"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></svg>New roles</a>
+    <a class="bg" href="#background"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="6.8" r="3.3"/><path d="M3.8 16.8a6.2 6.2 0 0 1 12.4 0"/></svg>Background <span id="facts"></span></a>
+    <a class="bg" href="#answers"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5h14v9H9.5L6 16.8v-3.3H3zM6.5 9h7"/></svg>Answers</a>
+    <a class="bg" href="#settings">Settings</a>
+  </div>
 </nav>
 <main id="main"></main>
 <div class="busy" id="busy" role="status" hidden></div>
@@ -446,14 +458,6 @@ function fold(slim) {
 }
 fold(kept("sidebar") === "slim");
 $("fold").onclick = () => { const slim = !document.body.classList.contains("slim"); kept("sidebar", slim ? "slim" : "full"); fold(slim); };
-
-// The extension's panel is short, so its menu and job list can be put away.
-function tuck(away) {
-  document.body.classList.toggle("tucked", away);
-  $("tuck").title = away ? "" : "Hide menu"; $("tuck").setAttribute("aria-label", away ? "Show menu" : "Hide menu"); $("tuck").setAttribute("aria-expanded", !away);
-}
-tuck(kept("menu") === "away");
-$("tuck").onclick = () => { const away = !document.body.classList.contains("tucked"); kept("menu", away ? "away" : "shown"); tuck(away); };
 
 const link = (url, text) => /^https?:\/\//.test(url) ? h("a", {href: url, target: "_blank", rel: "noreferrer"}, text) : text;
 const host = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
@@ -646,7 +650,7 @@ function newJob() {
   }
   named(""); main.className = "home";
   const todo = h("div"), back = h("div", {id: "runs", style: "color:var(--ink);margin-top:18px"});
-  main.replaceChildren(h("h1", null, "Which job is next?"), h("div.errors", {style: "color:var(--ink);margin-bottom:14px"}),
+  main.replaceChildren(h("h1", null, parent === window ? "Which job is next?" : "Tailor for a job"), h("div.errors", {style: "color:var(--ink);margin-bottom:14px"}),
     was && h("p.under.row", {role: "status"}, `Deleted ${was.role} at ${was.company}.`, h("button.text", {onclick: () => run("Bringing the job back.", async () => {
       await api(`/api/jobs/${was.id}/restore`, {}); sheetOld(); await refresh(); location.hash = "job/" + was.id; })}, "Undo")) || "",
     h("div.slab", null, h("div.tape", {"aria-hidden": "true"}, tape), h("label.unseen", {htmlFor: "jd"}, "Job link or description"), box, h("div.row", null, told, go)), back, todo, under);
@@ -659,7 +663,7 @@ function newJob() {
     under.replaceChildren(...[
       good.length > 0 && h("section", null, h("h2", null, "New roles that fit you"), h("ul", null, good.map(r => h("li", null, h("button", {onclick: () => viewListing(r.url), title: `You have ${r.have.join(", ")}`},
         h("b", null, r.title), h("span", null, [r.place, r.fit && outOf(r)].filter(Boolean).join(", ")), h("em", null, markOf(r.url) ? "Saved" : "View"))))), h("a", {href: "#roles"}, "See all new roles")),
-      open.length > 0 && h("section", null, h("h2", null, "Pick up where you left off"), h("ul", null, open.map(j => h("li", null, h("a", {href: "#job/" + j.id},
+      open.length > 0 && parent === window && h("section", null, h("h2", null, "Pick up where you left off"), h("ul", null, open.map(j => h("li", null, h("a", {href: "#job/" + j.id},
         h("b", null, j.company), h("span", null, j.role), h("em", null, j.final ? "Ready to send" : j.score != null ? `Score ${j.score}${j.old_scale ? ", old scale" : ""}` : "Started"))))))].filter(Boolean));
   };
   later();
@@ -1760,7 +1764,7 @@ async function answersPage() {
 // ---------- beside a job page, in the extension's panel ----------
 let nearby = null;  // the page beside the panel: {tab, kind, key, url, title, text, given, known}, without a kind if it isn't about a job
 let filling = null, asks = 0;  // filling: the form that was read from that page
-const forms = new Map(), glances = new Map(), heard = new Map();  // by tab, by link, and what to do with each reply
+const forms = new Map(), glances = new Map(), logos = new Map(), heard = new Map();  // by tab, by link, by link, and what to do with each reply
 let runs = [];  // resumes being made in the background, and the ones just done
 // Asks the extension to do something on the page, and waits for what came of it.
 // It's tied to the form it was meant for, since another may have been read by the time it's sent.
@@ -1769,7 +1773,8 @@ const inPage = (now, message) => new Promise((ok, no) => { const ask = ++asks, s
 const drawFill = () => { if (location.hash === "#fill") fillPage(); };
 // Another tab, or another step of this one.
 function beside(page) {
-  nearby = page; const f = forms.get(page.tab);
+  nearby = page; const f = forms.get(page.tab), {logo, ground} = page.given || {};
+  if (/^https:/.test(logo)) logos.set(clean(page.url), {logo, ground});
   if (f?.sent && f.key !== page.key && !f.sent.moved && Date.now() - f.sent.at < 20000 && (!page.kind || clean(page.url).startsWith(clean(f.url)))) { f.key = page.key; f.sent.moved = true; }  // the site's thank-you page
   filling = f && f.key === page.key ? f : null;
   drawFill(); if (page.kind) glance(page);
@@ -1785,7 +1790,7 @@ function about(of = filling || nearby) {
   const url = String(of?.url || ""), seen = glances.get(clean(url)), named = seen?.company && seen.role ? state.jobs.filter(j => plainly(j.company) === plainly(seen.company) && plainly(j.role) === plainly(seen.role)) : [];
   const mine = doneFor({url}) || (named.length === 1 ? named[0] : null);  // two with one name could be different openings
   const title = String(of?.title || "").replace(/^job application for /i, "").split(/ [|–—-] | at /)[0].slice(0, 90);
-  return {url, seen, job: mine, company: mine?.company || seen?.company || host(url), role: mine?.role || seen?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
+  return {url, seen, job: mine, company: mine?.company || seen?.company || of?.given?.company || host(url), role: mine?.role || seen?.role || of?.given?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
 }
 async function readForm(form) {
   if (working) { nagUntil = Date.now() + 5000; return; }
@@ -1899,15 +1904,23 @@ function drawRuns() {
 }
 
 // ---- the panel's page: the job, how far along the form is, one button, then the answers ----
-const pill = (n, of, label) => h("div.pill", {style: `--n:${n}`, title: label}, h("b", null, String(n), of), h("span", null, label));
+const pill = (n, of, label) => h("div.pill", {style: `--n:${n}`}, h("b", null, n + of), h("span", null, label));
+// The company's own logo from the page, or its first letter if there isn't one or it doesn't load. It stays off Selvedge's server.
+function badge(url, company) {
+  const {logo, ground} = logos.get(clean(url)) || {}, box = h("div.logo", {"aria-hidden": "true"}), letter = () => { box.style.background = `hsl(${[...company].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 360, 7)} 45% 38%)`; box.replaceChildren(h("b", null, (company.match(/[\p{L}\p{N}]/u)?.[0] || "?").toUpperCase())); };
+  if (!logo) letter(); else { if (ground) box.style.backgroundColor = ground; box.append(h("img", {alt: "", referrerPolicy: "no-referrer", onerror: letter, src: logo})); }
+  return box;
+}
 function drawJob() {
   const box = $("job"); if (!box) return;
-  const {seen, job: mine, company, role, url} = about(), k = seen?.skills, all = k ? k.have.length + k.missing.length : 0, sent = mine?.applied || appliedOn(url);
-  box.replaceChildren(h("div.who", null, h("div", null, h("p.quiet.small", null, company), h("h1", null, role)),
+  const {seen, job: mine, company, role, url} = about(), k = seen?.skills, all = k ? k.have.length + k.missing.length : 0, sent = mine?.applied || appliedOn(url), day = v => /^\d{4}-\d\d-\d\d$/.test(v) ? onDay(v, {month: "short", day: "numeric"}) : v;
+  const logo = box.dataset.for === url + company ? box.querySelector(".logo") : badge(url, company); box.dataset.for = url + company;  // kept, so it doesn't flash each time this is drawn
+  box.replaceChildren(h("div.who", null, logo, h("div", null, h("p.company", null, company), h("h1", null, role)),
       mine?.score != null ? pill(mine.score, "", "Resume score") : all ? pill(Math.round(100 * k.have.length / all), "%", "Skills match") : ""),
-    ...[sent && h("p.small.ok", null, `You applied${typeof sent === "string" ? " on " + onDay(sent, {month: "short", day: "numeric"}) : ""}.`),
-      seen?.visa === "no" && seen.needs_visa && h("p.small.flag", null, "The posting seems to rule out visa sponsorship."),
-      all ? h("details", null, h("summary.small", null, `You have ${outOf(k)} it names`), h("ul.chips", null, k.have.map(t => h("li.have", null, t, h("span.unseen", null, ", on your resumes"))), k.missing.map(t => h("li", null, t, h("span.unseen", null, ", not on your resumes")))))
+    ...[seen?.facts && h("ul.tags", {"aria-label": "About this job"}, !seen.facts.some(([name]) => name === "Type") && h("li.none", null, "Job type not stated"), seen.facts.map(([name, v]) => h("li" + (name === "Type" ? ".kind" : ""), {title: name === "Type" ? "Job type" : name}, {Starts: "Starts ", "Apply by": "Apply by "}[name] || "", day(v)))),
+      sent && h("p.small.ok", null, `✓ You applied${typeof sent === "string" ? " on " + onDay(sent, {month: "short", day: "numeric"}) : ""}`),
+      seen?.visa === "no" && seen.needs_visa && h("p.small.warn", null, "The posting seems to rule out visa sponsorship."),
+      all ? h("details", {open: !!box.dataset.open, ontoggle: e => { box.dataset.open = e.target.open ? "1" : ""; }}, h("summary.small", null, `You have ${outOf(k)} it names`), h("ul.chips", null, k.have.map(t => h("li.have", null, t, h("span.unseen", null, ", on your resumes"))), k.missing.map(t => h("li", null, t, h("span.unseen", null, ", not on your resumes")))))
         : seen && mine?.score == null && h("p.small.quiet", null, "This page doesn't name enough skills to rate the match.")].filter(Boolean));
 }
 function drawResume() {
@@ -2100,7 +2113,7 @@ $("find").oninput = () => refresh();
 function here() {
   $("old").hidden = !state.bases || state.stale === false || state.started && location.hash === "#settings";  // Settings says it itself
   document.querySelector(".side .gold").classList.toggle("on", /^#(new)?$/.test(location.hash || "#"));
-  document.querySelectorAll(".side a:not(.name, .gold)").forEach(a => a.hash === pageOf(location.hash) ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  document.querySelectorAll(".side a:not(.name, .gold)").forEach(a => a.hash === pageOf(location.hash || "#new") || a.hash === "#new" && location.hash.startsWith("#job/") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
 }
 function lost(what, why, again) {
   main.className = "panel plain"; named(what);
@@ -2154,7 +2167,7 @@ if (parent !== window) {
     if (e.origin !== EXTENSION || e.source !== parent) return;
     if (e.data.form) return readForm(e.data.form);
     if (e.data.page) return beside(e.data.page);
-    if (["fill", "new"].includes(e.data.view)) { location.hash = e.data.view; return; }
+    if (["fill", "new", "settings"].includes(e.data.view)) { location.hash = e.data.view; return; }
     if (e.data.filled || e.data.went) return heard.get(e.data.ask)?.(e.data.filled || e.data.went);
     if (!isLink(String(e.data.url))) return;
     const {url, text} = e.data;

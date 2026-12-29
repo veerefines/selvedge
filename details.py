@@ -100,6 +100,34 @@ def _mode(lines):
     return next(iter(said.items())) if len(said) == 1 else None  # two different answers settle nothing
 
 
+KINDS = {"Internship": r"\binterns?\b|\binternships?\b", "Co-op": r"\bco-?ops?\b(?! (?:board|bank|store|market|member))", "Apprenticeship": r"\bapprentic", "Fellowship": r"\bfellow(?:ship)?s?\b", "Contract": r"\bcontract(?:or)?\b(?!s| manage| admin| special| negotiat)", "Temporary": r"\btemp(?:orary)?\b|\bfixed.term\b", "Seasonal": r"\bseasonal\b", "Freelance": r"\bfreelance"}
+HOURS = {"Full-time": r"\bfull[ _-]?time\b", "Part-time": r"\bpart[ _-]?time\b"}
+
+
+def _kind(title, given, parts):
+    """("Internship, Full-time", the line that says so). What the hiring system says and the title come first, then a plain statement in the text."""
+    names = lambda pats, said: [n for n, p in pats.items() if re.search(p, said, re.I)]
+    given = "" if given.strip().lower() == "other" else given.replace("_", " ").strip()
+    kinds, hours, line = names(KINDS, f"{title}; {given}"), names(HOURS, given) or names(HOURS, title), ""
+    if given and not kinds and not hours:
+        kinds = [given]  # its own word for it, such as "Regular"
+    told = {}
+    for p in parts:
+        # a label, the words on their own, or "this is a full-time role". Not "enrolled full-time" or "may lead to a full-time offer"
+        if len(p) < 80 and (m := re.match(r"(?:(?:employment|job|position|work|contract|time|worker) (?:type|status|category)|schedule|type)\s*[:\-–|]\s*(.+)$", p, re.I)) \
+                or (m := re.match(r"((?:(?:regular|permanent|paid|full[ -]?time|part[ -]?time|intern(?:ship)?|co-?op|contract|temporary|seasonal)[\s,/|()·-]*)+)$", p, re.I)) \
+                or not re.search(r"\b(?:lead|convert|conversion|offers?|opportunit\w+ (?:for|to)|return|future|after|upon|enrolled|students?|years?)\b", p, re.I) and (m := re.search(r"\b(?:this (?:is an? |(?:role|position|job|opportunity) is an? )?|(?:we are|we're) (?:looking for|hiring|seeking) an? )((?:[\w-]+,? ){0,4}(?:role|position|job|internship|co-?op|contract|apprenticeship|fellowship|opportunity|intern))\b", p, re.I)):
+            for n in names({**KINDS, **HOURS}, m[1]):
+                told.setdefault(n, p)
+    found = [n for n in KINDS if n in told]
+    if not kinds and len(found) == 1:
+        kinds, line = found, told[found[0]]
+    found = [n for n in HOURS if n in told]
+    if not hours and len(found) == 1:  # two different answers settle nothing
+        hours, line = found, line or told[found[0]]
+    return ", ".join(kinds + hours), line
+
+
 def facts(text, title="", given=None):
     """[{"name", "value", "line"}]. given: what the hiring system says outright, which wins. line: where the posting says it."""
     given = {k: v for k, v in (given or {}).items() if v}
@@ -114,9 +142,7 @@ def facts(text, title="", given=None):
     add("Pay", given.get("pay") or pay and pay[0], "" if given.get("pay") else pay[1] if pay else "")
     mode = _mode(parts)
     add("Where you work", given.get("mode") or mode and mode[0], "" if given.get("mode") else mode[1] if mode else "")
-    intern = re.search(r"\b(?:intern(?:ship)?|co-?op)s?\b", title, re.I)
-    kind = given.get("type", "")
-    add("Type", ", ".join(filter(None, ["Internship" if intern and "intern" not in kind.lower() else "", kind])))
+    add("Type", *_kind(title, str(given.get("type", "")), parts))
     term = re.search(r"\b(?:Spring|Summer|Fall|Autumn|Winter)(?:\s*/\s*\w+)? 20\d\d\b", title, re.I)
     starts = None
     for p in parts:

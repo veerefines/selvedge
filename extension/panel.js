@@ -4,12 +4,12 @@ const APP = "http://127.0.0.1:5050", $ = id => document.getElementById(id);
 let waiting, ready = false, mode = "fill", page = null;  // mode: what Selvedge is showing. page: what the tab is, from card.js
 const reads = new Map();  // the last few forms, by id: their tab and documents, so what comes back for one can only go to that one
 const tell = message => $("app").contentWindow.postMessage(message, APP), note = text => { $("note").textContent = text; };
-function show() {
-  document.body.classList.toggle("light", mode === "fill"); $("menu").hidden = mode !== "fill";
-  $("use").hidden = mode === "fill"; $("use").textContent = mode === "prep" ? "Add this page to my prep" : "Back to this page";
-}
-$("use").onclick = async () => mode === "prep" ? tailor((await current())?.id) : tell({view: "fill"});
-$("again").onclick = connect; $("menu").onclick = () => tell({view: "new"});
+const show = () => { $("use").hidden = mode !== "prep"; };
+$("use").onclick = async () => tailor((await current())?.id);
+$("again").onclick = connect; $("settings").onclick = () => tell({view: "settings"});
+const tellTab = panel => page?.tab && chrome.tabs.sendMessage(page.tab, {panel}, {frameId: 0}).catch(() => {});  // so its logo makes way, and comes back
+$("close").onclick = async () => { await tellTab(false); close(); };
+addEventListener("pagehide", () => tellTab(false));
 
 const current = async () => (await chrome.tabs.query({active: true, currentWindow: true}))[0];
 const inFrame = async (tabId, doc, func, ...args) => (await chrome.scripting.executeScript({target: {tabId, documentIds: [doc]}, func, args}))[0].result, inTop = async (tabId, func, ...args) => (await chrome.scripting.executeScript({target: {tabId}, func, args}))[0].result;
@@ -18,7 +18,7 @@ async function look(found) {
   const tab = await current(); if (!tab) return;
   const at = {tab: tab.id, ...(found === undefined ? await chrome.tabs.sendMessage(tab.id, {ask: true}, {frameId: 0}).catch(() => null) : found)};
   if (page && page.tab === at.tab && page.key === at.key) return;
-  page = at; if (!ready) return;
+  page = at; tellTab(true); if (!ready) return;
   note("");
   const more = at.kind ? await inTop(at.tab, read).catch(() => null) : null;
   if (page === at) tell({page: {...at, ...more}});
@@ -51,8 +51,17 @@ function read() {
   const chosen = String(getSelection()).trim(), given = {};
   for (const s of document.querySelectorAll('script[type="application/ld+json"]')) try {
     const all = [JSON.parse(s.textContent)].flat().flatMap(x => x?.["@graph"] || x), job = all.find(x => [x?.["@type"]].flat().includes("JobPosting"));
-    if (job) { given.role = String(job.title || ""); given.company = String(job.hiringOrganization?.name || (typeof job.hiringOrganization === "string" ? job.hiringOrganization : "")); }
+    if (job) { given.role = String(job.title || ""); given.type = [job.employmentType || []].flat().join(", "); given.company = String(job.hiringOrganization?.name || (typeof job.hiringOrganization === "string" ? job.hiringOrganization : "")); const logo = [job.hiringOrganization?.logo].flat()[0]; given.logo = String(logo?.url || logo?.contentUrl || logo || ""); }
   } catch {}
+  // The same, for sites that write it into the page's own tags, or only name themselves.
+  const told = name => { const e = document.querySelector(`[itemtype*="schema.org/JobPosting"] [itemprop="${name}"]`); return (e?.content || e?.querySelector?.('[itemprop="name"]')?.content || e?.innerText || "").trim().slice(0, 120); };
+  given.role ||= told("title"); given.type ||= told("employmentType"); given.company ||= told("hiringOrganization") || !globalThis.selvedgeBoard?.() && document.querySelector('meta[property="og:site_name"]')?.content.trim().slice(0, 120) || "";
+  // The company's logo: one shown near the top of the page, else what the posting or the employer's own site gives. ground: the colour it's on, since some are white.
+  const https = u => { try { const x = new URL(u, location.href); return u && x.protocol === "https:" && x.href.length < 2000 ? x.href : ""; } catch { return ""; } };
+  const board = globalThis.selvedgeBoard?.();  // its own logo isn't the employer's
+  const img = !board && [...document.images].find(i => { const r = i.getBoundingClientRect(); return i.naturalWidth > 15 && r.width > 15 && r.height > 10 && r.top + scrollY < 500 && r.width < 500 && https(i.currentSrc || i.src) && /logo|brand/i.test([i.alt, i.className, i.id, i.src, i.parentElement.className].join()); });
+  if (img) { given.logo = https(img.currentSrc || img.src); for (let e = img; e && !given.ground; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/, 0\)$|transparent/.test(c)) given.ground = c; } }
+  else given.logo = https(given.logo) || (board || globalThis.selvedgeKnows?.() ? "" : https(document.querySelector('link[rel~="apple-touch-icon"], link[rel~="icon"]')?.getAttribute("href")));
   return {url: location.href, title: document.title, given, known: !!globalThis.selvedgeKnows?.(), text: (chosen.length > 300 ? chosen : document.body.innerText).slice(0, 200000)};
 }
 const UNREAD = "This page can't be read. Browser pages, the Chrome Web Store and pages without https can't be. If it's a job page, reload it and try again.";
@@ -126,11 +135,13 @@ async function tailor(tab) {
   note("");
   try { tell(await inTop(tab, read)); } catch { note(UNREAD); }
 }
-chrome.runtime.onMessage.addListener(async (m, sender) => { if ("page" in m && sender.tab && sender.tab.id === (await current())?.id) look(m.page); });
+// Not async, since Chrome would take what that returns as the answer to the page, before the background part gives the real one.
+let mine = null;  // this window
+chrome.runtime.onMessage.addListener((m, sender, reply) => { if (m.openIn && m.openIn === mine) reply(true); if ("page" in m && sender.tab) current().then(tab => { if (tab?.id === sender.tab.id) look(m.page); }); });
 chrome.tabs.onActivated.addListener(() => look()); chrome.tabs.onUpdated.addListener((id, change) => { if (change.status === "complete") look(); });
 chrome.windows.getCurrent().then(w => {
   // Chrome stops the background part now and then, which cuts this off, so it's joined again.
   const join = () => { const port = chrome.runtime.connect({name: String(w.id)}); port.onDisconnect.addListener(() => setTimeout(join, 500)); };
-  join();
+  mine = w.id; join();
 });
 show(); connect();

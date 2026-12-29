@@ -143,13 +143,13 @@ They're `.tex` files in `BASE Resumes`, a folder Git ignores, so you can also ed
 2. Choose **Load unpacked** and pick the `extension` folder here.
 3. Pin Selvedge from the puzzle piece in the toolbar.
 
-On a job page, Selvedge's small logo appears at the edge of the window. Click it to open the panel. Chrome only lets a panel open after a click, but once it's open it stays, and follows you from tab to tab. It shows the company, the role and how many of the skills the posting names are on your resumes, or the resume's score once you've tailored one.
+On a job page, Selvedge's small logo appears at the edge of the window. Click it to open the panel. Chrome only lets a panel open after a click, but once it's open it stays, and follows you from tab to tab. The logo makes way while the panel is open, and comes back when you close it with the arrow at the top. It shows the company, the role and how many of the skills the posting names are on your resumes, or the resume's score once you've tailored one.
 
 The yellow button is always the next step: **Start the application**, **Autofill**, **Create account**, **Save and continue**, **Submit application**. **Tailor my resume** works in the background, one job at a time, so you can go on with other applications. You get a notification when it's done on a Mac, and it's listed on Selvedge's first page. If a job looks like a poor fit it stops early and asks. Restarting Selvedge waits for it, but closing it loses what hasn't finished. To use only part of a posting, select it first.
 
 The × on the logo hides it until the page is reloaded. To turn it off everywhere, open **Settings** in Selvedge and look for **On job pages**. The toolbar icon still opens the panel. Selvedge has to be running, and your jobs and versions are the same as in its own tab.
 
-Jobs are posted on thousands of sites, so Chrome will say the extension can read all of them. On each page it checks, inside the page, whether it's about a job. While the panel is open, a job page's text goes to Selvedge on this computer to show the match. That doesn't use Claude, and for the big hiring systems Selvedge asks their public feed for the posting. Nothing about other pages is passed on. To limit it, open its **Details** in `chrome://extensions` and change **Site access**. With a job's **Prep** tab open, the button at the top adds the page you're reading, such as a Reddit thread, to your interview prep.
+Jobs are posted on thousands of sites, so Chrome will say the extension can read all of them. On each page it checks, inside the page, whether it's about a job. While the panel is open, a job page's text goes to Selvedge on this computer to show the match. None of that doesn't use Claude, and for the big hiring systems Selvedge asks their public feed for the posting. The company's logo is loaded from the address the job page gives for it. Nothing about other pages is passed on. To limit it, open its **Details** in `chrome://extensions` and change **Site access**. With a job's **Prep** tab open, the button at the top adds the page you're reading, such as a Reddit thread, to your interview prep.
 
 </details>
 
