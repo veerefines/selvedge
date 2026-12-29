@@ -1883,9 +1883,11 @@ async function readForm(form) {
   await new Promise(r => setTimeout(r));  // the page changes first
   if (creating && form.after === "signIn" && kind === "signIn") await refused();
   if (creating && form.after && kind !== "create") { const url = creating; creating = ""; await api("/api/logins", {url, made: true}).catch(() => {}); }
+  // A password you use on other sites too needs its own yes, even if you pressed Autofill here.
+  const account = ["create", "signIn"].includes(kind), yes = account ? "password " + site : site;
+  if (!form.known && !fine().includes(yes) && (account || !form.sure && allowed !== site)) { now.asking = yes; return drawFill(); }
   // The same page again means the site said no. Trying by itself could lock the account.
   if (["create", "signIn", "choose"].includes(kind) && (form.after === kind || kind === "signIn" && form.after === "next")) { now.stuck = true; return drawFill(); }
-  if (!form.sure && !form.known && allowed !== site && !fine().includes(site)) { now.asking = true; return drawFill(); }
   allowed = site;
   if (now.fields.length || ["create", "signIn", "choose"].includes(kind)) run(["signIn", "choose"].includes(kind) ? "Opening the sign-in." : "Filling this in.", () => fillOrSay(now)); else { now.result = {done: now.kept, not: []}; drawFill(); }
 }
@@ -2082,8 +2084,8 @@ function fillPage() {
   if (now.stuck) return top(h("div.notice.error", {role: "alert"}, h("p", null, now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`), h("p", null, kind === "signIn" ? "If it asked you to confirm your email, do that first." : "Check what it asks for on the page.")),
     wide("Try again", () => run("Filling this in.", () => fillOrSay(now))), kind === "create" && now.step.signIn && h("button.whole.ghost", {onclick: () => run("Going to the sign-in.", () => press(now, "toSignIn"))}, "I already have an account here"),
     h("p.small.quiet", null, "The password Selvedge uses here is under ", yours, "."));
-  if (now.asking) return top(h("p", null, `Selvedge doesn't know this site yet. Is `, h("b", null, site), " where you mean to apply?"), h("p.small.quiet", null, "Your answers, such as your name, email and phone, go into its form. You're only asked once for each site."),
-    wide(`Yes, fill in on ${site}`, () => { localStorage.setItem("fill-on", JSON.stringify([...fine(), site].slice(-300))); allowed = site; now.asking = false; run("Filling this in.", () => fillOrSay(now)); }));
+  if (now.asking) return top(h("p", null, `Selvedge doesn't know this site yet. Is `, h("b", null, site), " where you mean to apply?"), h("p.small.quiet", null, ["create", "signIn"].includes(kind) ? "Your email and a password for employers' sites go into its form. Check the address first. You're only asked once for each site." : "Your answers, such as your name, email and phone, go into its form. You're only asked once for each site."),
+    wide(`Yes, fill in on ${site}`, () => { localStorage.setItem("fill-on", JSON.stringify([...new Set([...fine(), site, now.asking])].slice(-300))); allowed = site; now.asking = false; run("Filling this in.", () => fillOrSay(now)); }));
   if (!now.result && now.failed) return top(wide("Try again", () => run("Filling this in.", () => fillOrSay(now))), resume);
   if (!now.result) return top(h("p.quiet", {role: "status"}, spin(), "Filling in ", yours, ". Claude matches the questions that aren't plain, which can take a few seconds."), resume);
   if (kind === "signIn" && !now.login?.saved) return top(h("p", null, `Selvedge has no password for ${site}. Sign in on the page, and Selvedge fills in what comes next.${now.step.create ? "" : " If you have no account, choose to create one there."}`),
