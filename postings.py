@@ -115,7 +115,7 @@ def _lever(site, job_id, region=""):
     pay, mode = j.get("salaryRange") or {}, {"onsite": "On-site", "hybrid": "Hybrid", "remote": "Remote"}
     per = {"per-year-salary": " a year", "per-hour-wage": " an hour"}.get(pay.get("interval"))
     given = {"type": j.get("categories", {}).get("commitment"), "mode": mode.get(j.get("workplaceType")),
-             "pay": f"{pay['min']:,} to {pay['max']:,} {pay.get('currency', '')}{per}" if per and pay.get("min") and pay.get("max") else "",
+             "pay": f"{pay['min']:,}{'' if pay['min'] == pay['max'] else f' to {pay["max"]:,}'} {pay.get('currency', '')}{per}" if per and pay.get("min") and pay.get("max") else "",
              "posted": date.fromtimestamp(j["createdAt"] / 1000).isoformat() if j.get("createdAt") else ""}
     return site, j["text"], j.get("categories", {}).get("location"), "\n\n".join(b.strip() for b in body if b.strip()), given
 

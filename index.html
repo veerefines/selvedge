@@ -100,7 +100,7 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 .find { background: #ffffff17 !important; border-color: transparent !important; color: #fff !important; padding: 7px 12px !important; font-size: 13.5px !important; margin-bottom: -10px; } .find::placeholder { color: #cfd6f5; }
 
 /* your resumes */
-.owned { display: flex; flex-wrap: wrap; gap: 10px; } .owned li { background: var(--mist); border-radius: 10px; padding: 10px 16px; display: grid; justify-items: start; }
+.owned { display: flex; flex-wrap: wrap; gap: 10px; } .owned li { background: var(--mist); border-radius: 10px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 0 14px; max-width: 300px; } .owned li > :is(b, span) { flex: 0 0 100%; }
 .fresh { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 26px; background: var(--mist); border-radius: 16px; padding: 18px; scroll-margin-top: 16px; } .fresh iframe { width: 100%; aspect-ratio: 8.5 / 11; align-self: start; border: 0; border-radius: 6px; background: #fff; }
 .fresh .notice { font-size: 14px; } .fresh .notice ul { list-style: disc; padding-left: 18px; } @media (max-width: 860px) { .fresh { grid-template-columns: minmax(0, 1fr); } }
 
@@ -381,20 +381,20 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 .inpanel { --pale: #f3f5fc; --mist: #e7ecf9; display: flex; flex-direction: column; background: var(--pale); padding-bottom: 60px; } .inpanel main { order: 1; width: 100%; } .inpanel .panel { border-radius: 0; background: none; } .inpanel .plain { padding: 16px 14px 32px; }
 .inpanel .side { display: contents; } .inpanel .side > * { order: 2; display: none; } .inpanel .side .places { position: fixed; inset: auto 0 0; z-index: 4; display: flex; gap: 1px; padding: 5px 5px 6px; background: #fff; border-top: 1px solid var(--line); }
 .inpanel .side .bg { display: grid; grid-template-columns: minmax(0, 1fr); flex: 1 1 auto; justify-items: center; gap: 2px; padding: 5px 4px 4px; font-size: 10px; font-weight: 600; line-height: 1.2; color: var(--soft); border-radius: 9px; white-space: nowrap; } .inpanel .bg svg { display: block; } .inpanel .bg:hover { background: var(--mist); }
-.inpanel .bg span, .inpanel .bg[href="#settings"], .inpanel .side [aria-current]::before { display: none; } .inpanel .bg[aria-current] { background: var(--mist); color: var(--indigo); }
+.inpanel .bg span, .inpanel .bg[href="#settings"], .inpanel .side [aria-current]::before { display: none; } .inpanel .bg.found:not([aria-current])::after { content: ""; position: absolute; top: 4px; left: calc(50% + 9px); width: 7px; height: 7px; border-radius: 50%; background: var(--thread); } .inpanel .bg[aria-current] { background: var(--mist); color: var(--indigo); }
 /* its first page: a box for the next job, your jobs, then roles that fit */
 .inpanel .home { display: contents; color: var(--ink); } .inpanel .home > * { order: 1; margin-left: 14px; margin-right: 14px; } .inpanel .home > .next { order: 3; margin-bottom: 28px; } .inpanel .home h1 { margin: 16px 14px 10px; letter-spacing: -.02em; } .inpanel .home .under { color: var(--soft); } .inpanel .home .under .text, .inpanel .setup :is(a, .text) { color: var(--link); } .inpanel .setup { background: #fff; border-color: var(--line); padding: 12px 14px; } .inpanel .setup p { color: var(--soft); font-size: 12px; }
 .inpanel .slab { border: 1px solid var(--line); border-radius: 14px; box-shadow: none; } .inpanel .slab:focus-within { border-color: var(--indigo); box-shadow: 0 0 0 3px #1d2a781f; } .inpanel .tape { display: none; } .inpanel .slab textarea { border: 0; padding: 12px 14px 4px; min-height: 60px; font-size: 13.5px; } .inpanel .slab textarea.long { min-height: 38vh; } .inpanel .slab .row { padding: 6px 14px 12px; gap: 10px; } .inpanel .slab .row p { font-size: 12px; } .inpanel .slab .gold { padding: 9px 14px; font-size: 13.5px; } .inpanel kbd { display: none; }
 .inpanel .next { gap: 20px; margin-top: 0; } .inpanel .next h2 { border: 0; padding: 0 0 6px; } .inpanel .next ul, .inpanel:has(.home) .jobs { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; } .inpanel .next li + li { border-top: 1px solid var(--line); } .inpanel .next li > * { color: var(--ink); margin: 0; width: 100%; padding: 9px 14px; border-radius: 0; } .inpanel .next li > :hover { background: var(--mist); } .inpanel .next li span { color: var(--soft); font-size: 12px; } .inpanel .next li em { color: var(--link); font-size: 12px; } .inpanel .next section > a { color: var(--link); font-size: 12px; margin-top: 8px; }
 .inpanel:has(.home) .side > h2 { display: block; color: var(--ink); margin: 20px 14px 6px; } .inpanel:has(.home) .find:not([hidden]) { display: block; width: auto; margin: 0 14px 8px; background: #fff !important; border: 1px solid var(--line) !important; color: var(--ink) !important; } .inpanel .find::placeholder { color: var(--soft); }
-.inpanel:has(.home) .jobs { display: block; flex: none; margin: 0 14px 24px; padding: 0; } .inpanel .owned li { width: 100%; background: #fff; border: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0 14px; } .inpanel .owned li > :is(b, span) { flex: 0 0 100%; } .inpanel .jobs:empty, .inpanel:has(.jobs:empty) .side > h2 { display: none !important; } .inpanel .jobs a { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 10px; padding: 9px 14px; border-radius: 0; background: none; color: var(--ink); } .inpanel .jobs a + a { border-top: 1px solid var(--line); } .inpanel .jobs a:hover { background: var(--mist); }
+.inpanel:has(.home) .jobs { display: block; flex: none; margin: 0 14px 24px; padding: 0; } .inpanel .owned li { width: 100%; max-width: none; background: #fff; border: 1px solid var(--line); } .inpanel .jobs:empty, .inpanel:has(.jobs:empty) .side > h2 { display: none !important; } .inpanel .jobs a { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 0 10px; padding: 9px 14px; border-radius: 0; background: none; color: var(--ink); } .inpanel .jobs a + a { border-top: 1px solid var(--line); } .inpanel .jobs a:hover { background: var(--mist); }
 .inpanel .jobs span { color: var(--soft); } .inpanel .jobs .marks { grid-area: 1 / 2 / 3 / 3; margin: 0; flex-direction: column; align-items: end; gap: 3px; } .inpanel .jobs .badge { font-size: 11px; padding: 0 8px; border-radius: 99px; } .inpanel .jobs .badge.over { background: var(--mist); color: var(--soft); } .inpanel .jobs .num { grid-area: 1 / 3 / 3 / 4; color: var(--indigo); min-width: 20px; text-align: right; }
 /* a side panel is narrow, so its text is smaller than a page's */
 .inpanel { font-size: 13px; line-height: 1.45; } .inpanel .small, .inpanel .jobs span, .inpanel .claim q, .inpanel .claim a { font-size: 12px; } .inpanel .jobs .num { font-size: 14px; }
 .inpanel h1, .inpanel .home h1 { font-size: 18px; } .inpanel h2 { font-size: 14.5px; } .inpanel h3 { font-size: 13px; } .inpanel button, .inpanel .button { padding: 7px 12px; border-radius: 8px; } .inpanel button.text { padding: 0; }
 .inpanel :is(input[type=text], input[type=date], select, textarea) { font-size: 13px; padding: 6px 9px; border-radius: 8px; border-width: 1px; } .inpanel input[type=checkbox] { width: 15px; height: 15px; } .inpanel .part { margin-top: 24px; } .inpanel .stack > * + * { margin-top: 10px; }
 /* autofill, in the extension's panel: light and compact, with the next step always in sight */
-.inpanel .autofill { padding: 14px 14px 32px; } .inpanel .busy:not(.old), .inpanel .buildbar { bottom: 72px; }
+.inpanel .autofill { padding: 14px 14px 32px; } .inpanel .view.pdf { height: auto; } .inpanel .view.pdf iframe { height: auto; flex: none; aspect-ratio: 8.5 / 11.6; } .inpanel .busy:not(.old), .inpanel .buildbar { bottom: 72px; }
 .inpanel .autofill .where h1 { font-size: 15px; } .nextstep { position: sticky; top: 0; z-index: 2; background: var(--pale, #fff); padding: 8px 0 10px; } .nextstep > * + * { margin-top: 8px; } .inpanel .whole { width: 100%; padding: 10px 14px; font-size: 14px; }
 .jobcard { box-shadow: 0 6px 20px -14px #1d2a7866; } .inpanel .slip.jobcard { padding: 14px; } .jobcard .who { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; } .jobcard .who > div { min-width: 0; overflow-wrap: anywhere; } .inpanel .jobcard h1 { font-size: 15px; line-height: 1.25; } .jobcard .company { font-size: 12.5px; font-weight: 600; color: var(--soft); }
 .logo { width: 44px; height: 44px; border-radius: 11px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; overflow: hidden; } .logo img { width: 100%; height: 100%; object-fit: contain; padding: 5px; } .logo b { font-size: 19px; color: #fff; } .logo:has(b) { border: 0; }
@@ -581,7 +581,7 @@ const viewListing = url => run("Reading the listing.", async () => {
       fit?.fit && h("p.small", null, h("b", null, fits[fit.fit]), `, ${outOf(fit)}`),
       on && h("p.small", null, h("span.badge.sent", null, `Applied ${onDay(on)}`), " ", h("button.text", {onclick: async () => await sure("Not applied after all?", "This removes it from your applications, with its stage and dates.", "Remove it") && mark(false)}, "Remove applied mark"))),
     h("div.words", {tabIndex: 0, role: "region", "aria-label": "Job description"}, p?.facts ? listingBody(p, url, name) : p ? h("p", {style: "white-space:pre-wrap"}, p.description) : h("p.notice", {role: "alert"}, why)),
-    h("div.row", null, done ? h("a.button", {href: "#job/" + done.id, onclick: () => box.close()}, "Open your version") : p && h("button", {onclick: () => start(text, true)}, "Tailor my resume"), h("a.button.ghost", {href: url, target: "_blank", rel: "noreferrer", onclick: () => on || left()}, p ? `Apply on ${host(url)}` : "Open the posting"),
+    h("div.row", null, done ? h("a.button", {href: "#job/" + done.id, onclick: () => box.close()}, "Open your version") : p && h("button", {onclick: () => start(text, true)}, "Tailor my resume"), h("a.button.ghost", {href: url, target: "_blank", rel: "noreferrer", onclick: () => on || parent !== window || left()}, p ? `Apply on ${host(url)}` : "Open the posting"),
       done ? "" : p ? !p.exact && h("button.text", {onclick: () => start(text, false)}, "Fix the text first") : !/closed or moved/.test(why) && h("button.text", {onclick: () => start("", false)}, "Paste the text instead"),
       h("button.text", {onclick: () => box.close()}, "Close")));
   document.body.append(box);
@@ -1373,13 +1373,14 @@ function showJob(j, fresh) {
   };
   redraw = showEdits;
   swap = name => { pane = name; showEdits(); left.querySelector(".sheet").scrollTo({top: 0, behavior: "instant"}); };
-  const layouts = {edits: "Edits", both: "Both", pdf: "PDF"};
-  const layout = h("div.switch", {role: "group", "aria-label": "What to show"}, Object.keys(layouts).map(name => h("button", {onclick: () => { kept("layout", name); show(name); }}, layouts[name])));
+  const beside = parent !== window, layouts = beside ? {pdf: "Resume and details", edits: "Edits"} : {edits: "Edits", both: "Both", pdf: "PDF"};  // the panel only has room for one side
+  const layout = h("div.switch", {role: "group", "aria-label": "What to show"}, Object.keys(layouts).map(name => h("button", {onclick: () => { if (!beside) kept("layout", name); show(name); }}, layouts[name])));
   const show = name => {
+    if (beside && name === "both") name = "pdf";
     main.className = `panel desk show-${name}`;
     [...layout.children].forEach((b, i) => b.setAttribute("aria-pressed", Object.keys(layouts)[i] === name));
   };
-  show(kept("layout") in layouts ? kept("layout") : "both");
+  show(beside ? (job.version ? "pdf" : "edits") : kept("layout") in layouts ? kept("layout") : "both");
   // The seam: drag it, use the arrow keys, or double-click to go back to the middle.
   const size = to => { const n = Math.min(75, Math.max(25, to)); main.style.setProperty("--split", n + "%"); seam.setAttribute("aria-valuenow", Math.round(n)); kept("split", n); };
   const seam = h("div.split", {role: "separator", tabIndex: 0, "aria-orientation": "vertical", "aria-label": "Resize the two sides", "aria-valuemin": 25, "aria-valuemax": 75, title: "Drag to resize, double-click to reset",
@@ -1771,12 +1772,16 @@ let runs = [];  // resumes being made in the background, and the ones just done
 const inPage = (now, message) => new Promise((ok, no) => { const ask = ++asks, stop = setTimeout(() => { heard.delete(ask); no(new Error("The page didn't answer. Reload it, then try again.")); }, 90000);
   heard.set(ask, got => { clearTimeout(stop); heard.delete(ask); ok(got); }); parent.postMessage({...message, read: now.id, ask}, EXTENSION); });
 const drawFill = () => { if (location.hash === "#fill") fillPage(); };
+let leftAt = 0;  // when a link here opened a page beside the panel
+if (parent !== window) addEventListener("click", e => { if (e.target.closest?.('a[target=_blank]')?.origin !== location.origin && e.target.closest?.('a[target=_blank]')) leftAt = Date.now(); }, true);
 // Another tab, or another step of this one.
 function beside(page) {
   nearby = page; const f = forms.get(page.tab), {logo, ground} = page.given || {};
   if (/^https:/.test(logo)) logos.set(clean(page.url), {logo, ground});
   if (f?.sent && f.key !== page.key && !f.sent.moved && Date.now() - f.sent.at < 20000 && (!page.kind || clean(page.url).startsWith(clean(f.url)))) { f.key = page.key; f.sent.moved = true; }  // the site's thank-you page
   filling = f && f.key === page.key ? f : null;
+  document.querySelector('.places a[href="#fill"]').classList.toggle("found", !!page.kind);
+  if (page.kind && Date.now() - leftAt < 30000) { leftAt = 0; location.hash = "fill"; }  // you opened it from here, so carry on with it
   drawFill(); if (page.kind) glance(page);
 }
 async function glance(page) {
@@ -1928,7 +1933,7 @@ function drawResume() {
   const {job: mine, run: r} = about(), now = filling, open = now?.result && now.fields.find(f => isResume(f) && !f.on), made = mine && (mine.version || mine.final);
   const again = h("button.ghost", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume");
   box.replaceChildren(h("b", null, "Resume"), ...[
-    r && (!r.done || r.done !== "ready") ? runLine(r) : made ? [h("p.small", null, `Tailored for ${mine.company}.${mine.score != null ? ` It scores ${mine.score}.` : ""} `, full(mine.id, "Read it over"))]
+    r && (!r.done || r.done !== "ready") ? runLine(r) : made ? [h("p.small", null, `Tailored for ${mine.company}.${mine.score != null ? ` It scores ${mine.score}.` : ""} `, full(mine.id, "Read it over"), ". ", full(mine.id + "/kit", "Cover letter and answers"))]
       : mine ? [h("p.small", null, "You started on this one."), h("div.row", null, h("button.ghost", {onclick: () => inBackground({job: mine.id})}, "Finish it"), full(mine.id, "Open it"))] : [h("p.small.quiet", null, "Not tailored for this job yet."), again],
     r && !r.done && h("p.small.quiet", null, "You can go on with other applications. You'll get a notification when it's done."),
     open && now.resume && h("button.ghost", {onclick: () => run("Attaching it.", async () => put(now, [await resumeFor(now)]))}, "Attach it to this form"),
@@ -1972,7 +1977,7 @@ function fillPage() {
   const top = (...more) => { main.replaceChildren(h("div.stack", null, h("section.slip.jobcard", {id: "job"}), h("div.errors"), ...more, h("div", {id: "runs"}))); drawJob(); drawResume(); drawStep(); drawRuns(); };
   const step = h("div.nextstep", {id: "step"}), resume = h("section.slip", {id: "resume"}), yours = h("a", {href: "#answers"}, "your answers"), wide = (text, onclick) => h("button.gold.whole", {"data-go": "", onclick}, text);
   if (!now && !kind) { main.replaceChildren(h("div.stack", null, h("h1", null, "No job on this page"), h("p", null, "Open a job posting or an application form in this window, and it shows up here."), h("div.errors"),
-      nearby && h("p.small.quiet", null, "Is this one? ", h("button.text", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume for it"), " or ", h("button.text", {onclick: () => parent.postMessage({start: "form", tab: nearby.tab}, EXTENSION)}, "fill in its form"), "."), h("div", {id: "runs"}))); return drawRuns(); }
+      nearby && h("p.small.quiet", null, "Is this one? ", h("button.text", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume for it"), " or ", h("button.text", {onclick: () => parent.postMessage({start: "form", tab: nearby.tab}, EXTENSION)}, "fill in its form"), "."), h("div.row", null, h("a.button.ghost", {href: "#roles"}, "Find a role"), h("a.button.ghost", {href: "#new"}, "Your jobs")), h("div", {id: "runs"}))); return drawRuns(); }
   if (!now) return top(step, ["create", "signIn"].includes(kind) ? "" : resume);
   if (now.sent) return top(...sentPage(now));
   if (now.stuck) return top(h("div.notice.error", {role: "alert"}, h("p", null, now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`), h("p", null, kind === "signIn" ? "If it asked you to confirm your email, do that first." : "Check what it asks for on the page.")),
@@ -2030,10 +2035,13 @@ async function watchPage() {
 // ---------- start ----------
 // ---------- backup ----------
 // The extension keeps this setting itself, since job pages can't ask Selvedge.
-const extension = message => new Promise(ok => { try { chrome.runtime.sendMessage(new URL(EXTENSION).hostname, message, got => { void chrome.runtime.lastError; ok(got); }); } catch { ok(); } });
+// In its panel, the panel answers. From a tab, its background part does, if Chrome has that running.
+const extension = message => new Promise(ok => { setTimeout(ok, 3000);
+  if (parent !== window) { const ask = ++asks; heard.set(ask, got => { heard.delete(ask); ok(got); }); return parent.postMessage({setting: message, ask}, EXTENSION); }
+  try { chrome.runtime.sendMessage(new URL(EXTENSION).hostname, message, got => { void chrome.runtime.lastError; ok(got); }); } catch { ok(); } });
 async function settings() {
   const {made} = await api("/api/backup"), now = ready = await api("/api/setup").catch(() => null);  // an older copy that's still running doesn't have it
-  const logo = (await extension({}))?.logo;  // unknown without the extension
+  const {logo, hidden = []} = await extension({}) || {};  // unknown without the extension
   if (location.hash !== "#settings") return;
   named("Settings");
   const last = h("p.quiet.small", {role: "status"}), said = h("div", {role: "status"});
@@ -2081,8 +2089,10 @@ async function settings() {
       now.sheet && h("button.text", {onclick: () => useSheet("")}, "Stop using this sheet")) || "",
     now?.mac && h("section.part.stack", null, h("h2", null, "Notifications"), h("p", null, now.alerts ? "On. This Mac checks for new roles every 10 minutes, and reminds you before assessments and interviews." : "Off. Turn them on to check for new roles every 10 minutes, and to hear before an assessment is due or an interview comes up. This adds a small background task to your Mac, and your Mac may ask you to allow notifications."),
       h("button.ghost", {onclick: () => run(now.alerts ? "Turning notifications off." : "Turning notifications on.", async () => { await api("/api/alerts", {on: !now.alerts}); await settings(); })}, now.alerts ? "Turn off" : "Turn on")) || "",
-    logo !== undefined && h("section.part.stack", null, h("h2", null, "On job pages"), h("label.use", null, h("input", {type: "checkbox", checked: logo, onchange: e => extension({logo: e.target.checked})}), "Show Selvedge's logo when a page is about a job"),
-      h("p.quiet.small", null, "Clicking it opens the panel. With this off, open the panel from Chrome's toolbar.")) || "",
+    h("section.part.stack", null, h("h2", null, "On job pages"), logo === undefined ? h("p", null, "The browser extension didn't answer. If you've added it, open its panel on any page and change this in Settings there. ", link("https://github.com/veerefines/selvedge#readme", "How to add it"))
+      : [h("label.use", null, h("input", {type: "checkbox", checked: logo, onchange: e => extension({logo: e.target.checked})}), "Show Selvedge's logo when a page is about a job"),
+        h("p.quiet.small", null, "Clicking it opens the panel. With this off, open the panel from Chrome's toolbar."),
+        hidden.length > 0 && h("div", null, h("p", null, "Hidden on these sites:"), h("ul", null, hidden.map(site => h("li.row", {style: "margin-top:6px"}, site, h("button.text", {onclick: async () => { await extension({show: site}); await settings(); }, "aria-label": `Show it on ${site} again`}, "Show it again")))))]),
     h("section.part.stack", null, h("h2", null, "Backup"), h("p", null, "Your jobs, saved versions, letters, prep, approved facts, form answers and base resumes exist only on this computer. A backup puts them all in one file. Keep it somewhere other than this computer, such as a USB drive or your cloud storage. It isn't encrypted and holds your contact details, so don't share it."),
       h("button", {onclick: saveIt}, "Back up now"), last),
     h("section.part.stack", null, h("h2", null, "Restore"), h("p", null, "Adds back whatever is missing here, including jobs you've deleted since. Anything you already have stays as it is."),

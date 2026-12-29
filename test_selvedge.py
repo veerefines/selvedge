@@ -414,6 +414,7 @@ class Web(unittest.TestCase):
         self.assertEqual(manifest["externally_connectable"], {"matches": [f"http://{h}:5050/*" for h in ("127.0.0.1", "localhost")]})  # who may change its setting
         # It can read any https page, since jobs are posted everywhere. Only card.js runs without being asked, and it has no way to send anything out.
         self.assertEqual((manifest["host_permissions"], [c["js"] for c in manifest["content_scripts"]]), (["https://*/*"], [["card.js"]]))
+        self.assertEqual([w["resources"] for w in manifest["web_accessible_resources"]], [["logo.html"]])  # all a page can put a frame around: it only opens the panel
         self.assertNotRegex((e.ROOT / "extension/card.js").read_text(), r"fetch|XMLHttp|WebSocket|Beacon|innerText|\.value\b|127\.0\.0\.1")
         self.assertEqual(self.post("/api/jobs", {}, Origin=own).status_code, 403)
 
@@ -748,6 +749,7 @@ class Web(unittest.TestCase):
                 ("Part-time", "Tutor", "", "Employment Type: Part-Time"), ("Contract, Full-time", "Engineer", "", "This is a full-time contract role."), ("Internship", "Data Analyst", "", "This is a paid internship."), ("Internship", "SWE Intern", "OTHER", "This may lead to a full-time offer.\nMust be enrolled full-time."),
                 ("Regular", "Engineer", "Regular", ""), ("", "Internal Tools Engineer", "", "We work with contractors and interns full time."), ("", "Contracts Manager", "", "Full-time\nPart-time")):
             self.assertEqual({f["name"]: f["value"] for f in details.facts(text, title, {"type": given})}.get("Type", ""), want, (title, given, text))
+        self.assertEqual(got("**We are not able to sponsor visas.***")["Work authorization"], "We are not able to sponsor visas.")
         text = "We make boats.\n\nWhat you’ll do:\n- Build\n\nBasic Qualifications\n- Go\n\nNice to have\n- Rust\n\nWe are an equal opportunity employer.\nOur perks club\n- Boats"
         parts = details.sections(text)
         self.assertEqual([(s["title"], len([l for l in s["lines"] if l])) for s in parts], [("What you'll do", 2), ("Required", 2), ("Preferred", 2), ("Rest of the posting", 4)])
