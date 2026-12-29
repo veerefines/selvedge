@@ -608,24 +608,39 @@ def has_latex():
     return str(LOCAL_TEX or "") or shutil.which("pdflatex") or ""
 
 
-# What resumes and letters in Selvedge's layout are written with. None of these can open a file or put a command's name together from pieces.
-KNOWN = set("""MakeUppercase atsfill atsspace begin bfseries bodysize centering char def dimexpr documentclass end enspace entry entrygap font fontsize hbox hfill hline href hsize
-    hskip hspace hypersetup input item itshape kern large leaders linewidth makebox mdseries metric newcommand newgeometry newline newlist noindent pagestyle par parbox parindent parskip pdfgentounicode
-    prevgraf project quad raggedright relax renewcommand role rule scshape section selectfont setbox setlength setlist small smallskip svlines tabcolsep tech textasciicircum textasciitilde textbackslash
-    textbar textbf textbullet textemdash textendash textgreater textit textless textmd textsc textsterling textup textwidth the thispagestyle titleformat titlerule titlespacing typeout underline upshape
-    usepackage vbox vskip vspace wd xdef""".split()) | set("#$%&\\_{} \n,;!-/'\"`^~")
-# These would take a file's name, so it has to be spelled out, and be a plain one.
-NAMED = re.compile(r"\\(?:(?:usepackage|documentclass)(?:\[[\w=.,\s-]*\])?\{[\w,\s-]+\}|input\{glyphtounicode\}|(?:begin|end)\{(?:document|center|bullets|itemize|minipage|tabularx?|flushleft|flushright)\}|font\\\w+=\w+ at )")
+# What the words of a resume or letter are written with. None of these can open a file, define a command, or put one's name together from pieces.
+KNOWN_WORDS = set("""MakeUppercase atsfill atsspace begin bfseries bodysize centering char dimexpr end enspace entry entrygap fontsize hbox hfill hline href hsize
+    hskip hspace item itshape kern large linewidth makebox mdseries metric newline noindent par parbox parindent parskip prevgraf project quad raggedright
+    relax role rule scshape section selectfont setbox setlength small smallskip svlines tabcolsep tech textasciicircum textasciitilde textbackslash textbar textbf textbullet textemdash
+    textendash textgreater textit textless textmd textsc textsterling textup textwidth the typeout underline upshape vbox vskip vspace wd""".split()) | set("#$%&\\_{} \n,;!-/'\"`~")
+KNOWN_PLACE = re.compile(r"\\(?:begin|end)\{(?:document|center|bullets|itemize|minipage|tabularx?|flushleft|flushright)\}")
+KNOWN_TITLES = re.compile(r"^[ \t]*\\hypersetup\{(?:\s*pdf(?:title|author|subject|keywords)=\{(?:[^{}\\]|\\[&$#_])*\},?)*\s*\}[ \t]*$", re.M)
+KNOWN_OLDER = {r"\newcommand{\tech}[1]{\textbf{#1}}": r"\newcommand{\tech}[1]{#1}",  # lines of earlier layouts, and what they are now
+               r"\newcommand{\atsfill}{\leaders\hbox{\kern0.1pt{\fontsize{1pt}{1pt}\selectfont\ }\kern0.1pt}\hfill\kern0pt}": r"\newcommand{\atsfill}{{\atsspace\char32}}",
+               r"\newcommand{\atsfill}{\leaders\hbox{\atsspace\char32}\hfill\kern0pt}": r"\newcommand{\atsfill}{{\atsspace\char32}}",
+               r"\textbf{#1} $|$ \textit{#2}\atsfill & #3 \\": r"\textbf{#1} $|$ {\fontsize{8.8pt}{12pt}\selectfont\textit{#2}}\atsfill & #3 \\"}
+
+
+def _layout(head):
+    """The lines before the resume's words, without comments, titles and sizes, which may differ. LaTeX also ends a line, and so a comment, at a bare \r."""
+    head = "\n".join(re.sub(r"(?<!\\)%.*", "", line) for line in re.split(r"[\r\n]", head))
+    lines = (" ".join(line.split()) for line in KNOWN_TITLES.sub("", head).split("\n"))
+    return [re.sub(r"-?[\d.]+(?=(?:pt|in|em)\b)", "0", KNOWN_OLDER.get(line, line)) for line in lines if line]
 
 
 def only_known(tex):
     """Refuses a resume that could open other files, before LaTeX sees it. Windows needs this: opening one on another computer there also sends that
-    computer a form of your password, so looking at the record afterwards is too late."""
-    odd = next((c for c in re.findall(r"\\([A-Za-z@]+|.)", tex, re.S) if c not in KNOWN), None)
-    if odd is None and "^^" not in tex and len(re.findall(r"\\(?:usepackage|documentclass|input|begin|end|font)(?![A-Za-z])", tex)) == len(NAMED.findall(tex)):
-        return
-    raise ResumeError("This resume uses LaTeX that could read or change other files on your computer, so it wasn't built"
-                      + (f": \\{odd}." if odd else ".") + " On Windows, only the commands in Selvedge's own layout are allowed.")
+    computer a form of your password, so looking at the record afterwards is too late. The layout has to be Selvedge's own, and the rest plain formatting."""
+    head, _, body = tex.partition("\\begin{document}")
+    ours = {tuple(_layout(p.read_text(encoding="utf-8").partition("\\begin{document}")[0])) for p in (ROOT / "Sample Resumes").glob("*.tex")}
+    theirs = _layout(head)
+    odd = "" if tuple(theirs) in ours else next((line for line in theirs if not any(line in o for o in ours)), "its layout")
+    # Two commands Selvedge adds itself, to measure lines and to set a letter's margins. Something stands in for each, so what's around them can't join up.
+    body = re.sub(r"\\newgeometry\{top=[\d.]+in,bottom=[\d.]+in,left=[\d.]+in,right=[\d.]+in\}", r"\\relax ", body.replace(r"\xdef\svlines{\the\prevgraf}", r"\relax "))
+    odd = odd or next(("\\" + c for c in re.findall(r"\\([A-Za-z@]+|.)", body, re.S) if c not in KNOWN_WORDS), "")
+    if odd or "^^" in tex or len(re.findall(r"\\(?:begin|end)(?![A-Za-z])", body)) != len(KNOWN_PLACE.findall(body)):
+        raise ResumeError("This resume uses LaTeX that could read or change other files on your computer, so it wasn't built"
+                          + (f": {odd.strip()[:80]}" if odd else ".") + "\nOn Windows, only Selvedge's own layout is allowed. Add the resume again as a PDF under Background to move it there.")
 
 
 def _latex(tex, folder):
