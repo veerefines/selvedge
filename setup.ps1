@@ -1,6 +1,6 @@
 # Sets Selvedge up inside this folder, like setup.sh does on a Mac or Linux. Nothing outside it changes, and it never needs an administrator.
 # Safe to run again: it only adds what's missing.
-$ProgressPreference = "SilentlyContinue"  # the progress bar makes downloads very slow
+$ProgressPreference = "SilentlyContinue"
 Set-Location -LiteralPath $PSScriptRoot
 $env:PYTHONUTF8 = "1"
 function Say($text) { Write-Host "`n$text" }
@@ -42,8 +42,8 @@ if (!(Builds)) {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("selvedge-" + [Guid]::NewGuid())
     New-Item -ItemType Directory $tmp | Out-Null
     try {
-      $got = Invoke-WebRequest -UseBasicParsing "https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip" -OutFile "$tmp\install-tl.zip" -PassThru -ErrorAction Stop
-      if ($got.BaseResponse.ResponseUri.Scheme -ne "https") { throw "The download didn't come over a safe connection." }  # it's sent on to a mirror
+      curl.exe -fsSL --proto "=https" -o "$tmp\install-tl.zip" "https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip"  # it's sent on to a mirror, which has to be a safe address too
+      if ($LASTEXITCODE -ne 0) { throw "The download failed. Check your connection." }
       Expand-Archive -LiteralPath "$tmp\install-tl.zip" -DestinationPath $tmp -ErrorAction Stop
       $to = ($here -replace "\\", "/") + "/.texlive"
       Set-Location -LiteralPath (Get-ChildItem -Directory $tmp | Select-Object -First 1).FullName

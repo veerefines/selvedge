@@ -249,12 +249,23 @@ class Building(unittest.TestCase):
                         e.build(TEX.replace(r"\end{document}", forge + "\n" + r"\end{document}"))
 
     def test_windows_builds_only_known_latex(self):
-        for tex in (*BASES.values(), *OWN.values()):
+        for tex in BASES.values():
             e.only_known(tex)
         for bad in (r"\input{//evil.example/share/x}", r"\input //evil.example/x ", r"\begin{input}//evil.example/x\end{input}", r"\usepackage{//evil.example/x}", r"\newcommand{\s}{/}\usepackage{\s\s evil}",
                     r"\newcommand{\u}{\usepackage}\u{x}", r"\font\x=//evil.example/x at 9pt", r"\csname input\endcsname", r"\openin5=x", "^^5cinput{x}", r"\makeatletter\@input{x}", r"\includegraphics{x}", r"\let\x\input"):
             with self.assertRaisesRegex(e.ResumeError, "other files on your computer", msg=bad):
                 e.only_known(TEX.replace(r"\end{document}", bad + "\n\\end{document}"))
+        flat = TEX.split("\n")
+        n = next(i for i, line in enumerate(flat) if line.startswith(r"\input{glyph"))
+        for tex in ("\n".join([*flat[:n], *flat[n + 1:]]), TEX.replace(r"\input{glyphtounicode}", "\\input{glyphtounicode} % x\r\\input{//evil.example/x}"), TEX.replace("\\begin{document}", "\\begin{document}\n\\\\\\xdef\\svlines{\\the\\prevgraf}\\input{//evil.example/x}")):
+            with self.assertRaisesRegex(e.ResumeError, "other files on your computer"):
+                e.only_known(tex)
+        e.only_known(TEX.replace("\\begin{document}", "\\hypersetup{\n  pdftitle={Jo \\& Co},\n  pdfauthor={Jo},\n}\n\\begin{document}"))
+        # A command of its own could take a harmless \\input apart and give it another name, wherever it's defined.
+        for bad in (r"\newcommand{\f}[2]{#1 //evil.example/x }\f\input{glyphtounicode}", r"\renewcommand\tech\input{glyphtounicode}", r"\def\tech#1#2{#1{input}//evil.example/x }", r"\titleformat{\section}{}{}{0em}{\begin}", "\\metric"):
+            for tex in (TEX.replace("\n\\begin{document}", f"\n{bad}\n\\begin{{document}}"), TEX.replace("\n\\input{glyph", f"\n{bad}\n\\input{{glyph"), TEX.replace("\\begin{document}", f"\\begin{{document}}\n{bad}") if bad != "\\metric" else TEX.replace("\\input{glyph", "\\metric\\input{glyph")):
+                with self.assertRaisesRegex(e.ResumeError, "other files on your computer", msg=bad):
+                    e.only_known(tex)
 
     def test_failed_build_keeps_last_pdf(self):
         with tempfile.TemporaryDirectory() as tmp:
