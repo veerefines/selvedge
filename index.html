@@ -1749,10 +1749,12 @@ async function answersPage() {
     h("section.part.stack", null, h("h2", null, "Your own questions"), h("p.quiet", null, "Anything else you keep getting asked."), mine, h("div.row", null, h("button.ghost", {onclick: () => { const box = row({}); mine.append(box); box.querySelector("input").focus(); }}, "Add a question"))));
 }
 // The form the extension read last: {url, title, frames, fields, found, resume}. Only kept while the panel is open.
-let filling = null, heard = null;
+let filling = null, asks = 0;
+const heard = new Map();  // what to do with each reply
 // Asks the extension to do something on the page, and waits for what came of it.
-const inPage = message => new Promise((ok, no) => { const stop = setTimeout(() => { heard = null; no(new Error("The page didn't answer. Reload it, then try again.")); }, 90000);
-  heard = got => { clearTimeout(stop); heard = null; ok(got); }; parent.postMessage({...message, read: filling.id}, EXTENSION); });
+// It's tied to the form it was meant for, since another may have been read by the time it's sent.
+const inPage = (now, message) => new Promise((ok, no) => { const ask = ++asks, stop = setTimeout(() => { heard.delete(ask); no(new Error("The page didn't answer. Reload it, then try again.")); }, 90000);
+  heard.set(ask, got => { clearTimeout(stop); heard.delete(ask); ok(got); }); parent.postMessage({...message, read: now.id, ask}, EXTENSION); });
 async function readForm(form) {
   if (working) { nagUntil = Date.now() + 5000; return; }
   const short = form.lists?.length && !form.grown ? await api("/api/answers").then(d => [["Work Experience", d.jobs], ["Education", d.schools]].map(([name, all]) => ({name, want: all.length, have: form.lists.find(l => l.name === name)?.have ?? Infinity})).filter(l => l.want > l.have), () => []) : [];
@@ -1786,7 +1788,7 @@ async function fillIn(now) {
   }
   now.fields = now.fields.filter(f => f.from || !/: i (currently|still) /i.test(f.label)).filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
   const country = !now.grown && now.fields.find(f => f.now && /^country/i.test(f.label) && !/phone|code/i.test(f.label));
-  if (country) { const was = country.now; if (await change(country)) { said = `Country changed from ${was} to ${country.value}.`; return; } }
+  if (country) { const was = country.now; if (await change(now, country)) { said = `Country changed from ${was} to ${country.value}.`; return; } }
   if (now.job && now.fields.some(isResume)) { const j = await api("/api/jobs/" + now.job.id), n = j.final || j.version; if (n) now.resume = {id: now.job.id, n}; }
   for (const f of now.fields) if (f.value && !f.now) all.push({id: f.id, value: f.value, near: f.near});
   if (now.resume && now.linked) all.push(await resumeFor(now));
@@ -1802,7 +1804,7 @@ async function resumeFor(now) {
 }
 // Puts answers in, and keeps count of what the page took.
 async function put(now, all, account) {
-  const got = all.length || account ? await inPage({fill: all, account}) : [], had = now.result || {done: [], not: []};
+  const got = all.length || account ? await inPage(now, {fill: all, account}) : [], had = now.result || {done: [], not: []};
   if ((all.length || account) && !got.length) throw new Error("That page has changed since it was read, so nothing was filled in. Reload the page, then try again.");
   const tried = all.map(a => now.fields.find(f => f.id === a.id)), ok = f => got.some(d => d.id === f.id && d.ok);
   now.result = {done: [...had.done, ...tried.filter(ok)], not: [...had.not.filter(f => !tried.includes(f)), ...tried.filter(f => !ok(f))]};
@@ -1810,10 +1812,10 @@ async function put(now, all, account) {
   if (location.hash === "#fill") fillPage();
 }
 // Changing one answer can change which questions there are, so they're read again.
-async function change(f) { const read = filling.id, [got] = await inPage({fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); return !!got?.ok; }
+async function change(now, f) { const read = now.id, [got] = await inPage(now, {fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 800); return !!got?.ok; }
 async function press(now, kind) {
   if (kind === "create") creating = now.url;
-  const got = await inPage({go: kind, terms: now.step.terms || ""});
+  const got = await inPage(now, {go: kind, terms: now.step.terms || ""});
   if (!got.moved) throw new Error(got.errors.length ? `The page says: ${got.errors.join(" ")}` : "Nothing happened on the page. Press the button there instead.");
   filling = null; if (location.hash === "#fill") main.replaceChildren(h("div.stack", null, h("h1", null, "Autofill"), h("p.quiet", {role: "status"}, "Reading the next page…")));
 }
@@ -1842,9 +1844,9 @@ function fillPage() {
   const box = f => { const id = "f-" + f.id, was = f.now || f.value || "", said = h("span.small.quiet", {role: "status"}), keep = h("button.text.small", {hidden: true, onclick: async () => {
         // A typed answer replaces the saved one. A choice is worded for this form, so it's kept for this question alone.
         const own = f.options.length || !Object.hasOwn(now.labels || {}, f.key); keep.hidden = true;
-        try { await api("/api/answers", own ? {question: f.label, answer: f.value} : {key: f.key, answer: f.value}); said.textContent = "Saved for next time"; } catch (e) { said.textContent = e.message; keep.hidden = false; } }}, "Use this next time too");
+        try { await api("/api/answers", own ? {question: f.label, answer: f.value, like: f.key} : {key: f.key, answer: f.value}); said.textContent = "Saved for next time"; } catch (e) { said.textContent = e.message; keep.hidden = false; } }}, "Use this next time too");
     const put = e => { const value = e.target.value.trim(); if (value === (f.on ? f.value : f.now || "")) return; said.textContent = "Changing it on the page…"; keep.hidden = true;
-      fixes = fixes.then(async () => { const [got] = await inPage({fill: [{id: f.id, value, change: true}]});
+      fixes = fixes.then(async () => { if (filling !== now) return; const [got] = await inPage(now, {fill: [{id: f.id, value, change: true}]});
         if (!got?.ok) { said.textContent = "The page didn't take that. Change it there."; return; }
         f.value = value; f.on = !!value; if (!now.result.done.includes(f)) now.result.done.push(f); now.result.not = now.result.not.filter(x => x !== f);
         said.textContent = value ? "Changed on the page" : "Cleared on the page"; keep.hidden = !value; count_();
@@ -2004,7 +2006,7 @@ if (parent !== window) {
     if (e.origin !== EXTENSION || e.source !== parent) return;
     if (e.data.form) return readForm(e.data.form);
     if (["fill", "new"].includes(e.data.view)) { location.hash = e.data.view; return; }
-    if (e.data.filled || e.data.went) return heard?.(e.data.filled || e.data.went);
+    if (e.data.filled || e.data.went) return heard.get(e.data.ask)?.(e.data.filled || e.data.went);
     if (!isLink(String(e.data.url))) return;
     const {url, text} = e.data, done = doneFor({url});
     if (prepping()) {

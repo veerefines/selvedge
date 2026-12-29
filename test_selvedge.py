@@ -1130,6 +1130,11 @@ class Web(unittest.TestCase):
             self.assertEqual(self.post("/api/logins", {"url": shared, "use": True}).json["password"], first)
             self.assertNotIn(host, self.post("/api/logins", {"host": host, "forget": True}).json["logins"])
         self.assertEqual(self.post("/api/answers/jobs", {"items": [{"from": "Sept 2025"}]}).status_code, 422)
+        for question, more in (("Name on your passport", {"like": "full"}), ("LinkedIn profile URL", {}), ("Best way to reach you", {})):
+            self.post("/api/answers", {"question": question, "answer": "jo@example.com" if "reach" in question else "Secret " + question, **more})
+        with mock.patch.object(ai, "pick_answers", return_value=[]) as asked:
+            self.post("/api/autofill", {"fields": [{"id": "1", "type": "text", "label": "Something else"}]})
+        self.assertNotRegex(json.dumps(asked.call_args.args), r"Secret|jo@example")  # not shown to Claude, however it was saved
         self.post("/api/answers/jobs", {"items": [{"title": "Lead", "company": "Acme", "from": "4/2024"}, {}]})
         fields = [{"id": str(n), "type": "text", "label": f"Work Experience 1: {x}"} for n, x in enumerate(("Job Title", "From Month", "From Year", "To Year"))] + [{"id": "9", "type": "choice", "label": "Work Experience 1: I currently work here", "options": ["Yes"]}]
         with mock.patch.object(ai, "pick_answers", return_value=[]):

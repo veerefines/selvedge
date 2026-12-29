@@ -76,7 +76,14 @@ def known(saved):
     out = {k: {"question": LABELS[k], "answer": values[k]} for k in LABELS if k in values}
     if "first" in values and "last" in values:
         out["full"] = {"question": "Full name", "answer": f"{values['first']} {values['last']}"}
-    return out | history(saved) | {o["id"]: {"question": o["question"], "answer": o["answer"]} for o in saved.get("own", []) if o["answer"]}
+    return out | history(saved) | {o["id"]: {"question": o["question"], "answer": o["answer"], "private": o.get("private", False)} for o in saved.get("own", []) if o["answer"]}
+
+
+def hidden(key, have):
+    """Whether Claude is only told this answer exists. The user's own questions can hold a name or an email too."""
+    own, private = have[key], (*PRIVATE, "full")
+    return (key in private or own.get("private", False) or any(PLAIN[k].fullmatch(tidy(own["question"])) for k in private if k in PLAIN)
+            or own["answer"] in [have[k]["answer"] for k in private if k in have])
 
 
 def accepts(field, value):
@@ -105,12 +112,12 @@ def match(fields, saved, ask):
     left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["type"] not in ("file", "tick")][:80], 1)}
     if left and have:
         questions = [{"field": n, "question": f["label"], **({"options": f["options"]} if f["options"] else {"kind": f["type"]})} for n, f in left.items()]
-        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in PRIVATE or k == "full" else v["answer"][:300]} for k, v in have.items()]
+        shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if hidden(k, have) else v["answer"][:300]} for k, v in have.items()]
         for p in ask(questions, shown):
             f = left.get(p["field"])
             if not f or p["key"] not in have or f["id"] in found:
                 continue
-            private = p["key"] in PRIVATE or p["key"] == "full"
+            private = hidden(p["key"], have)
             value = p["option"] if f["options"] and not private and p["option"] in f["options"] else accepts(f, have[p["key"]]["answer"])
             if value:
                 found[f["id"]] = {"id": f["id"], "value": value, "from": p["key"], "guess": True}
