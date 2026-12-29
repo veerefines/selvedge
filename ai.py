@@ -384,14 +384,23 @@ class LineReviews(BaseModel):
 
 # ---------- plumbing ----------
 
+WINDOWS_NEEDS = ("SYSTEMROOT", "SYSTEMDRIVE", "USERPROFILE", "USERNAME", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA", "PROGRAMFILES", "TEMP", "TMP", "PATHEXT", "COMSPEC")  # no program runs there without these
+
+
+def _program():
+    found = shutil.which("claude") or str(Path.home() / ".local/bin" / ("claude.exe" if os.name == "nt" else "claude"))
+    if found.lower().endswith((".cmd", ".ps1")):  # npm's starter script, which would break up what's sent. This is what it starts.
+        found = str(Path(found).parent / "node_modules/@anthropic-ai/claude-code/bin/claude.exe")
+    return [found]
+
+
 def _claude(*args, **options):
     # Only these variables: an API key or cloud setting in the shell would move the bill off the plan.
-    env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "TMPDIR", "LANG") if k in os.environ}
-    program = shutil.which("claude") or str(Path.home() / ".local/bin/claude")
+    env = {k: os.environ[k] for k in ("HOME", "PATH", "USER", "TMPDIR", "LANG", *WINDOWS_NEEDS) if k in os.environ}
     try:
-        return subprocess.Popen([program, *args], stdout=subprocess.PIPE, text=True, env=env, cwd=tempfile.gettempdir(), **options)
+        return subprocess.Popen([*_program(), *args], stdout=subprocess.PIPE, text=True, env=env, cwd=tempfile.gettempdir(), **options)
     except OSError:
-        raise AIError("Claude Code isn't installed on this Mac. See \"Get started\" in README.md.")
+        raise AIError("Claude Code isn't installed on this computer. See \"Get started\" in README.md.")
 
 
 def _on_plan():
@@ -416,7 +425,7 @@ def _run(system, prompt, shape, search=False, effort="medium"):
     if LIMIT and time.time() < LIMIT.until:
         raise Limit(str(LIMIT), LIMIT.until)
     if not _on_plan():
-        raise AIError("Claude Code isn't signed in with your Claude plan. Run claude in Terminal, type /login, then try again.")
+        raise AIError("Claude Code isn't signed in with your Claude plan. Run claude in a terminal, type /login, then try again.")
     tools = "WebSearch" if search else ""
     result = limit = None
     with tempfile.TemporaryFile("w+") as ask:

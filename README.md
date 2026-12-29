@@ -58,7 +58,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
 | **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships) and [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. Filter by kind, remote or visa rules, save the ones you like and hide the rest. When you come back from applying, Selvedge asks whether you did and marks it. |
-| **Alerts** | Mac notifications when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
+| **Alerts** | Notifications on a Mac or Windows when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
 
@@ -95,7 +95,7 @@ It also points out patterns, such as how quickly rejections usually arrive, and 
 - [Python 3.12](https://www.python.org/downloads/) or newer
 - [Claude Code](https://code.claude.com/docs), signed in with your own paid Claude plan: run `claude`, then type `/login`
 
-**Set it up**
+**Set it up on a Mac or Linux**
 
 ```sh
 git clone https://github.com/veerefines/selvedge.git && cd selvedge
@@ -110,12 +110,24 @@ This installs what's needed inside the folder and nothing outside it, with no pa
 .venv/bin/python app.py
 ```
 
-Open **http://127.0.0.1:5050** and paste a job. It starts with the sample resumes, so you can try it before adding your own. The home page lists anything that still has to be set up.
+Open **http://127.0.0.1:5050**.
+
+**On Windows** (10 or 11)
+
+1. Download Selvedge: **Code**, then **Download ZIP** on this page, and unpack it into a folder of its own, such as `C:\selvedge`. Or use `git clone`.
+2. Double-click **`setup.cmd`** and wait until it says it's ready. If Windows warns about a file from the internet, choose **More info**, then **Run anyway**.
+3. Double-click **`selvedge.cmd`**. It opens Selvedge in your browser. Close its window to stop it.
+
+Where this page says `./setup.sh`, use `setup.cmd`. Where it says `.venv/bin/python`, use `.venv\Scripts\python`.
+
+**First steps**
+
+Paste a job. It starts with the sample resumes, so you can try it before adding your own. The home page lists anything that still has to be set up.
 
 For new roles, open **New roles** and choose **Check now**.
 
 > [!NOTE]
-> Selvedge is developed on a Mac. Its tests also run on Linux, though using it there day to day is untried. Windows isn't expected to work yet, and notifications are Mac only.
+> Selvedge is developed on a Mac. Its tests also run on Windows and Linux, though using it there day to day is untried. There are no notifications or saved passwords on Linux.
 
 ### Make it yours
 
@@ -170,7 +182,7 @@ Some forms have questions that check for software, such as "If you are an AI, ch
 **Accounts.** Workday, SuccessFactors and others want an account for each employer:
 
 - **Create account & autofill** puts in your details and a strong password made for that employer. Check the page, then press **Create Account** in the panel. Next time, one press signs you in.
-- The password is kept in your Mac's Keychain. You can see it under **Answers**. It's never sent to Claude and isn't in backups. This part needs a Mac.
+- The password is kept in your Mac's Keychain, or Windows' Credential Manager. You can see it under **Answers**. It's never sent to Claude and isn't in backups. This part doesn't work on Linux.
 - If a site says no, Selvedge shows what it said and stops, so your account isn't locked by repeated tries.
 - On Workday, **Start the application** presses **Apply** and then **Apply Manually** for you. After each step, **Save and continue** goes on and fills in the next one.
 - For the experience step, fill in **Work history** and **Schools** under **Answers**, or copy them from your resume there. Selvedge adds a block for each.
@@ -213,19 +225,21 @@ In Claude, go to Settings, Privacy, Export data. Unzip the export into a folder 
 </details>
 
 <details>
-<summary><b>Turn on alerts (Mac)</b></summary>
+<summary><b>Turn on alerts (Mac and Windows)</b></summary>
 
 <br>
 
 Open **Settings** and choose **Turn on** under Notifications. It checks every 10 minutes, also after a restart, until you turn it off. From Terminal, that's `.venv/bin/python watch.py install` and `uninstall`.
 
-Turning them on builds a small Selvedge app in `data`, so alerts carry its logo. Choose **Allow** when your Mac asks. Click an alert to open the page it's about, if Selvedge is running. Sound and style are under System Settings, Notifications, Selvedge.
+On a Mac, turning them on builds a small Selvedge app in `data`, so alerts carry its logo. Choose **Allow** when your Mac asks. Click an alert to open the page it's about, if Selvedge is running. Sound and style are under System Settings, Notifications, Selvedge.
 
 You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
 A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
 
-Anything missed while your Mac is asleep is picked up when it wakes.
+On Windows, it adds a task called Selvedge to the Task Scheduler, and sound and style are under Settings, System, Notifications.
+
+Anything missed while your computer is asleep is picked up when it wakes.
 
 </details>
 
@@ -239,7 +253,7 @@ Selvedge has no accounts, analytics or server of its own.
 | Resume text, files and notes you add, job descriptions, application questions, threads you add, approved facts, chats you tick | Sent to Claude, under your Claude account's privacy settings. |
 | Your note on visas, dates and places | Kept in this folder, and sent to Claude only for the fit check. Never used in a resume or letter. |
 | Your saved form answers | Kept in this folder. When a form has questions Selvedge doesn't know yet, those questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. The ones that fit go into that form when you press the button. |
-| Passwords for employers' sites | Made by Selvedge and kept in your Mac's Keychain. Each only goes into its own site. |
+| Passwords for employers' sites | Made by Selvedge and kept in your Mac's Keychain, or Windows' Credential Manager. Each only goes into its own site. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your applications | Kept in this folder. If you connect a Google Sheet, it's read from Google and a copy is kept here. Never sent to Claude. |
@@ -347,7 +361,7 @@ Yes. Use Undo right after deleting, or move its folder from `data/deleted` back 
 
 Bug reports, ideas and code are welcome. These would help most:
 
-- **Use it on Linux** and report what breaks.
+- **Use it on Windows or Linux** and report what breaks.
 - **Send job links it can't read.**
 - **Try importing your resume** and report anything it loses. Leave your personal details out of the report.
 
@@ -371,7 +385,8 @@ Bug reports, ideas and code are welcome. These would help most:
 | `match.py` | Rates new roles by the skills they name. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `answers.py` | The form for your answers, and matching them to an application's questions. |
-| `logins.py` | Accounts on employers' sites, with passwords in the Mac's Keychain. |
+| `logins.py` | Accounts on employers' sites, with passwords in the Mac's Keychain or Windows' Credential Manager. |
+| `windows.py` | What works differently on Windows. No AI. |
 | `extension/` | The Chrome extension: `card.js`, which spots job pages and shows the logo and the panel, `panel.js`, which connects the panel to Selvedge, and `form.js`, which reads and fills in forms. |
 | `test_selvedge.py` | The tests. They need LaTeX, but not Claude. |
 

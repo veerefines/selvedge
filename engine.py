@@ -4,6 +4,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unicodedata
 from calendar import month_name
 from collections import Counter
@@ -17,7 +18,7 @@ import pypdf
 
 ROOT = Path(__file__).parent
 BASE_DIR = ROOT / "BASE Resumes"
-LOCAL_TEX = next(ROOT.glob(".texlive/bin/*/pdflatex"), None)  # from setup.sh
+LOCAL_TEX = next(ROOT.glob(".texlive/bin/*/pdflatex" + ".exe" * (os.name == "nt")), None)  # from setup.sh or setup.ps1
 
 BULLET_SECTIONS = ("Experience", "Projects")  # evidence is tied to the role or project here
 MIN_SIMILARITY = 0.65  # Hem may change roughly a third of a line's words
@@ -27,6 +28,17 @@ TITLES = re.compile(
     r"|senior|principal|staff|founder|bachelor|master|phd|mba)s?\b", re.I)
 MONTHS = re.compile(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Present)\b")
 NUMBER = re.compile(r"[A-Za-z]*\d+(?:[.,]\d+)*[A-Za-z]*")
+
+
+def patient(do):
+    """Runs do(). On Windows a file can't be moved, replaced or opened while something else is busy with it, so there it's tried again for a moment."""
+    for wait in (0.01, 0.03, 0.1, 0.3, 1, 0):
+        try:
+            return do()
+        except PermissionError:
+            if os.name != "nt" or not wait:
+                raise
+            time.sleep(wait)
 
 
 class ResumeError(Exception):
@@ -575,11 +587,19 @@ def build_letter(tex, text, folder):
 
 # ---------- PDF ----------
 
+def _heard(said):
+    """What LaTeX's programs write. On Windows, folder names with accents can come in the system's own alphabet."""
+    try:
+        return said.decode()
+    except UnicodeDecodeError:
+        return said.decode("mbcs" if os.name == "nt" else "utf-8", "replace")
+
+
 @lru_cache
 def _tex_folders(exe):
     """LaTeX's own folders, and the settings files it reads from elsewhere."""
-    ask = lambda *args: subprocess.run([str(Path(exe).with_name("kpsewhich")), *args], capture_output=True, text=True, timeout=60).stdout.strip()
-    found = ask("-expand-path", "$TEXMF").split(os.pathsep) + ask("-all", "texmf.cnf").split("\n")
+    ask = lambda *args: _heard(subprocess.run([str(Path(exe).with_name("kpsewhich" + Path(exe).suffix)), *args], capture_output=True, timeout=60).stdout).strip()
+    found = ask("-expand-path", "$TEXMF").split(os.pathsep) + ask("-all", "texmf.cnf").splitlines()
     found = [Path(p).resolve() for p in found if Path(p).is_absolute()]
     return [p for p in found if not Path.home().is_relative_to(p)]
 
@@ -591,8 +611,10 @@ def has_latex():
 def _latex(tex, folder):
     exe = has_latex()
     if not exe:
-        raise ResumeError("LaTeX isn't installed, so PDFs can't be built. Run setup.sh.")
+        raise ResumeError("LaTeX isn't installed, so PDFs can't be built. Run setup.sh, or setup.cmd on Windows.")
     (folder / "resume.tex").write_text(tex)
+    if os.name == "nt":  # what umask does below: files made in here can't be opened for writing a second time
+        subprocess.run(["icacls", str(folder), "/deny", "*S-1-1-0:(OI)(IO)(WD,AD)"], check=True, capture_output=True, timeout=60)
     try:
         run = subprocess.run([exe, "-recorder", "-no-shell-escape", "-interaction=nonstopmode", "-halt-on-error", "resume.tex"],
                              cwd=folder, capture_output=True, text=True, errors="replace", timeout=60,
@@ -602,7 +624,7 @@ def _latex(tex, folder):
     # A resume can come from someone else, in a backup, and LaTeX can read any file. Its own setting against that,
     # openin_any, stopped working in 2026, so check the record of what was opened, before anything is shown.
     record = folder / "resume.fls"
-    opened = re.findall(r"^(?:INPUT|OUTPUT) (.+)$", record.read_text(errors="replace") if record.exists() else "", re.M)
+    opened = re.findall(r"^(?:INPUT|OUTPUT) (.+)$", _heard(record.read_bytes()).replace("\r", "") if record.exists() else "", re.M)
     fine = [folder.resolve(), *_tex_folders(exe)]
     if any(not any((folder / name).resolve().is_relative_to(d) for d in fine) for name in opened):
         raise ResumeError("This resume tries to read or change other files on your computer, so it wasn't built.")

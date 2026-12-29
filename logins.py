@@ -1,15 +1,18 @@
 """Sign-ins for employers' own application sites, such as Workday and SuccessFactors, where each employer needs an account. The passwords are made here,
-one per employer, and kept in the Mac's Keychain. Only the site and email are kept in Selvedge's folder. Nothing here goes to Claude."""
+one per employer, and kept in the Mac's Keychain or Windows' Credential Manager. Only the site and email are kept in Selvedge's folder. Nothing here goes to Claude."""
+import os
 import re
 import secrets
 import string
 import subprocess
 from urllib.parse import parse_qs, urlsplit
 
+import windows
 from engine import ResumeError
 
 SIGNS = "!#%+-_"  # none that mean something to the security program's own command line
 KEYCHAIN = []  # tests use one of their own
+WINDOWS = os.name == "nt"
 
 
 def site(host):
@@ -45,6 +48,8 @@ def _security(*args, **options):
 
 def password(host, email):
     """The saved password, or None."""
+    if WINDOWS:
+        return windows.password(f"Selvedge: {site(host)}", email)
     got = _security("find-generic-password", "-s", f"Selvedge: {site(host)}", "-a", email, "-w")
     return got.stdout.rstrip("\n") if got.returncode == 0 else None
 
@@ -52,11 +57,15 @@ def password(host, email):
 def keep(host, email, secret):
     if not re.fullmatch(r"[^\s\"'\\]+@[^\s\"'\\]+", email):
         raise ResumeError("Check the email in your answers first.")
-    # Sent as input, because other programs can see a command's arguments.
-    _security("-i", input=f'add-generic-password -U -s "Selvedge: {site(host)}" -a "{email}" -w "{secret}" {" ".join(KEYCHAIN)}\n')
+    if WINDOWS:
+        windows.keep(f"Selvedge: {site(host)}", email, secret)
+    else:  # sent as input, because other programs can see a command's arguments
+        _security("-i", input=f'add-generic-password -U -s "Selvedge: {site(host)}" -a "{email}" -w "{secret}" {" ".join(KEYCHAIN)}\n')
     if password(host, email) != secret:
-        raise ResumeError("The password couldn't be saved in the Mac's Keychain, so it wasn't used.")
+        raise ResumeError("The password couldn't be saved on this computer, so it wasn't used.")
 
 
 def forget(host, email):
+    if WINDOWS:
+        return windows.forget(f"Selvedge: {site(host)}", email)
     _security("delete-generic-password", "-s", f"Selvedge: {site(host)}", "-a", email)

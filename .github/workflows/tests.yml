@@ -14,19 +14,70 @@ jobs:
           - {name: Mac, os: macos-latest}
           - {name: Linux, os: ubuntu-latest}
           - {name: Linux with its own LaTeX, os: ubuntu-latest, apt: true}
+          - {name: Windows, os: windows-latest}
+          - {name: Windows in a folder with spaces, os: windows-latest, folder: My Files/Selvedge App}
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: 60
+    env:
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder || '.' }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          path: ${{ matrix.folder || '.' }}
       - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - if: matrix.apt
         run: sudo apt-get update -q && sudo apt-get install -yq texlive-latex-extra texlive-fonts-recommended
-      - run: ./setup.sh
-      - name: The second run changes nothing
+      - if: runner.os != 'Windows'
         run: ./setup.sh
-      - run: .venv/bin/python -W ignore -m unittest
+      - name: The second run changes nothing
+        if: runner.os != 'Windows'
+        run: ./setup.sh
+      - if: runner.os != 'Windows'
+        run: .venv/bin/python -W ignore -m unittest
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: setup.cmd
+      - name: The second run changes nothing (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: setup.cmd
+      - if: runner.os == 'Windows'
+        run: .venv\Scripts\python -W ignore -m unittest
+      - name: It starts, restarts and refuses a second copy (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8 = ""
+          $p = Start-Process cmd -ArgumentList "/c selvedge.cmd" -PassThru -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+          function State { foreach ($i in 1..60) { try { return Invoke-RestMethod http://127.0.0.1:5050/api/state } catch { Start-Sleep 1 } }; Get-Content out.txt, err.txt; throw "It never answered" }
+          $first = (State).started
+          Invoke-RestMethod http://127.0.0.1:5050/api/restart -Method Post -ContentType application/json -Body "{}" | Out-Null
+          foreach ($i in 1..60) { Start-Sleep 1; if ((State).started -gt $first) { break } }
+          if ((State).started -le $first) { throw "It didn't restart" }
+          Invoke-RestMethod http://127.0.0.1:5050/api/setup | ConvertTo-Json
+          $second = .venv\Scripts\python app.py 2>&1 | Out-String
+          if ($second -notmatch "running already") { throw "A second copy started: $second" }
+          taskkill /F /T /PID $p.Id
+          exit 0
+      - name: Alerts turn on, show and turn off (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .venv\Scripts\python watch.py install
+          if ($LASTEXITCODE) { throw "install failed" }
+          Get-ScheduledTask Selvedge | Format-List TaskName, State
+          Start-Sleep 60
+          $info = Get-ScheduledTaskInfo Selvedge; $info | Format-List LastRunTime, LastTaskResult, NextRunTime
+          Get-Content data/watch.log -Tail 20 -ErrorAction SilentlyContinue
+          if (!$info.NextRunTime) { throw "It isn't set to run again" }
+          .venv\Scripts\python watch.py uninstall
+          if (Get-ScheduledTask | Where-Object TaskName -eq Selvedge) { throw "The task is still there" }
+          exit 0
       - name: The page's script parses
         run: node -e 'new Function(require("fs").readFileSync("index.html", "utf8").match(/<script>([\s\S]*)<\/script>/)[1])'

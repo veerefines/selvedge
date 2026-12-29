@@ -1,4 +1,4 @@
-"""Selvedge: tailor a resume to one job. Runs on this Mac only: python app.py"""
+"""Selvedge: tailor a resume to one job. Runs on this computer only: python app.py"""
 import copy
 import hashlib
 import io
@@ -19,6 +19,11 @@ from functools import lru_cache, wraps
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import windows
+
+if __name__ == "__main__" and os.name == "nt":
+    windows.stay(5050 if os.environ.get("SELVEDGE_OPEN") else None)
+
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 
 import ai
@@ -31,7 +36,7 @@ import logins
 import match
 import postings
 import tracker
-from engine import ROOT, Evidence, Line, ResumeError, plain
+from engine import ROOT, Evidence, Line, ResumeError, patient, plain
 
 PORT = 5050
 STARTED = time.time()
@@ -49,7 +54,7 @@ SNAPSHOT = (*OLD, "mode", "base", "base_tex", "base_reason", "fit", "draft", "ac
 LOCK = threading.Lock()
 RUNNING = set()  # requests that change something and haven't finished
 STEPS = {}  # {job id: what's being done to it right now}
-ALERTS = Path.home() / "Library/LaunchAgents/local.selvedge.watch.plist"  # there while watch.py is checking in the background
+ALERTS = DATA / "alerts-on" if os.name == "nt" else Path.home() / "Library/LaunchAgents/local.selvedge.watch.plist"  # there while watch.py is checking in the background
 CHECKING = None  # the check for new roles started from the page
 EXTENSION = "chrome-extension://aofpchklnbkoooecegijolokhcbfekjp"  # fixed by "key" in extension/manifest.json
 
@@ -138,14 +143,14 @@ def current_step(job_id):
 # ---------- storage ----------
 
 def read(path, default=None):
-    return json.loads(path.read_text()) if path.exists() else default
+    return json.loads(patient(path.read_text)) if path.exists() else default
 
 
 def write(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, indent=1))
-    tmp.replace(path)
+    patient(lambda: tmp.replace(path))
 
 
 def folder(job_id):
@@ -857,14 +862,14 @@ def watcher(what):
 def setup():
     """What still has to be set up. Asked only by the pages that show it, because it starts Claude Code."""
     return jsonify(claude=ai.signed_in(), latex=bool(engine.has_latex()), samples=all(r["sample"] for r in resume_list()), sheet=(read(DATA / "sheet.json") or {}).get("url", ""),
-                   alerts=ALERTS.exists(), mac=sys.platform == "darwin")
+                   alerts=ALERTS.exists(), can_alert=sys.platform in ("darwin", "win32"))
 
 
 @app.post("/api/alerts")
 def alerts():
     """Turn the background check and its notifications on or off."""
-    if sys.platform != "darwin":
-        raise ResumeError("Notifications only work on a Mac.")
+    if sys.platform not in ("darwin", "win32"):
+        raise ResumeError("Notifications only work on a Mac or Windows.")
     if watcher("install" if request.json.get("on") else "uninstall").wait(120):
         raise ResumeError("That didn't work. data/watch.log shows why.")
     return jsonify(alerts=ALERTS.exists())
@@ -1424,7 +1429,7 @@ def check_fit(job_id):
             "conditions": [{"id": f"c{n}", "text": f["text"], "quote": f["quote"]} for n, f in enumerate(job["filters"])]}
     try:
         out = ai.fit_check(asks, [{"about": about, "text": text} for about, text in own["items"] + own["heads"]], about,
-                           f"{datetime.now():%B %-d, %Y}")
+                           f"{datetime.now():%B} {date.today().day}, {date.today().year}")
     except ai.Limit:
         raise
     except ai.AIError as e:
@@ -1742,7 +1747,7 @@ def delete_job(job_id):
     if sent:
         keep_role(f"job:{job_id}", {**sent, **{k: j[k] for k in ("url", "company", "role")}})
         (folder(job_id) / "applied.json").unlink()
-    folder(job_id).rename(DATA / "deleted" / job_id)
+    patient(lambda: folder(job_id).rename(DATA / "deleted" / job_id))
     return jsonify(id=job_id)
 
 
@@ -1751,7 +1756,7 @@ def restore_job(job_id):
     path = DATA / "deleted" / job_id
     if not re.fullmatch(r"[0-9a-f]{12}", job_id) or not path.is_dir():
         raise ResumeError("That job isn't in the deleted folder any more.")
-    path.rename(DATA / "jobs" / job_id)
+    patient(lambda: path.rename(DATA / "jobs" / job_id))
     adopt()
     return jsonify(id=job_id)
 
@@ -2562,20 +2567,22 @@ def keep_resume():
 
 
 def start_again():
+    if os.name == "nt":
+        os._exit(windows.AGAIN)
     os.set_inheritable(int(os.environ["WERKZEUG_SERVER_FD"]), False)  # the web server's socket, which would keep the address in use
     os.execv(sys.executable, [sys.executable, *sys.orig_argv[1:]])
 
 
 @app.post("/api/restart")
 def restart():
-    """Start again with the code as it is now, in the same process, so a Terminal window running it keeps working."""
+    """Start again with the code as it is now, in the same process, so a terminal window running it keeps working."""
     if RUNNING - {request.environ["selvedge.ticket"]}:
         raise ResumeError("Selvedge is still working on something. Wait for it to finish, then restart.")
     try:  # code that can't start would leave nothing running
         subprocess.run([sys.executable, "-B", "-c", "import app"], cwd=ROOT, check=True, capture_output=True, timeout=60)
     except subprocess.SubprocessError as e:
         print((getattr(e, "stderr", None) or b"").decode(errors="replace"))
-        raise ResumeError("The updated code doesn't start, so this copy was left running. The Terminal window or log shows why.")
+        raise ResumeError("The updated code doesn't start, so this copy was left running. The window it runs in, or its log, shows why.")
     threading.Timer(0.5, start_again).start()  # after this answer is sent
     return jsonify(started=STARTED)
 
@@ -2590,6 +2597,8 @@ def restore_backup():
 
 
 if __name__ == "__main__":
+    if os.name == "nt" and windows.answers(PORT):
+        sys.exit(f"Selvedge is running already: http://127.0.0.1:{PORT}")
     adopt()  # versions before this one could keep an application in both places
     for run in read(DATA / "waiting.json", []):
         line_up(run)
