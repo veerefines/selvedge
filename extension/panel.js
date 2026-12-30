@@ -176,7 +176,11 @@ const apply = during(async (tab, keep, hop = 0, was = "") => {
       if (got.url) return void await chrome.tabs.update(tab, {url: got.url});  // goOn takes it from there
       if (await opened(hop ? 40 : 20, got.pressed)) return;
     }
-    await remember(); stop("Press Apply on the page itself. Selvedge picks it up from there.");
+    await remember();
+    // No Apply button, but questions with a Next or Submit: this is the form already, just not one that looks like it. A lone box with a Submit is more likely a newsletter.
+    const asks = await inTop(tab, async () => { const {fields, step} = await selvedge.scan(); return step?.kind === "next" && fields.length > 0 || step?.kind === "send" && fields.length > 1; }).catch(() => false);
+    if (asks) return void await readForm(tab, {sure: !agent});
+    stop("Selvedge couldn't find an Apply button here. Press it on the page, and Selvedge goes on from there.");
   } catch { stop(UNREAD); }
 });
 const state = async (at, ask) => tell({ask, filled: (await Promise.all(at.docs.map((doc, n) => inFrame(at.tab, doc, () => [selvedge.state(), selvedge.more()]).then(([all, more]) => [...all.map((on, id) => ({id: `${n}-${id}`, on})), ...more ? [{more}] : []], () => [])))).flat()});

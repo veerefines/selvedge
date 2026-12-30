@@ -1287,6 +1287,35 @@ class Web(unittest.TestCase):
         return json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', out, re.S)[1]))
 
     @unittest.skipUnless(postings._browser(), "needs Chrome")
+    def test_the_extension_takes_a_form_a_step_at_a_time(self):
+        """A single email box is a form too, and later steps can have menus that only the keyboard opens."""
+        drive = """(async () => { const out = {kind: selvedgePage().kind}, a = await selvedge.scan(); out.first = [a.fields.map(f => f.label), a.step];
+          out.mail = (await selvedge.fill([{id: 0, value: "jo@example.com"}]))[0].ok; out.went = (await selvedge.go("next")).moved; out.then = selvedgePage().kind;
+          const b = await selvedge.scan(); out.asked = b.fields.map(f => [f.label, f.type, f.options]); out.step = b.step; out.untouched = $("gender").textContent + $("shown").textContent;
+          out.filled = (await selvedge.fill(["5550100", "Female", "Oregon", "NO"].map((value, id) => ({id, value})))).map(f => f.ok);
+          out.page = [$("gender").textContent, $("shown").textContent, document.querySelector("[aria-checked=true]").textContent.slice(-2)]; return out; })()"""
+        got = self.in_chrome("test_steps.html", drive, "acme.fa.us2.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX/job/2390/apply/email")
+        self.assertEqual(got.get("error"), None)
+        self.assertEqual((got["kind"], got["first"], got["mail"], got["went"], got["then"]), ("form", [["Email Address"], {"kind": "next"}], True, True, "form"))
+        self.assertEqual(got["asked"], [["Mobile Number", "text", []], ["Gender", "choice", ["Male", "Female"]], ["State", "search", []], ["Can you work in our office in Springfield, Illinois?", "choice", ["YES", "NO"]]])
+        self.assertEqual((got["step"], got["untouched"]), ({"kind": "send"}, "–Select–Select a state"))  # reading a menu picks nothing
+        self.assertEqual((got["filled"], got["page"]), ([True] * 4, ["Female", "Oregon", "NO"]))
+
+    def test_past_jobs_on_a_plain_form(self):
+        saved = {"values": {"city": "Springfield", "state": "Ohio", "start": "June 1, 2027", "first": "Jo"}, "jobs": [{"title": "Analyst", "company": "Acme", "from": "05/2024", "to": "08/2025"}, {"title": "Clerk", "company": "Zenith", "from": "01/2023", "to": "02/2024"}],
+                 "schools": [{"school": "Example State", "degree": "Bachelor of Science", "major": "Physics", "from": "08/2019", "to": "05/2023"}, {"school": "Sample Tech", "degree": "Master of Science", "major": "Statistics", "gpa": "3.9", "from": "09/2025", "to": "05/2099"}]}
+        def got(*labels, **options):
+            fields = [{"id": str(n), "type": "choice" if t in options else "text", "label": t, "options": options.get(t, []), "auto": "", "max": 0} for n, t in enumerate(labels)]
+            found = {f["id"]: f["value"] for f in answers.match(fields, saved, lambda q, a: [])}
+            return [found.get(str(n)) for n in range(len(labels))]
+        # the job's own dates and nobody's city, then yours again
+        self.assertEqual(got("City", "Company Name", "Position", "City", "Start Date", "End Date", "Reason for Leaving", "Company Name (required)", "Job Title", "Start Date", "Available to Start"),
+                         ["Springfield", "Acme", "Analyst", None, "05/2024", "08/2025", None, "Zenith", "Clerk", "01/2023", "June 1, 2027"])
+        self.assertEqual(got("Start Date", "School", "GPA", "Area of Study", "Current company", "Current location"), ["June 1, 2027", "Sample Tech", "3.9", "Statistics", "Acme", "Springfield, Ohio"])  # the newest of each
+        level = "What is your highest level of education completed?"
+        self.assertEqual(got(level, **{level: ["Associate's", "Bachelor's", "Master's"]}), ["Bachelor's"])  # the master's isn't finished
+
+    @unittest.skipUnless(postings._browser(), "needs Chrome")
     def test_the_extension_makes_an_account_elsewhere(self):
         """A sign-up like SuccessFactors', which takes no more than 18 characters."""
         drive = """(async () => { const out = {}, r = await selvedge.scan(), id = l => r.fields.find(f => f.label.startsWith(l)).id, me = {host: location.hostname};
@@ -1436,6 +1465,8 @@ class Web(unittest.TestCase):
             job = self.post("/api/glance", {"url": "https://acme.example/jobs/12", "kind": "posting", "text": text, "given": {"company": "Acme", "role": "Data Engineer"}}).json
             form = self.post("/api/glance", {"url": "https://acme.example/jobs/12/apply", "kind": "form", "text": "First name Last name"}).json
             self.assertEqual(self.post("/api/glance", {"url": "javascript:1"}).status_code, 400)
+            told = self.post("/api/glance", {"url": "https://zenith.example/apply/9", "kind": "form", "given": {"company": "Zenith Candidate Experience site", "role": "601234-082:Summer Intern, Data"}}).json
+        self.assertEqual((told["company"], told["role"]), ("Zenith", "Summer Intern, Data"))  # without its hiring site's name and number
         self.assertEqual((job["company"], job["role"], job["visa"]), ("Acme", "Data Engineer", "no"))
         self.assertIn("Python", job["skills"]["have"] + job["skills"]["missing"])
         for title, name in (("Intern at Birch.io", "Birch.io"), ("Intern", "Birch.io"), ("Intern at BIRCH.IO", "BIRCH.IO")):
