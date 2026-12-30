@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Selvedge",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Tailor your resume to the job page you're looking at, and fill in its form with your saved answers. Needs Selvedge running on this computer.",
   "minimum_chrome_version": "116",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAs/ps7XMaBUphBusVXJ9tt1WNq8OnVRH0gkNB1ScpAsN07JXwpF9EYanPkxhBbDmIwyJR43IHA7b1UCAzwIM2ibmxDCoSKQAkrWBepLzsdHzTgZ0JcITg31zEpln+l4JxVtLE3UgTN4vSpLu07xKVp/0xxOaq9UAbBanX9vwg0LTFOj/czuYR8I5Fr6sCh5qwWNs8xNX7/Q6MEen2Vpy4hyfJV+6qFpu1t+HOE1J/CTcVs6zTF8KaVnBoekxBG+MEnJvBtKRfUxPhv86JDGhCLrs/KqUV61aANIe5auu4TXWCawkEJRdktcHPSnlrBUSKDs9Fqzrr4/GHswOijP4tAwIDAQAB",
