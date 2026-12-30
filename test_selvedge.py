@@ -2455,7 +2455,8 @@ while more := os.read(3, 65536):
                     s.sendall(b"GET http://acme.example/ HTTP/1.1\r\nHost: x\r\nProxy-Authorization: secret\r\n\r\n")
                     self.assertNotIn(b"secret", theirs.recv(65536))
                     theirs.sendall(said)
-                    theirs.shutdown(socket.SHUT_WR)
+                    with contextlib.suppress(OSError):  # the proxy may have hung up already
+                        theirs.shutdown(socket.SHUT_WR)
                     got = b""
                     while more := s.recv(65536):
                         got += more
