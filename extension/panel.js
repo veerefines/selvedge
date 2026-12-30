@@ -67,6 +67,8 @@ addEventListener("message", e => {
   if (m === "again") return connect();  // Selvedge restarted, so it needs its new key
   if (m === "ready") { clearTimeout(waiting); $("top").hidden = $("app").hidden = false; $("off").hidden = true; ready = true; page = null; tell({agent}); return look().then(uncovered).then(goOn).finally(() => { busy = 0; byItself(); }); }
   if (m?.over && agent) { agent.sent = true; return chrome.storage.session.set({["agent" + mine]: agent}); }  // sent, so its tab can go when the next one opens
+  if (m?.relook) { page = null; return look(); }
+  if (m?.adrift && agent) { agent.adrift = true; return chrome.storage.session.set({["agent" + mine]: agent}); }  // no form here yet, so if you open it in another tab, the job goes along
   if (m?.setting) return setting(m.setting).then(got => tell({filled: got, ask: m.ask}));
   if (m?.start && covered) return note(COVERED);
   if (m?.start) return m.start === "posting" ? tailor(m.tab) : m.start === "apply" ? apply(m.tab, m.keep) : readForm(m.tab, {sure: true});

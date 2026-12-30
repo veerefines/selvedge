@@ -127,6 +127,15 @@ label.field { display: block; font-weight: 600; margin-bottom: 4px; }
 
 .share { background: var(--mist); border: 2px dashed var(--line); border-radius: 14px; padding: 16px; } .dropping { outline: 3px solid var(--indigo); outline-offset: 4px; border-radius: 14px; } .waiting { scroll-margin-top: 16px; }
 
+/* the agent */
+.agentbar { background: var(--twill), linear-gradient(100deg, #0c1138, #22307f); color: #fff; border-radius: 16px; padding: 14px 16px 14px 20px; margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; min-height: 68px; } .agentbar > p { flex: 1 1 260px; min-width: 0; display: flex; gap: 12px; align-items: center; } .agentbar .row { gap: 8px; } .agentbar b { font-weight: 700; } .agentbar .saying { display: block; font-size: 13.5px; color: #cfd6f5; overflow-wrap: anywhere; } .agentbar button.ghost { background: #ffffff1c; color: #fff; } .agentbar button.ghost:hover { background: #ffffff30; }
+.live { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #8b95b8; } .live.on { background: #2fce8c; animation: live 1.8s ease-out infinite; } .live.ok { background: #2fce8c; } .live.yours { background: var(--tape); } @keyframes live { from { box-shadow: 0 0 0 0 #2fce8c80; } to { box-shadow: 0 0 0 9px #2fce8c00; } }
+.how { margin-top: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; } .how label.mode { display: grid; align-content: start; grid-template-columns: auto minmax(0, 1fr); gap: 2px 11px; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: border-color .15s, background-color .15s; } .how label.mode:hover { border-color: #b9c3e4; } .how label.mode:has(:checked) { border-color: var(--indigo); background: #f4f6fe; box-shadow: inset 0 0 0 1px var(--indigo); } .how .mode input { margin: 3px 0 0; accent-color: var(--indigo); width: 16px; height: 16px; } .how .mode span { grid-column: 2; font-size: 13.5px; line-height: 1.45; color: var(--soft); } .how .mode:has(:focus-visible) { outline: 3px solid var(--tape); outline-offset: 2px; } .how .mode input:focus-visible { outline: none; } .how > .pills { grid-column: 1 / -1; } .how > .pills select { max-width: 280px; } .how > p { grid-column: 1 / -1; }
+.agentdesk { display: grid; grid-template-columns: minmax(0, 1fr) 356px; gap: 26px; margin-top: 30px; align-items: start; } .wide.desk2 > * { max-width: 1180px; } .agentdesk > section { min-width: 0; } .agentdesk .pills .search.search { font-size: 13.5px; border-width: 1px; border-radius: 99px; padding: 7px 13px 7px 36px; flex: 1 1 200px; max-width: 280px; } .agentdesk h2 { font-size: 19px; margin: 0; } .deskhead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; min-height: 38px; }
+.picks { margin-top: 14px; } .picks > li + li { margin-top: 10px; } .pick { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; border: 1px solid var(--line); border-radius: 16px; padding: 13px 14px; background: #fff; transition: border-color .15s, box-shadow .15s; } .pick:hover { border-color: #b9c3e4; box-shadow: 0 10px 24px -18px #1d2a7880; } .pick .company { font-size: 13px; font-weight: 600; color: var(--soft); } .pick h3 { font-size: 15.5px; line-height: 1.3; margin: 1px 0 0; } .pick :is(h3, .company, .facts), .pick h3 button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; } .pick h3 button { display: block; } .pick h3 button:hover { text-decoration: underline; text-underline-offset: 3px; } .pick .facts { display: block; font-size: 13px; color: var(--soft); margin-top: 3px; } .pick .pill { --size: 46px; min-width: 74px; } .pick .row { flex-wrap: nowrap; gap: 6px; } .pick .row button { padding: 8px 15px; } .pick .row .round { padding: 0; width: 36px; height: 36px; border-radius: 50%; background: none; color: var(--soft); display: grid; place-items: center; } .pick .row .round:hover { background: var(--mist); color: var(--ink); } .round .ico { margin: 0; }
+.queue { background: var(--mist); border-radius: 18px; padding: 18px; position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; } .queue .switch { background: #fff; margin-top: 12px; display: flex; } .queue .switch button { flex: 1; } .queue ul { margin-top: 12px; } .queue li { background: #fff; border-radius: 14px; padding: 12px; display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 4px 11px; align-items: center; } .queue li + li { margin-top: 8px; } .queue li.yours { box-shadow: inset 0 0 0 1.5px #f0b400; } .queue li.now { box-shadow: inset 0 0 0 1.5px #8fa0ea; } .queue .logo { width: 36px; height: 36px; border-radius: 9px; } .queue h3 { font-size: 14px; line-height: 1.3; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .queue .firmline { font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .queue .why2 { grid-column: 1 / -1; font-size: 13px; line-height: 1.45; margin-top: 4px; overflow-wrap: anywhere; } .queue .row { grid-column: 1 / -1; gap: 4px 14px; font-size: 13px; } .queue .off { background: none; padding: 4px 8px; color: var(--soft); font-size: 18px; line-height: 1; } .queue .off:hover { color: var(--ink); } .queue .state { font-weight: 700; } .queue li.yours .state { color: #7a5600; } .queue li.done .state { color: var(--good); }
+.slip.agent { background: linear-gradient(100deg, #eef1fd, #f7f8ff); border-color: #c9d2f3; } .slip.agent[hidden] { display: none; } .slip.agent .row { gap: 8px; } .slip.agent .push { margin-left: auto; } .slip.agent > .small { margin-top: 5px; }
+@media (max-width: 1120px) { .agentdesk { grid-template-columns: minmax(0, 1fr); } .queue { position: static; max-height: none; order: -1; } } @media (max-width: 640px) { .how { grid-template-columns: minmax(0, 1fr); } .pick { grid-template-columns: 40px minmax(0, 1fr) auto; } .pick .row { grid-column: 1 / -1; justify-content: flex-end; } .pick .pill { min-width: 0; } .pick .pill .what { display: none; } }
 /* new roles */
 .rolebar { margin-top: 22px; } .rolebar .switch { background: var(--mist); flex-wrap: wrap; } .rolebar input { flex: 1 1 200px; width: auto; }
 .alerts { margin-top: 14px; font-size: 14.5px; } .alerts > summary { color: var(--link); font-weight: 600; } .alerts > div { background: var(--mist); border-radius: 14px; padding: 18px 20px; margin-top: 10px; }
@@ -462,6 +471,7 @@ div.sent { background: var(--mint); color: var(--good); border-radius: 14px; pad
     <a class="bg beside" href="#fill"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M12 3.5v13"/></svg>This page</a>
     <a class="bg beside" href="#new"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="15" height="10.5" rx="2"/><path d="M7 6V4.8A1.3 1.3 0 0 1 8.3 3.5h3.4A1.3 1.3 0 0 1 13 4.8V6M2.5 10.5h15"/></svg>Jobs</a>
     <a class="bg" href="#roles"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="m13.2 13.2 3.8 3.8"/></svg><b>New roles</b></a>
+    <a class="bg wide" href="#agent"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2.5 4.5 11H9.5L8.5 17.5 15.5 8.5H10.5z"/></svg><b>Agent</b><span id="agentCount"></span></a>
     <p class="wide">Your jobs</p>
     <a class="bg wide" href="#roles/saved"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 16.5S3 12.4 3 7.7A3.7 3.7 0 0 1 10 6a3.7 3.7 0 0 1 7 1.7c0 4.7-7 8.8-7 8.8z"/></svg><b>Saved</b><span id="savedCount"></span></a>
     <a class="bg wide" href="#jobs"><svg width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.5h7l3.5 3.5v11.5H5zM12 2.5V6h3.5M7.5 10h5.5M7.5 13.2h5.5"/></svg><b>Tailored</b><span id="madeCount"></span></a>
@@ -782,6 +792,76 @@ function madeJobs() {
   main.className = "panel plain broad";
   main.replaceChildren(h("div.titled", null, h("h1", null, "Tailored jobs"), find), h("p.quiet", null, "Every job you've made a resume for, newest first."), h("div.errors"), h("div.rolebar", null, pick), list);
   draw();
+}
+
+// ---------- the agent ----------
+const HOW = {supervised: ["Supervised", "Opens each application and fills it in, page by page. You look it over and press Submit, and the next one opens."], automated: ["Automated", "Also presses Submit, once every required question has an answer of yours. Whatever needs you is set aside, and it goes on with the next."]};
+const STANDS = {waiting: "Waiting", doing: "Working on it", ready: "Ready for you to submit", needs: "Needs you", sending: "Sending", check: "Check whether it went through", sent: "Sent"};
+let passed = new Set();  // shown before, until the page is loaded again
+async function agentPage() {
+  [openings] = await Promise.all([api("/api/openings"), loadQueue()]); if (location.hash !== "#agent") return;
+  if (!queue) throw new Error("Selvedge has been updated. Restart it to use the agent.");
+  named("Agent"); let words = kept("agentWords") || "", tab = "now";
+  const bar = h("div.agentbar"), how = h("div.how"), picks = h("ul.picks"), head = h("div.deskhead"), foot = h("div.row", {style: "margin-top:14px"}), side = h("section.queue", {"aria-label": "Queue"}), errors = h("div.errors", {style: "margin-top:12px"});
+  const say = e => errors.replaceChildren(h("p.notice.error", {role: "alert"}, e.message || String(e))), send = async (what, body) => { errors.replaceChildren(); try { queue = {...queue, trouble: "", ...await api("/api/agent/" + what, body)}; countAgent(); drawQueue(); return true; } catch (e) { say(e); } };
+  const again = () => { kept("roleKind", kind.value); kept("roleWhere", where.value); kept("rolePosted", posted.value); kept("roleVisa", visa.checked ? "1" : ""); passed.clear(); drawPicks(); };
+  const kind = choose("Kind of role", sorts, kept("roleKind"), again), where = choose("Where you work", places, kept("roleWhere"), again), posted = choose("When it was posted", times, kept("rolePosted"), again), visa = h("input", {type: "checkbox", checked: kept("roleVisa") === "1", onchange: again});
+  const find = h("input.search", {type: "search", value: words, placeholder: "Only roles that mention…", "aria-label": "Only roles that mention", oninput: () => { words = find.value; kept("agentWords", words); passed.clear(); drawPicks(); }});
+  // The best of what's new: it fits, you haven't applied, saved, hidden or added it, and it's a page the agent can open.
+  const good = () => { const parts = words.toLowerCase().split(/\s+/).filter(Boolean), inQueue = new Set(queue.jobs.map(j => clean(j.url)));
+    return openings.roles.filter(r => { const t = `${r.title} ${r.note} ${r.place}`.toLowerCase(); return ["strong", "part"].includes(r.fit) && r.url.startsWith("https://") && markOf(r.url) !== "hidden" && !appliedOn(r.url) && !inQueue.has(clean(r.url)) && parts.every(w => t.includes(w)) && sorts[kind.value][1](r) && places[where.value][1](`${t} ${r.facts?.["Where you work"] || ""}`) && (!posted.value || r.date >= since(posted.value)) && (!visa.checked || r.visa !== "no"); })
+      .sort((a, b) => (markOf(b.url) === "saved") - (markOf(a.url) === "saved") || share(b) - share(a) || b.date.localeCompare(a.date)); };
+  const drawPicks = () => {
+    const all = good(), left = all.filter(r => !passed.has(r.url)), ten = left.slice(0, 10), at = picks.contains(document.activeElement) && document.activeElement.dataset.key;
+    head.replaceChildren(h("h2", null, ten.length ? `Your ${passed.size ? "next" : "best"} ${ten.length === 1 ? "match" : ten.length + " matches"}` : "Your matches"), ten.length > 1 ? h("button.ghost", {onclick: () => add(ten)}, `Add all ${ten.length}`) : "");
+    picks.replaceChildren(...(ten.length ? ten.map(r => { const f = r.facts || {}, site = host(r.url), own = /myworkdayjobs|myworkdaysite/.test(site);
+      return h("li.pick", null, badge("", r.company || r.role), h("div", null, h("p.company", null, [r.company, ago(r.date)].filter(Boolean).join(" · ")), h("h3", null, h("button.bare", {title: r.role, onclick: () => viewListing(r.url)}, r.role)),
+          h("span.facts", {title: own ? "Workday asks for an account with each employer. The agent stops there for you." : ""}, [placeOf(r.place), f.Type, payOf(f.Pay), r.visa === "no" ? "No visa sponsorship" : "", own ? "Needs an account" : site].filter(Boolean).join(" · "))),
+        pill(r.score, "%", fits[r.fit].replace(" match", ""), r.fit), h("div.row", null, h("button.round", {title: "Not for me", "aria-label": `Hide ${r.role} at ${r.company}`, onclick: async () => { try { state.marks = (await api("/api/roles/mark", {url: r.page || r.url, mark: "hidden"})).marks; drawPicks(); } catch (e) { say(e); } }}, h("span.ico.no", {"aria-hidden": "true"})),
+          h("button", {"data-key": r.url, "aria-label": `Add ${r.role} at ${r.company}`, onclick: () => add([r])}, "Add"))); })
+      : [h("li.quiet", null, all.length ? "You've seen every match for these filters." : openings.roles.length ? "No matches left for these filters. Try fewer of them." : h("span", null, "No roles yet. ", h("a", {href: "#roles"}, "Check for new roles"), " first."))]));
+    foot.replaceChildren(...[left.length > ten.length && h("button.ghost", {onclick: () => { ten.forEach(r => passed.add(r.url)); drawPicks(); head.scrollIntoView({block: "start"}); }}, "Show 10 others"), passed.size > 0 && h("button.text", {onclick: () => { passed.clear(); drawPicks(); }}, "Back to the best"), h("span.small.quiet", null, all.length ? `${count(all.length, "role")} ${all.length === 1 ? "fits" : "fit"} these filters.` : "")].filter(Boolean));
+    if (at) (picks.querySelector(`[data-key="${CSS.escape(at)}"]`) || picks.querySelector("[data-key]"))?.focus({preventScroll: true});
+  };
+  const add = async some => { if (await send("add", {urls: some.map(r => r.url)})) { tab = "now"; drawPicks(); drawQueue(); } };
+  const go = async on => {
+    if (!on) return send("set", {running: false});
+    errors.replaceChildren(); const got = await extension({});
+    if (!got?.agent) return say(got ? "Reload the browser extension first. Open chrome://extensions and press the round arrow on Selvedge." : parent === window ? "The browser extension didn't answer. The agent works through it, so add it to Chrome and open Selvedge there. Settings shows how." : "The extension didn't answer. Open Selvedge in a tab of its own.");
+    if (queue.mode === "automated" && !await sure("Send applications without asking?", `Selvedge fills in and submits ${count(queue.jobs.filter(j => j.state === "waiting").length, "application")} for you, one after another. It only uses your saved answers, and sets aside whatever it can't answer. An application can't be taken back once it's sent.`, "Start", "Not now")) return;
+    able = true; await send("set", {running: true}); handedAt = 0; handOut();
+  };
+  const front = async j => { const got = await extension({front: j.ticket}); if (!got?.ok) say("Its tab isn't open any more. Try again opens it in a new one."); };
+  const act = (j, what) => send("job", {id: j.id, do: what}), button = (text, onclick, j) => h("button.text", {onclick, "aria-label": `${text}: ${j.role} at ${j.company}`}, text);
+  const row = j => { const yours = ["ready", "needs", "check"].includes(j.state), busy = ["doing", "sending"].includes(j.state);
+    return h("li" + (yours ? ".yours" : busy ? ".now" : j.state === "sent" ? ".done" : ""), null, badge("", j.company || j.role), h("div", {style: "min-width:0"}, h("h3", {title: j.role}, j.role), h("p.firmline", null, j.company, j.state === "waiting" && j.score != null && ` · ${j.score}%`)),
+      j.state === "sent" ? h("span.state", {role: "img", "aria-label": "Sent"}, "✓") : j.state === "sending" ? h("span") : h("button.off", {onclick: () => act(j, "remove"), title: "Take it out", "aria-label": `Take ${j.role} at ${j.company} out of the queue`}, "×"),
+      j.state !== "waiting" && j.state !== "sent" && h("p.why2", null, busy && spin(), h("span.state", null, STANDS[j.state]), j.why && ` · ${j.why}`),
+      (yours || busy) && h("div.row", null, button("Show its tab", () => front(j), j),
+        yours && button("I sent it", async () => { try { await sayApplied(j.url, true, j.company, j.role); await loadQueue(); } catch (e) { say(e); } }, j),
+        yours && j.state !== "ready" && button("Try again", async () => { if (j.state !== "check" || await sure("Apply again?", `Submit was already pressed for ${j.role} at ${j.company}. If it went through, trying again could send it twice. Look for a confirmation email or on the page first.`, "Try again")) act(j, "again"); }, j),
+        yours && j.held && queue.running && button("Leave it for later", () => act(j, "aside"), j))); };
+  const drawBar = () => { const of = s => queue.jobs.filter(j => s.includes(j.state)), wait = of(["waiting"]).length, now = of(["doing", "sending"])[0], mine = of(["ready", "needs", "check"]), hold = mine.find(j => j.held), on = queue.running;
+    const [title, said] = queue.trouble ? ["Stopped", queue.trouble] : !on ? wait ? ["Standing by", `${count(wait, "job")} ready to go.`] : mine.length ? ["Waiting for you", `${count(mine.length, "application")} ${mine.length === 1 ? "needs" : "need"} a look.`] : ["Standing by", "Add jobs from your matches to begin."] : hold ? [STANDS[hold.state], `${hold.role} at ${hold.company}. ${hold.why || ""}`] : now ? [`Applying to ${now.company}`, `${now.why || "Opening the job."} ${wait ? `${wait} more after this.` : ""}`] : queue.tailoring ? ["Tailoring a resume first", "This uses your Claude plan and takes a few minutes. The application opens after that."] : ["Getting the next one", ""];
+    bar.replaceChildren(h("p", {role: "status"}, h("span.live" + (on ? hold ? ".yours" : ".on" : mine.length && !wait ? ".yours" : ""), {"aria-hidden": "true"}), h("span", {style: "min-width:0"}, h("b", null, title), h("span.saying", null, said))), h("div.row", null, (now || hold) && h("button.ghost", {onclick: () => front(now || hold)}, "Show its window"),
+      on ? h("button.ghost", {onclick: () => go(false)}, "Pause") : h("button.gold", {disabled: !wait && !now, onclick: () => go(true)}, now ? "Go on" : "Start")));
+  };
+  const drawHow = () => how.replaceChildren(...Object.entries(HOW).map(([k, [name, what]]) => h("label.mode", null, h("input", {type: "radio", name: "mode", checked: queue.mode === k, onchange: () => send("set", {mode: k, ...(queue.running && {running: false})}).then(drawHow)}), h("b", null, name), h("span", null, what))),
+    h("div.pills", null, h("select.always", {"aria-label": "Resume to send", onchange: e => send("set", {base: e.target.value})}, h("option", {value: "", selected: !queue.base}, "The closest of my resumes"), state.bases.map(b => h("option", {value: b, selected: queue.base === b}, `Always my ${b} resume`))), toggle(h("input", {type: "checkbox", checked: queue.tailor, onchange: e => send("set", {tailor: e.target.checked}).then(drawHow)}), "Tailor a resume for each job")),
+    queue.tailor && h("p.small.quiet", null, `Each one takes a few minutes and a fair share of your Claude plan.${queue.mode === "automated" ? " It's sent without you reading it first." : ""} Without this, applying needs little or no Claude.`) || "");
+  const was = {};
+  drawQueue = () => { if (!side.isConnected && drawn_) { drawQueue = null; return; }
+    const mark = JSON.stringify([queue, tab]); if (mark === was.mark) return; const gone = was.jobs !== undefined && was.jobs !== queue.jobs.map(j => j.id).join(); was.mark = mark; was.jobs = queue.jobs.map(j => j.id).join();
+    const done = queue.jobs.filter(j => j.state === "sent"), live = queue.jobs.filter(j => j.state !== "sent"), rank = {sending: 0, doing: 0, check: 1, ready: 1, needs: 1, waiting: 2}, list = tab === "now" ? live.sort((a, b) => rank[a.state] - rank[b.state]) : done.sort((a, b) => b.at - a.at), at = side.contains(document.activeElement) && document.activeElement.getAttribute("aria-label");
+    side.replaceChildren(h("h2", null, "Queue"), h("div.switch", {role: "group", "aria-label": "Which jobs to show"}, [["now", `Active ${live.length}`], ["done", `Sent ${done.length}`]].map(([k, t]) => h("button", {"aria-pressed": String(tab === k), "aria-label": t, onclick: () => { tab = k; drawQueue(); }}, t))),
+      list.length ? h("ul", null, list.map(row)) : h("p.quiet.small", {style: "margin-top:14px"}, tab === "done" ? "What's been sent is listed here, and under Applications." : "Nothing here yet. Press Add on the jobs you want."), tab === "done" && done.length ? h("button.text.small", {style: "margin-top:12px", onclick: () => act({}, "clear")}, "Clear this list") : "");
+    if (at) [...side.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === at)?.focus({preventScroll: true});
+    drawBar(); if (gone) drawPicks(); };
+  let drawn_ = false;
+  main.className = "panel plain wide desk2";
+  main.replaceChildren(h("h1", null, "Agent"), h("p.quiet", null, "Add the jobs you want, and it works through their applications one after another, in a window of its own."), bar, errors, how,
+    h("div.agentdesk", null, h("section", null, head, h("div.pills.filters2", null, kind, where, posted, toggle(visa, "Hide no-sponsorship"), find), picks, foot), side));
+  drawn_ = true; drawHow(); drawPicks(); drawQueue();
 }
 
 // ---------- new roles ----------
@@ -1996,6 +2076,7 @@ async function fillIn(now) {
   now.fields = now.fields.filter(f => !f.now || f.value && f.value !== f.now);  // already set on the page, so only worth showing if it isn't what you saved
   const country = !now.grown && now.fields.find(f => f.now && /^country/i.test(f.label) && !/phone|code/i.test(f.label));
   if (country) { const was = country.now; if (await change(now, country)) { said = `Country changed from ${was} to ${country.value}.`; return; } }
+  for (let n = 0; agent && !agent.job && n < 50; n++) await new Promise(r => setTimeout(r, 200));  // it says which resume to attach
   const {job: mine} = about(now);
   if (mine && now.fields.some(isResume)) await resumeOf(now, mine);
   if (agent?.job && !now.resume && !state.samples && now.fields.some(f => isResume(f) && !f.on)) now.resume = {base: agent.job.base};
@@ -2068,9 +2149,9 @@ async function refused() {
   try { const l = await api("/api/logins", {url}); if (l.saved && l.usual && !l.made) await api("/api/logins", {url, forget: true}); } catch {}
 }
 // The next page can be a new one, and this panel goes with the old one. This is what the new panel needs to go on.
-const keepOf = ({url, title, step}) => ({form: {url, title, step}, began: began || {url, title, seen: glances.get(clean(url)), logo: logos.get(clean(url))}, creating, unasked});
-async function goOn({form, began: first, creating: made, unasked: alone}, went) {
-  began = first; creating = made; unasked = !!alone; if (first.logo) logos.set(clean(first.url), first.logo);
+const keepOf = ({url, title, step}) => ({form: {url, title, step}, began: began || {url, title, seen: glances.get(clean(url)), logo: logos.get(clean(url))}, creating, unasked, right: !!agent?.right});
+async function goOn({form, began: first, creating: made, unasked: alone, right}, went) {
+  began = first; if (agent) agent.right = !!right; creating = made; unasked = !!alone; if (first.logo) logos.set(clean(first.url), first.logo);
   if (went) await landed({...form, id: "", tab: nearby.tab, all: [], fields: [], kept: [], result: {done: [], not: []}}, went.sent);
 }
 // Sends the application, because you pressed Submit here. It only counts as sent once the page says so.
@@ -2087,7 +2168,7 @@ async function landed(now, sent) {
 }
 // A posting in one of the agent's tabs: open its application. An account page needs you, which agentLooks says.
 function begin(kind) { if (!agent) return; agent.begun = true; unasked = true; if (!["posting", "none"].includes(kind) || agent.rest) return;
-  const go = () => { if (!agent || agent.rest) return; if (!agent.job || !agent.running) return setTimeout(go, 1000); opening = "Opening the application"; parent.postMessage({start: "apply", tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION); }; go(); }
+  const go = () => { if (!agent || agent.rest) return; if (!agent.job || !agent.running || !agent.right) return setTimeout(go, 500); opening = "Opening the application"; parent.postMessage({start: "apply", tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION); }; go(); }
 async function counted(now) {
   now.sent.sure = true; const {job: mine, company, role, url} = about(now);
   if (mine && !mine.applied) { await api(`/api/jobs/${mine.id}/applied`, {applied: true}); now.sent.job = mine.id; sheetOld(); await refresh(); }
@@ -2110,9 +2191,14 @@ async function tellAgent(state, why = "") {
   if (was !== JSON.stringify([mine.job, mine.running, mine.mode, mine.left])) { drawAgent(); drawStep(); }
   return got.job;
 }
+// Whether the page is the job you added. A link can lead somewhere else by now, such as a list of every job there. It has to name the company, and most of the role.
+function rightJob(page, j) {
+  const said = ` ${plainly([page.title, page.given?.company, page.given?.role, page.text].join(" "))} `, has = w => said.includes(` ${w} `), firm = plainly(j.company), role = plainly(j.role).split(" ").filter(w => w.length > 2);
+  return (has(firm) || plainly(page.url).replace(/ /g, "").includes(firm.replace(/ (inc|llc|corp|corporation|ltd|co|company)$/, "").replace(/ /g, ""))) && role.filter(has).length >= role.length * .6;
+}
 // What's in the way of the next button, in words, or "".
 function held(now) {
-  const {need} = counts(now), names = all => all.slice(0, 3).map(f => `“${f.label.replace(/[\s:*]+$/, "").slice(0, 70)}”`).join(", ") + (all.length > 3 ? ` and ${all.length - 3} more` : ""), unseen = guesses(now).filter(f => (f.required || f.trap) && !agent.checked.includes(guessed(f))), odd = now.all.filter(f => f.now && f.value && f.now !== f.value), resume = now.all.filter(isResume);
+  const {need} = counts(now), names = all => all.slice(0, 3).map(f => `“${f.label.replace(/[\s:*]+$/, "").slice(0, 70)}”`).join(", ") + (all.length > 3 ? ` and ${all.length - 3} more` : ""), unseen = guesses(now).filter(f => !agent.checked.includes(guessed(f))), odd = now.all.filter(f => f.now && f.value && f.now !== f.value), resume = now.all.filter(isResume);
   return now.errors.length ? `The page says: ${now.errors.join(" ")}` : need.length ? `${count(need.length, "required question")} left for you: ${names(need)}.` : unseen.length ? `Check ${unseen.length === 1 ? "this answer" : "these answers"}: ${names(unseen)}. ${unseen.length === 1 ? "It's" : "They're"} a best guess, and once you've gone on with it Selvedge won't ask again.`
     : odd.length ? `The page already had another answer for ${names(odd)}.` : now.bad?.size ? `The page didn't take your change to ${names([...now.bad])}.` : resume.length && !resume.some(f => f.on) ? "Your resume isn't attached." : now.missed ? "Some questions couldn't be looked at, so check the form." : "";
 }
@@ -2121,15 +2207,16 @@ async function agentLooks() {
   a.busy = true;
   try {
     if (!a.job) { if (!await tellAgent("doing", "Opening the job.")) return; if (["ready", "needs", "check", "sending"].includes(a.job.state)) a.rest = {state: a.job.state, key: null, asking: false}; }  // the page was loaded again
-    const now = filling, stop = async (state, why) => { a.rest = {state, key: now?.key || nearby?.key, asking: !!now?.asking}; await tellAgent(state, why); drawFill(); }, wait = async why => { if (Date.now() - a.spoke > 8000 || why !== a.why) { a.why = why; await tellAgent("doing", why); } };
+    const now = filling, stop = async (state, why) => { a.rest = {state, key: now?.key || nearby?.key, asking: !!now?.asking}; if (!now) parent.postMessage({adrift: true}, EXTENSION); await tellAgent(state, why); drawFill(); }, wait = async why => { if (Date.now() - a.spoke > 8000 || why !== a.why) { a.why = why; await tellAgent("doing", why); } };
     if (now?.sent) return now.sent.sure ? await tellAgent("sent") : a.rest?.state !== "check" && await stop("check", "Submit was pressed, but the page hasn't said it went through. Look before you try again.");
     if (a.job.state === "sending") { if (Date.now() - a.spoke > 45000) await stop("check", "The page changed right after Submit was pressed. Look whether it went through before you try again."); return; }
     if (a.rest) {  // Supervised, it goes on once you've moved the application along. Otherwise it has gone on with the next job, and this one stays yours
       if (a.mode !== "supervised" || !a.running || a.rest.state === "check" || !(now?.result && now.key !== a.rest.key || a.rest.asking && now && !now.asking)) return;
-      if ((await tellAgent("doing", "Going on."))?.state !== "doing") return; a.rest = null;
+      if ((await tellAgent("doing", "Going on."))?.state !== "doing") return; a.rest = null; unasked = true;
     }
     if (a.job.state !== "doing") return;
     if (!a.running) return await wait("Paused.");
+    if (!a.right && nearby?.url) { if (rightJob(nearby, a.job)) a.right = true; else if (a.idle && Date.now() - a.idle > 12000) return await stop("needs", `This page doesn't look like ${a.job.role} at ${a.job.company}. The job may have moved or closed.`); else if (a.idle && Date.now() - (a.reread || a.idle) > 2500) { a.reread = Date.now(); parent.postMessage({relook: true}, EXTENSION); } }  // its text may have come since
     if (document.hidden) { a.idle = 0; return await wait("Waiting. Keep the agent's window where you can see it."); }
     if (working || opening || now?.more || now?.adding) { a.idle = 0; return await wait(opening ? `${opening}.` : now?.adding || (now ? "Filling in the form." : "Opening the application.")); }
     a.idle ||= Date.now(); const still = Date.now() - a.idle, kind = now ? now.step?.kind : nearby?.kind, site = host(now?.url || nearby?.url || a.job.url);
@@ -2137,16 +2224,18 @@ async function agentLooks() {
     if (now?.stuck) return await stop("needs", now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`);
     if (["create", "signIn", "choose"].includes(kind) && still > 1500) return await stop("needs", kind === "create" ? `${site} wants you to make an account first.` : `${site} wants you to sign in first.`);
     if (now?.failed) return await stop("needs", main.querySelector(".notice.error")?.textContent || "The form couldn't be filled in.");
+    if (!a.right && !now?.result) return;
     if (!now || !now.result) { if (still > (a.begun ? 5000 : 45000)) await stop("needs", a.begun ? "The application didn't open. The job may have closed, or its Apply button works differently. Open it on the page, and Selvedge picks it up from there." : "Selvedge couldn't find an application on this page."); return; }
     if (still < 1200) return;  // the page may still be adding questions
     if (!now.all.length && !kind) { if (still > 8000) await stop("needs", now.frames?.length ? "The form sits inside another site's frame, which Selvedge couldn't read." : "Selvedge couldn't find any questions here."); return; }
+    if (!a.right) return;
     const why = held(now); if (why) return await stop("needs", why);
     if (!["next", "send"].includes(kind)) return await stop("needs", "Everything's filled in, but Selvedge couldn't find the page's Submit button. Send it there.");
     if (kind === "send" && a.mode === "supervised") return await stop("ready", "Filled in. Look it over, then press Submit.");
     const print = kind + now.key + answered(now); if (a.print === print) return await stop("needs", "The page didn't go on. Press its button there.");
     a.print = print; let failed = "";
     await run(kind === "send" ? "Sending your application." : "Going to the next step.", async () => {
-      await now.rest; await fixes; if (agent !== a || filling !== now) return;
+      unasked = true; await now.rest; await fixes; if (agent !== a || filling !== now) return;
       const late = held(now); if (late) { failed = late; return; }
       if (kind === "next") { await tellAgent("doing", "Going to the next step."); if (agent !== a || !a.running) { a.print = ""; return; } try { await press(now, "next", true); } catch (e) { failed = e.message; } return; }
       if ((await tellAgent("sending"))?.state !== "sending") { a.print = ""; return; }  // paused, or sent some other way, a moment ago
@@ -2161,7 +2250,7 @@ function drawAgent() {
   box.replaceChildren(h("div.row", null, h("span.live" + (doing && running ? ".on" : j.state === "sent" ? ".ok" : ".yours"), {"aria-hidden": "true"}), h("b", null, "Agent"), h("span.small.quiet", null, `Job ${nth} of ${of}`),
       h("span.push"), running ? h("button.text.small", {onclick: async () => { await api("/api/agent/set", {running: false}); await tellAgent(j.state); }}, "Pause") : left + (doing ? 1 : 0) > 0 && h("button.text.small", {onclick: async () => { try { await api("/api/agent/set", {running: true}); await tellAgent(j.state); } catch (e) { complain(e.message); } }}, "Go on")),
     h("p.small", {role: "status"}, over ? left && running ? "Sent. The next job is opening." : "Sent." : running || !doing ? j.why || "Working on it." : "Paused. The form is yours until you go on."),
-    doing && running ? h("button.text.small", {onclick: async () => { agent.rest = {state: "needs", key: filling?.key, asking: false}; await tellAgent("needs", "You took over."); drawFill(); }}, "Take over") : !over && mode === "supervised" && running && left > 0 && rest && h("button.text.small", {onclick: act({id: j.id, do: "aside"})}, "Leave this for later, open the next"));
+    doing && running ? h("button.text.small", {onclick: async () => { agent.rest = {state: "needs", key: filling?.key, asking: false}; await tellAgent("needs", "You took over."); drawFill(); }}, "Take over") : !over && mode === "supervised" && running && left > 0 && rest && h("button.text.small", {onclick: act({id: j.id, do: "aside"})}, "Leave this for later, open the next") || "");
 }
 // Opens the next job's tab when it's time. Every open Selvedge asks, and the server gives each job out once.
 let handing = false, handedAt = 0, able = null;  // able: whether this browser has the extension. A page open in another one hands nothing out
@@ -2428,7 +2517,7 @@ async function settings() {
       : [h("label.use", null, h("input", {type: "checkbox", checked: logo, onchange: e => extension({logo: e.target.checked})}), "Show Selvedge's logo when a page is about a job"),
         h("p.quiet.small", null, "Clicking it opens the panel. With this off, open the panel from Chrome's toolbar."),
         auto !== undefined && [h("label.use", null, h("input", {type: "checkbox", checked: auto, onchange: e => extension({auto: e.target.checked})}), "Fill in an application as soon as it opens"),
-          h("p.quiet.small", null, "On hiring systems Selvedge knows, such as Workday and Greenhouse. The panel opens by itself, and nothing is sent until you press Submit. Close the panel and it stays closed in that tab.")],
+          h("p.quiet.small", null, "On hiring systems Selvedge knows, such as Workday and Greenhouse. The panel opens by itself, and nothing is sent until you press Submit, unless you've started the agent on Automated. Close the panel and it stays closed in that tab.")],
         hidden.length > 0 && h("div", null, h("p", null, "Hidden on these sites:"), h("ul", null, hidden.map(site => h("li.row", {style: "margin-top:6px"}, site, h("button.text", {onclick: async () => { await extension({show: site}); await settings(); }, "aria-label": `Show it on ${site} again`}, "Show it again")))))]),
     h("section.part.stack", null, h("h2", null, "Backup"), h("p", null, "Your jobs, saved versions, letters, prep, approved facts, form answers and base resumes exist only on this computer. A backup puts them all in one file. Keep it somewhere other than this computer, such as a USB drive or your cloud storage. It isn't encrypted and holds your contact details, so don't share it."),
       h("button", {onclick: saveIt}, "Back up now"), last),
@@ -2479,6 +2568,7 @@ async function route() {
     }
     else if (where === "applications") applications(id);
     else if (where === "roles") { await refresh(); await roles(id); }
+    else if (where === "agent") { await refresh(); await agentPage(); }
     else if (where === "jobs") { await refresh(); if (location.hash === "#jobs") madeJobs(); }
     else if (where === "background") await background();
     else if (where === "answers") await answersPage();
