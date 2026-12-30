@@ -57,7 +57,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Follow-ups** | Who to write to first when applications go quiet, with a short message to copy. Selvedge never sends messages. |
 | **Any resume to start from** | Add yours from Word, PDF or LaTeX, in any layout. Anything lost on the way is listed before you save it. |
 | **Backup** | Your jobs, versions, facts and base resumes in one file, and a restore that never overwrites anything. |
-| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships), [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) and [SWE Job Lists](https://swejoblists.com) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. Filter by kind, remote or visa rules, save the ones you like and hide the rest. When you come back from applying, Selvedge asks whether you did and marks it. |
+| **New roles** | Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships), [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) and [SWE Job Lists](https://swejoblists.com) lists, and from the directconsideration.com newsletter, rated by how many of the skills they name are on your resumes. Open a listing to see its pay, work mode, dates, visa rules, your skill match and the full posting in sections, then apply on the employer's site or tailor your resume for it. Filter by kind, remote, date or visa rules, or group them by company to see every opening it has. Save the ones you like and hide the rest. When you come back from applying, Selvedge asks whether you did and marks it. |
 | **Alerts** | Notifications on a Mac or Windows when a role that fits you opens, and before an assessment is due or an interview comes up in your tracker. |
 
 ## How it works
@@ -236,7 +236,7 @@ On a Mac, turning them on builds a small Selvedge app in `data`, so alerts carry
 
 You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
-A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
+A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. The percentage is sure of itself only when a posting names many skills: having 3 of 3 gives 80%, and 12 of 12 gives 93%. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
 
 On Windows, it adds a task called Selvedge to the Task Scheduler, and sound and style are under Settings, System, Notifications.
 
@@ -256,6 +256,7 @@ Selvedge has no accounts, analytics or server of its own.
 | Your saved form answers | Kept in this folder. When a form has questions Selvedge doesn't know yet, those questions and these answers go to Claude, except your name, email, phone, street, ZIP code and links, which it never sees. Work history counts as an answer. So do your skills. The ones that fit go into that form: by itself on hiring systems Selvedge knows, unless you turn that off, and elsewhere when you press the button. A site can read what's in its form before you press Submit. |
 | Passwords for employers' sites | Made by Selvedge, or set by you once for all new accounts, and kept in your Mac's Keychain, or Windows' Credential Manager. Each only goes into the account form of a site you're applying on. |
 | Job postings | Public pages, kept in `data/postings.db` on your computer and looked at again now and then for changes. Claude only sees one when you open it and its page needs cleaning up, or when you tailor for it. |
+| Company logos | Looked up on the job's page, or the company's own site, and kept in `data/logos`. Workday's come straight from Workday to your browser. No logo service is used, so none learns which companies you look at. |
 | A page you send from the extension | Its text goes to Claude, to pick out the posting. |
 | Web research and interview reports | Uses the company, role and job description. Never your resume, facts or chats. |
 | Your applications | Kept in this folder. If you connect a Google Sheet, it's read from Google and a copy is kept here. Never sent to Claude. |
@@ -386,6 +387,7 @@ Bug reports, ideas and code are welcome. These would help most:
 | `details.py` | Pulls pay, dates, visa rules and sections out of a posting. No AI. |
 | `store.py` | Keeps postings, and what Claude read from them, in a SQLite file (`data/postings.db`), so neither is done twice. No AI. |
 | `match.py` | Rates new roles by the skills they name. No AI. |
+| `logos.py` | Finds company logos on the jobs' own pages. No AI. |
 | `app.py`, `index.html` | The local server and its page. |
 | `answers.py` | The form for your answers, and matching them to an application's questions. |
 | `logins.py` | Accounts on employers' sites, with passwords in the Mac's Keychain or Windows' Credential Manager. |
