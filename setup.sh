@@ -29,7 +29,11 @@ if ! builds; then
   ls .texlive/bin/*/pdflatex >/dev/null 2>&1 || rm -rf .texlive  # left over from a download that stopped halfway
   tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
   if [ ! -d .texlive ]; then
-    curl -fsSL --proto =https https://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz | tar -xz -C "$tmp" --strip-components 1
+    for try in 1 2 3 4 5; do  # each try is sent on to a mirror, and now and then one is broken
+      curl -fsSL --proto =https -o "$tmp/tl.tar.gz" https://mirror.ctan.org/systems/texlive/tlnet/install-tl-unx.tar.gz && tar -xzf "$tmp/tl.tar.gz" -C "$tmp" --strip-components 1 && break
+      [ "$try" -lt 5 ] || { say "The download failed. Check your connection, then run setup.sh again."; exit 1; }
+      sleep 3
+    done
     cat > "$tmp/profile" <<END
 selected_scheme scheme-basic
 TEXDIR $PWD/.texlive
