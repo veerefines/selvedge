@@ -254,20 +254,23 @@ globalThis.selvedge ??= (() => {
     const button = kind === "toSignIn" ? auto("signInLink") : kind === "toCreate" ? maker() : kind === "choose" ? byEmail() : was?.kind !== kind ? null : kind === "next" ? (WORKDAY ? next() : onward()) : kind === "send" ? sender() : presser(kind);
     if (!button) return {moved: false, errors: ["Its button wasn't found. Press it on the page."]};
     if (button.disabled || button.getAttribute("aria-disabled") === "true") return {moved: false, errors: ["Its button is still off, so something on the page needs an answer first."]};
-    const thanked = thanks();
+    const thanked = thanks(), old = wrong(), fresh = () => alone && kind === "send" ? wrong().filter(t => !old.includes(t)) : wrong();  // one that was there before says nothing about this press
     const tick = kind === "create" && consent();
     if (tick && !tick.checked && agreed === terms()) { tick.click(); await wait(50); }
     ([...button.parentElement.children].find(b => b.dataset.automationId === "click_filter") || button).click();  // only its own cover, never the one over another button
     const before = wrong().join();
-    for (let n = 0; n < 150; n++) { await wait(100); if (at() !== here || kind === "send" && !thanked && thanks()) { await until(() => step() || thanks(), 6000); await quiet(300); return {moved: true, errors: []}; } if (n > 14 && wrong().length && (n > 50 || wrong().join() !== before)) break; }
-    return {moved: false, errors: wrong()};
+    for (let n = 0; n < 150; n++) { await wait(100); if (at() !== here || kind === "send" && !thanked && thanks()) { await until(() => step() || thanks(), 6000); await quiet(300); return {moved: true, errors: []}; } if (n > 14 && fresh().length && (n > 50 || wrong().join() !== before)) break; }
+    return {moved: false, errors: fresh()};
   }
   // Opens the application from its posting. An address is handed back for the panel to open, since a page can't open a new tab without a real press.
   // again: this page's Apply was pressed already, so only the choice that comes after it is. A button in a form with boxes would send it, so those are left alone.
-  async function apply(again) {
+  // alone: the agent presses. On a page with several jobs the first Apply could be another job's, so then none is pressed.
+  async function apply(again, alone = false) {
     const asks = f => f && [...f.elements].some(e => e.matches("input:not([type=hidden], [type=submit], [type=button]), select, textarea"));
     const them = all("a[href], button, [role=button]").filter(b => seen(b) && !b.closest("[aria-hidden=true]") && !(!b.matches("a[href]") && asks(b.form || b.closest("form")))), named = says => them.find(b => says.test(says_(b)));
-    const b = auto("applyManually") || named(/^apply manually$/i) || !again && (auto("adventureButton") || named(/^(apply( now| here| online| today)?|apply (for|to) (this|the) (job|role|position)|start( (my|your|an?))? application|i[’']?m interested)$/i));
+    const APPLY = /^(apply( now| here| online| today)?|apply (for|to) (this|the) (job|role|position)|start( (my|your|an?))? application|i[’']?m interested)$/i, those = them.filter(b => APPLY.test(says_(b)));
+    if (alone && !again && (new Set(those.filter(b => b.matches("a[href]") && !/^(#|javascript:)/i.test(b.getAttribute("href"))).map(b => b.href.split("#")[0])).size > 1 || those.filter(b => !b.matches("a[href]")).length > 2)) return {many: true};
+    const b = auto("applyManually") || named(/^apply manually$/i) || !again && (auto("adventureButton") || those[0]);
     if (!b) return null;
     if (b.matches("a[href]") && /^https:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]) return {url: b.href};
     b.click(); return {pressed: b.dataset.automationId || "apply"};

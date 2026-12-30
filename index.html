@@ -839,7 +839,7 @@ async function agentPage() {
       j.state !== "waiting" && j.state !== "sent" && h("p.why2", null, busy && spin(), h("span.state", null, STANDS[j.state]), j.why && ` · ${j.why}`),
       (yours || busy) && h("div.row", null, button("Show its tab", () => front(j), j),
         yours && button("I sent it", async () => { try { await sayApplied(j.url, true, j.company, j.role); await loadQueue(); } catch (e) { say(e); } }, j),
-        yours && j.state !== "ready" && button("Try again", async () => { if (j.state !== "check" || await sure("Apply again?", `Submit was already pressed for ${j.role} at ${j.company}. If it went through, trying again could send it twice. Look for a confirmation email or on the page first.`, "Try again")) act(j, "again"); }, j),
+        yours && j.state !== "ready" && button("Try again", async () => { if (!j.tried && j.state !== "check" || await sure("Apply again?", `Submit was already pressed for ${j.role} at ${j.company}. If it went through, trying again could send it twice. Look for a confirmation email or on the page first.`, "Try again")) act(j, "again"); }, j),
         yours && j.held && queue.running && button("Leave it for later", () => act(j, "aside"), j))); };
   const drawBar = () => { const of = s => queue.jobs.filter(j => s.includes(j.state)), wait = of(["waiting"]).length, now = of(["doing", "sending"])[0], mine = of(["ready", "needs", "check"]), hold = mine.find(j => j.held), on = queue.running;
     const [title, said] = queue.trouble ? ["Stopped", queue.trouble] : !on ? wait ? ["Standing by", `${count(wait, "job")} ready to go.`] : mine.length ? ["Waiting for you", `${count(mine.length, "application")} ${mine.length === 1 ? "needs" : "need"} a look.`] : ["Standing by", "Add jobs from your matches to begin."] : hold ? [STANDS[hold.state], `${hold.role} at ${hold.company}. ${hold.why || ""}`] : now ? [`Applying to ${now.company}`, `${now.why || "Opening the job."} ${wait ? `${wait} more after this.` : ""}`] : queue.tailoring ? ["Tailoring a resume first", "This uses your Claude plan and takes a few minutes. The application opens after that."] : ["Getting the next one", ""];
@@ -2050,6 +2050,11 @@ async function readForm(form) {
   // The same page again means the site said no. Trying by itself could lock the account.
   if (["create", "signIn", "choose"].includes(kind) && (form.after === kind || kind === "signIn" && form.after === "next")) { now.stuck = true; return drawFill(); }
   allowed = site;
+  if (agent && unasked && !agent.right) {  // none of your details go into a page before it's known to be the job you added
+    while (agent && !agent.right && !agent.rest && forms.get(form.tab) === now) await new Promise(r => setTimeout(r, 250));
+    if (forms.get(form.tab) !== now) return;
+    if (agent && !agent.right) { forms.delete(form.tab); if (filling === now) filling = null; return drawFill(); }
+  }
   if (now.fields.length || ["create", "signIn", "choose"].includes(kind)) run(["signIn", "choose"].includes(kind) ? "Opening the sign-in." : "Filling this in.", () => fillOrSay(now)); else { now.result = {done: now.kept, not: []}; drawFill(); }
 }
 const isResume = f => f.type === "file" && /resume|résumé|\bcv\b/i.test(f.label) && !/cover/i.test(f.label), isEmail = f => /e-?mail|user ?name/i.test(f.label);
@@ -2157,8 +2162,9 @@ async function goOn({form, began: first, creating: made, unasked: alone, right},
 // Sends the application, because you pressed Submit here. It only counts as sent once the page says so.
 async function sendIt(now, alone = false) {
   const got = await inPage(now, {go: "send", keep: keepOf(now), alone});
-  if (got.robot) throw new Error(ROBOT);
-  if (!got.sent && !got.moved && got.errors.length) throw new Error(`It wasn't sent. The page says: ${got.errors.join(" ")}`);
+  const no = why => Object.assign(new Error(why), {refused: true});
+  if (got.robot) throw no(ROBOT);
+  if (!got.sent && !got.moved && got.errors.length) throw no(`It wasn't sent. The page says: ${got.errors.join(" ")}`);
   await landed(now, got.sent);
 }
 async function landed(now, sent) {
@@ -2191,15 +2197,16 @@ async function tellAgent(state, why = "") {
   if (was !== JSON.stringify([mine.job, mine.running, mine.mode, mine.left])) { drawAgent(); drawStep(); }
   return got.job;
 }
-// Whether the page is the job you added. A link can lead somewhere else by now, such as a list of every job there. It has to name the company, and most of the role.
+// Whether the page is the job you added. A link can lead somewhere else by now, such as a list of every job there. Its title or heading has to name the role, since a list of jobs has the same words in its text.
 function rightJob(page, j) {
-  const said = ` ${plainly([page.title, page.given?.company, page.given?.role, page.text].join(" "))} `, has = w => said.includes(` ${w} `), firm = plainly(j.company), role = plainly(j.role).split(" ").filter(w => w.length > 2);
-  return (has(firm) || plainly(page.url).replace(/ /g, "").includes(firm.replace(/ (inc|llc|corp|corporation|ltd|co|company)$/, "").replace(/ /g, ""))) && role.filter(has).length >= role.length * .6;
+  const all = (...t) => ` ${plainly(t.filter(Boolean).join(" "))} `, top = all(page.title, page.given?.role, page.given?.heads), firm = plainly(j.company), bare = firm.replace(/ (inc|llc|corp|corporation|ltd|co|company)$/, "").replace(/ /g, ""), role = plainly(j.role).split(" ").filter(w => w.length > 2);
+  const parts = () => { try { const u = new URL(page.url); return [...u.hostname.split("."), ...u.pathname.split("/")].map(p => plainly(p).replace(/ /g, "")); } catch { return []; } };
+  return role.length > 0 && role.filter(w => top.includes(` ${w} `)).length >= role.length * .8 && !!bare && (all(page.title, page.given?.company, page.given?.heads, page.text).includes(` ${firm} `) || parts().includes(bare) || host(page.url) === j.company);
 }
 // What's in the way of the next button, in words, or "".
 function held(now) {
   const {need} = counts(now), names = all => all.slice(0, 3).map(f => `“${f.label.replace(/[\s:*]+$/, "").slice(0, 70)}”`).join(", ") + (all.length > 3 ? ` and ${all.length - 3} more` : ""), unseen = guesses(now).filter(f => !agent.checked.includes(guessed(f))), odd = now.all.filter(f => f.now && f.value && f.now !== f.value), resume = now.all.filter(isResume);
-  return now.errors.length ? `The page says: ${now.errors.join(" ")}` : need.length ? `${count(need.length, "required question")} left for you: ${names(need)}.` : unseen.length ? `Check ${unseen.length === 1 ? "this answer" : "these answers"}: ${names(unseen)}. ${unseen.length === 1 ? "It's" : "They're"} a best guess, and once you've gone on with it Selvedge won't ask again.`
+  return now.after && now.errors.length ? `The page says: ${now.errors.join(" ")}` : need.length ? `${count(need.length, "required question")} left for you: ${names(need)}.` : unseen.length ? `Check ${unseen.length === 1 ? "this answer" : "these answers"}: ${names(unseen)}. ${unseen.length === 1 ? "It's" : "They're"} a best guess, and once you've gone on with it Selvedge won't ask again.`
     : odd.length ? `The page already had another answer for ${names(odd)}.` : now.bad?.size ? `The page didn't take your change to ${names([...now.bad])}.` : resume.length && !resume.some(f => f.on) ? "Your resume isn't attached." : now.missed ? "Some questions couldn't be looked at, so check the form." : "";
 }
 async function agentLooks() {
@@ -2217,7 +2224,8 @@ async function agentLooks() {
     if (a.job.state !== "doing") return;
     if (!a.running) return await wait("Paused.");
     if (!a.right && nearby?.url) { if (rightJob(nearby, a.job)) a.right = true; else if (a.idle && Date.now() - a.idle > 12000) return await stop("needs", `This page doesn't look like ${a.job.role} at ${a.job.company}. The job may have moved or closed.`); else if (a.idle && Date.now() - (a.reread || a.idle) > 2500) { a.reread = Date.now(); parent.postMessage({relook: true}, EXTENSION); } }  // its text may have come since
-    if (document.hidden) { a.idle = 0; return await wait("Waiting. Keep the agent's window where you can see it."); }
+    if (document.hidden) { a.idle = a.opening = 0; return await wait("Waiting. Keep the agent's window where you can see it."); }
+    if (!opening) a.opening = 0; else if (Date.now() - (a.opening ||= Date.now()) > 90000) { opening = ""; return await stop("needs", "The page didn't open. Choose Try again, or open it yourself."); }
     if (working || opening || now?.more || now?.adding) { a.idle = 0; return await wait(opening ? `${opening}.` : now?.adding || (now ? "Filling in the form." : "Opening the application.")); }
     a.idle ||= Date.now(); const still = Date.now() - a.idle, kind = now ? now.step?.kind : nearby?.kind, site = host(now?.url || nearby?.url || a.job.url);
     if (now?.asking && still > 1500) return await stop("needs", `Is ${site} where you mean to apply? Selvedge doesn't know it yet.`);
@@ -2225,22 +2233,24 @@ async function agentLooks() {
     if (["create", "signIn", "choose"].includes(kind) && still > 1500) return await stop("needs", kind === "create" ? `${site} wants you to make an account first.` : `${site} wants you to sign in first.`);
     if (now?.failed) return await stop("needs", main.querySelector(".notice.error")?.textContent || "The form couldn't be filled in.");
     if (!a.right && !now?.result) return;
-    if (!now || !now.result) { if (still > (a.begun ? 5000 : 45000)) await stop("needs", a.begun ? "The application didn't open. The job may have closed, or its Apply button works differently. Open it on the page, and Selvedge picks it up from there." : "Selvedge couldn't find an application on this page."); return; }
+    if (!now || !now.result) { if (still > (a.begun ? 5000 : 45000)) await stop("needs", a.trouble?.startsWith("There's more") ? a.trouble : a.begun ? "The application didn't open. The job may have closed, or its Apply button works differently. Open it on the page, and Selvedge picks it up from there." : "Selvedge couldn't find an application on this page."); return; }
     if (still < 1200) return;  // the page may still be adding questions
     if (!now.all.length && !kind) { if (still > 8000) await stop("needs", now.frames?.length ? "The form sits inside another site's frame, which Selvedge couldn't read." : "Selvedge couldn't find any questions here."); return; }
     if (!a.right) return;
+    if (nearby?.given?.role && !rightJob(nearby, a.job)) return await stop("needs", `This form is for ${nearby.given.role}, and you added ${a.job.role}.`);
     const why = held(now); if (why) return await stop("needs", why);
     if (!["next", "send"].includes(kind)) return await stop("needs", "Everything's filled in, but Selvedge couldn't find the page's Submit button. Send it there.");
     if (kind === "send" && a.mode === "supervised") return await stop("ready", "Filled in. Look it over, then press Submit.");
     const print = kind + now.key + answered(now); if (a.print === print) return await stop("needs", "The page didn't go on. Press its button there.");
-    a.print = print; let failed = "";
+    a.print = print; let failed = "", unsure = false;
     await run(kind === "send" ? "Sending your application." : "Going to the next step.", async () => {
       unasked = true; await now.rest; await fixes; if (agent !== a || filling !== now) return;
       const late = held(now); if (late) { failed = late; return; }
       if (kind === "next") { await tellAgent("doing", "Going to the next step."); if (agent !== a || !a.running) { a.print = ""; return; } try { await press(now, "next", true); } catch (e) { failed = e.message; } return; }
       if ((await tellAgent("sending"))?.state !== "sending") { a.print = ""; return; }  // paused, or sent some other way, a moment ago
-      try { await sendIt(now, true); } catch (e) { failed = e.message; }
+      try { await sendIt(now, true); } catch (e) { if (e.refused || /nothing was filled in or sent/.test(e.message)) failed = e.message; else unsure = true; }
     });
+    if (unsure) return await stop("check", "Submit was pressed, but the page didn't answer. Look whether it went through before you try again.");
     if (failed) await stop("needs", failed);
   } catch (e) { a.why = e.message; } finally { a.busy = false; }
 }
@@ -2608,7 +2618,7 @@ if (parent !== window) {
     if (e.data.form) return readForm(e.data.form);
     if ("agent" in e.data) { agent = e.data.agent && {...e.data.agent, spoke: 0, checked: []}; if (agent) unasked = true; return drawAgent(); }
     if (e.data.begin) return begin(e.data.begin);
-    if ("opening" in e.data) { opening = e.data.opening; return drawStep(); }
+    if ("opening" in e.data) { opening = e.data.opening; if (agent) agent.trouble = e.data.why || ""; return drawStep(); }
     if (e.data.page) return beside(e.data.page);
     if (["fill", "new", "settings"].includes(e.data.view)) { location.hash = e.data.view; return; }
     if (e.data.keep) return goOn(e.data.keep, e.data.went);

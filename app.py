@@ -1011,7 +1011,7 @@ def with_agent(change=None, yours=False):
 
 
 def agent_view(q):
-    return jsonify(**{k: q[k] for k in ("mode", "base", "tailor", "running")}, jobs=[{k: j.get(k) for k in ("id", "url", "company", "role", "place", "score", "fit", "state", "why", "at", "ticket", "aside")} | {"held": agent.held(q, j)} for j in q["jobs"]])
+    return jsonify(**{k: q[k] for k in ("mode", "base", "tailor", "running")}, jobs=[{k: j.get(k) for k in ("id", "url", "company", "role", "place", "score", "fit", "state", "why", "at", "ticket", "aside", "tried")} | {"held": agent.held(q, j)} for j in q["jobs"]])
 
 
 @app.get("/api/agent")

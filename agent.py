@@ -68,5 +68,7 @@ def hear(q, ticket, state, why="", now=None):
     if state == "doing" and job["state"] != "doing" and (q["mode"] != "supervised" or any(j["state"] in ("doing", "sending") for j in q["jobs"])):
         return job
     job["spoke"] = state != "waiting"
+    if state == "sending":
+        job["tried"] = True  # from here on it may have gone out, whatever the page says next
     put(job, state, why[:400], now)
     return job
