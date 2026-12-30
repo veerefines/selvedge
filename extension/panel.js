@@ -60,8 +60,9 @@ async function connect() {
     $("app").src = `${APP}/?panel=${key}${prep && !await tellTab({ask: true}) ? prep : "#fill"}`;  // on a page that isn't about a job, the prep you're collecting for
   } catch { off(); }
 }
-// The agent's window can go behind another at any moment. Then its next step waits up to a minute for it. Yours are refused at once, since you're there to see why.
-const inView = async () => { for (let n = 0; agent && covered && n < 120; n++) await rest(500); return !covered; };
+// The agent's window can go behind another at any moment. Then what it opens or fills in by itself (alone) waits up to a minute for it.
+// Your presses don't, and neither does the page's Next or Submit: by then you may have paused it.
+const inView = async alone => { for (let n = 0; alone && agent && covered && n < 120; n++) await rest(500); return !covered; };
 addEventListener("message", async e => {
   if (e.origin !== APP || e.source !== $("app").contentWindow) return;
   const m = e.data;
@@ -72,12 +73,12 @@ addEventListener("message", async e => {
   if (m?.relook) { page = null; return look(); }
   if (m?.adrift && agent) { agent.adrift = true; return chrome.storage.session.set({["agent" + mine]: agent}); }  // no form here yet, so if you open it in another tab, the job goes along
   if (m?.setting) return setting(m.setting).then(got => tell({filled: got, ask: m.ask}));
-  if (m?.start && !await inView()) { note(COVERED); return tell({opening: ""}); }
+  if (m?.start && !await inView(m.alone)) { note(COVERED); return tell({opening: ""}); }
   if (m?.start) return m.start === "posting" ? tailor(m.tab) : m.start === "apply" ? apply(m.tab, m.keep) : readForm(m.tab, {sure: true});
   const at = reads.get(m?.read);
   if (!m?.read) return;
   if (!at) return tell({ask: m.ask, ...m.go ? {went: {moved: false, errors: ["This form was read too long ago. Reload the page, then try again."]}} : {filled: []}});
-  if ((m.fill || m.go) && !await inView()) return tell({ask: m.ask, sorry: COVERED});
+  if ((m.fill || m.go) && !await inView(m.alone && !m.go)) return tell({ask: m.ask, sorry: COVERED});
   if (m.fill) return fill(at, m.fill, m.account, m.ask);
   if (m.state) return state(at, m.ask);
   if (m.show) { const [n, id] = m.show.split("-"); if (at.docs[n]) inFrame(at.tab, at.docs[n], id => selvedge.show(id), +id).catch(() => {}); return; }
