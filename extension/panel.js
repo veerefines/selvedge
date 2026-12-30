@@ -60,7 +60,7 @@ async function connect() {
     $("app").src = `${APP}/?panel=${key}${prep && !await tellTab({ask: true}) ? prep : "#fill"}`;  // on a page that isn't about a job, the prep you're collecting for
   } catch { off(); }
 }
-// The agent's window can go behind another at any moment. Then what it opens or fills in by itself (alone) waits up to a minute for it.
+// The agent's tab can go behind another at any moment. Then what it opens or fills in by itself (alone) waits up to a minute for it.
 // Your presses don't, and neither does the page's Next or Submit: by then you may have paused it.
 const inView = async alone => { for (let n = 0; alone && agent && covered && n < 120; n++) await rest(500); return !covered; };
 addEventListener("message", async e => {
@@ -72,7 +72,7 @@ addEventListener("message", async e => {
   if (m?.over && agent) { agent.sent = true; return chrome.storage.session.set({["agent" + mine]: agent}); }  // sent, so its tab can go when the next one opens
   if (m?.relook) { page = null; return look(); }
   if (m?.adrift && agent) { agent.adrift = true; return chrome.storage.session.set({["agent" + mine]: agent}); }  // no form here yet, so if you open it in another tab, the job goes along
-  if (m?.setting) return setting(m.setting).then(got => tell({filled: got, ask: m.ask}));
+  if (m?.setting) return chrome.tabs.get(mine).catch(() => null).then(tab => setting(m.setting, tab)).then(got => tell({filled: got, ask: m.ask}));
   if (m?.start && !await inView(m.alone)) { note(COVERED); return tell({opening: ""}); }
   if (m?.start) return m.start === "posting" ? tailor(m.tab) : m.start === "apply" ? apply(m.tab, m.keep) : readForm(m.tab, {sure: true});
   const at = reads.get(m?.read);

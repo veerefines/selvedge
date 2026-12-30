@@ -18,4 +18,4 @@ chrome.tabs.onCreated.addListener(async tab => { const from = String(tab.openerT
   if (s["agent" + from] && (s["agent" + from].adrift || s[from]?.doing?.kind === "apply")) { await chrome.storage.session.set({["agent" + tab.id]: {ticket: s["agent" + from].ticket}}); chrome.storage.session.remove("agent" + from); } });  // Apply opened the form in a tab of its own, so the agent's job goes there
 chrome.tabs.onRemoved.addListener(tab => chrome.storage.session.remove([String(tab), "agent" + tab]));
 // Selvedge's own Settings page. The manifest lets no other address send these.
-chrome.runtime.onMessageExternal.addListener((m, _, reply) => { setting(m).then(reply); return true; });
+chrome.runtime.onMessageExternal.addListener((m, {tab}, reply) => { setting(m, tab).then(reply); return true; });
