@@ -1967,7 +1967,7 @@ async function answersPage() {
       usualBox(data.usual, () => route()), h("ul", null, Object.entries(data.logins || {}).map(([host, l]) => { const shown = h("code");
       const li = h("li.claim", null, h("b", null, host), h("p.small", null, l.email), h("div.row.small", null, h("button.text", {"aria-label": `Show the password for ${host}`, onclick: () => run("Getting the password.", async () => { shown.textContent = (await api("/api/logins", {host, use: true})).password; })}, "Show password"), shown,
         h("button.text", {"aria-label": `Remove ${host}`, onclick: async () => await sure(`Remove ${host}?`, "This deletes its password from this computer. The account on the employer's site stays.", "Remove it") && run("Removing it.", async () => { await api("/api/logins", {host, forget: true}); li.remove(); })}, "Remove"))); return li; })));
-  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. When you open an application, Selvedge puts in the answer each question needs, and you check the page. Claude only helps with questions Selvedge doesn't know yet. It never writes an answer of its own, and only sends the application when you press Submit."),
+  main.replaceChildren(h("div.stack", null, h("h1", null, "Your answers"), h("p.quiet", null, "Fill this in once. When you open an application, Selvedge puts in the answer each question needs, and you check the page. Claude only helps with questions Selvedge doesn't know yet. It never writes an answer of its own, and only sends the application when you press Submit or start the agent on Automated."),
       h("p.quiet.small", null, "Kept on this computer. When Claude helps, it sees those questions and your answers here, but not your name, email, phone, street, ZIP code or links. Anything you leave blank stays blank on forms."), status, errors),
     ...data.form.flatMap((s, n) => [h("section.part.stack", null, h("h2", null, s.section), s.note && h("p.quiet", null, s.note), h("div.pairs", null, s.fields.map(field))), n === 0 && accounts]).filter(Boolean),
     past("jobs", "Work history", "Workday asks for each job. Newest first, and leave To empty for the one you have now.", [["title", "Job title"], ["company", "Company"], ["location", "Location"], ["from", "From", "09/2025"], ["to", "To", "05/2027"], ["description", "What you did"]]),
@@ -2563,6 +2563,7 @@ function here() {
   document.querySelector(".side .gold").classList.toggle("on", /^#(new)?$/.test(location.hash || "#"));
   const now = location.hash === "#roles/saved" ? location.hash : pageOf(location.hash || "#new");
   document.querySelectorAll(".side a:not(.name, .gold)").forEach(a => a.hash === now || ["#new", "#jobs"].includes(a.hash) && now.startsWith("#job/") ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
+  const at = document.querySelector(".places [aria-current]"), row = at?.closest(".places"); if (row?.scrollWidth > row?.clientWidth) row.scrollLeft += at.getBoundingClientRect().left - row.getBoundingClientRect().left - 14;  // on a narrow window the row scrolls sideways
 }
 function lost(what, why, again) {
   main.className = "panel plain"; named(what);
