@@ -691,12 +691,13 @@ const payOf = t => t && t.replace(/ \(more in the posting\)$/, "").replace(/[,.\
 // The number, and what's behind it: what rules you out first, then what an interviewer would look at.
 const partOf = (r, name) => r.parts.find(p => p.name === name), mark = p => p.score == null ? "" : p.score >= 75 ? ".tick" : p.score < 50 ? ".cross" : "";
 function matchBox(r) {
-  const stop = r.blockers[0] || r.warnings[0], years = partOf(r, "Experience");
+  const visa = t => t.startsWith("It doesn't sponsor visas"), stop = [...r.blockers, ...r.warnings].find(t => !visa(t)), years = partOf(r, "Experience");
   return h("div.match" + (r.fit ? "." + r.fit : ".unrated"), null, r.fit ? pill(r.score, "%", fits[r.fit], r.fit) : h("div", null, h("b", null, "Not rated"), h("p", null, r.visa == null ? "Its posting hasn't been read yet." : "The posting says too little to judge.")), h("ul", null,
-    stop && h("li" + (r.blockers.length ? ".cross" : ""), {title: [...r.blockers, ...r.warnings].join("\n")}, h("span", null, stop.split(". ")[0])),
+    stop && h("li" + (r.blockers.includes(stop) ? ".cross" : ""), {title: [...r.blockers, ...r.warnings].join("\n")}, h("span", null, stop.split(". ")[0])),
     r.have.length + r.missing.length > 0 && h("li" + mark(partOf(r, "Skills")), {title: "The skills the posting names that are on your resumes."}, outOf(r)),
     !stop && years.score != null && h("li" + mark(years), null, years.note),
-    !stop && (r.visa === "yes" || !r.visa && ["yes", "likely"].includes(r.sponsor)) && h("li.tick", null, r.visa === "yes" ? "Can sponsor visas" : "H-1B sponsor likely")));
+    r.visa === "no" ? h("li.cross", {title: [...r.blockers, ...r.warnings].find(visa) || "The posting rules out sponsorship, or asks for citizenship or a clearance."}, h("span", null, "H-1B sponsorship", h("span.unseen", null, ": no")))
+      : (r.visa === "yes" || !r.visa && ["yes", "likely"].includes(r.sponsor)) && h("li.tick", {title: r.visa === "yes" ? "The posting says so." : "Going by the job list. The posting doesn't say."}, "H-1B sponsorship")));
 }
 // What's behind the number, shown in the card's place while you're on it.
 function whyBox(r, id) {
