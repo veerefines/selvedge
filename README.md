@@ -236,7 +236,7 @@ On a Mac, turning them on builds a small Selvedge app in `data`, so alerts carry
 
 You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
-A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. The percentage is sure of itself only when a posting names many skills: having 3 of 3 gives 80%, and 12 of 12 gives 93%. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
+A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. The percentage is sure of itself only when a posting names many skills: having 3 of 3 gives 80%, and 12 of 12 gives 93%. Point at a role's percentage to see what's behind it. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
 
 On Windows, it adds a task called Selvedge to the Task Scheduler, and sound and style are under Settings, System, Notifications.
 
