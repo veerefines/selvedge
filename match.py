@@ -19,7 +19,7 @@ COMMON = """Python|Java|JavaScript|TypeScript|C++|C#|C|Go|Rust|Scala|Kotlin|Swif
 |A/B testing|statistics|data structures|algorithms|compilers|observability|Prometheus|Grafana|Playwright|Selenium""".replace("\n", "").split("|")
 WORDS = {"C", "R", "Go", "Swift", "Spark", "Unity", "Ruby", "Rust", "Excel", "Flask", "Keras", "Git", "Rails", "REST", "Spring Boot"}  # also plain English
 SOFTWARE = re.compile(r"\b(software|swe|sde|engineer\w*|developer|ml|mle|ai|aiml|infrastructure|systems|data|security|research)\b", re.I)
-STRONG, PART = 0.6, 0.35
+STRONG, PART = 57, 38  # out of 100, see score()
 SHOWN = ("Type", "Where you work", "Pay", "Starts", "Experience", "Apply by")  # on a role's card
 
 # What a sentence says about visas. "US" stands for every way of writing it, and a sentence that fits none of these says nothing.
@@ -146,17 +146,22 @@ def _on(term, texts):
     return [b for b, body in _mine(texts)[0].items() if names(term, body) or has(term, body)]
 
 
+def score(have, asked):
+    """Out of 100. Every posting starts from half, and each skill it names moves it: having 3 of 3 says less than having 12 of 12, so it's 80 and not 100."""
+    return round(100 * (have + 1) / (asked + 2))
+
+
 def rate(role, own=None):
-    """{"fit": strong|part|weak|"" when there's too little to go on, "have", "missing", "base"} for a role that's been looked at.
+    """{"score" and "fit": strong|part|weak|"" when there's too little to go on, "have", "missing", "base"} for a role that's been looked at.
     own: the resumes, when rating many roles, so they're read from disk once."""
     terms, own = (role.get("look") or {}).get("asked", []), own or tuple(engine.bases().items())
     by_base = {b: [t for t in terms if b in _on(t, own)] for b, _ in own}
     have = [t for t in terms if any(t in own for own in by_base.values())]
     if len(terms) < 3:
-        return {"fit": "", "have": [], "missing": [], "base": ""}
-    share, most = len(have) / len(terms), max(map(len, by_base.values()))
+        return {"fit": "", "score": None, "have": [], "missing": [], "base": ""}
+    points, most = score(len(have), len(terms)), max(map(len, by_base.values()))
     closest = [b for b, own in by_base.items() if len(own) == most]
-    return {"fit": "strong" if share >= STRONG else "part" if share >= PART else "weak", "have": have,
+    return {"fit": "strong" if points >= STRONG else "part" if points >= PART else "weak", "score": points, "have": have,
             "missing": [t for t in terms if t not in have], "base": closest[0] if len(closest) == 1 else ""}
 
 

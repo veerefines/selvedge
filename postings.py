@@ -321,6 +321,17 @@ def _html(url):
         return data.decode(res.headers.get_content_charset() or "utf-8", "replace")
 
 
+def picture(url):
+    """An image from a public page, as it is. A big one isn't a logo."""
+    _check_public(url)
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "image/*", "Accept-Encoding": "identity"})
+    with urllib.request.build_opener(_Redirects, _Http, _Https, urllib.request.ProxyHandler({})).open(req, timeout=10) as res:
+        data = res.read(1_000_001)
+        if len(data) > 1_000_000:
+            raise ValueError("too big for a logo")
+        return data
+
+
 def _words_of(value):
     """Text from a schema.org value, which can be a string, an object or a list of either."""
     if isinstance(value, list):

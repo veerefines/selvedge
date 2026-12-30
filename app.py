@@ -34,6 +34,7 @@ import details
 import engine
 import importer
 import logins
+import logos
 import match
 import postings
 import store
@@ -98,7 +99,8 @@ def only_our_frames(response):
     """Only this page and the browser extension may show Selvedge inside theirs, so no website can trick a click out of it.
     The extension's panel sits in the page you're on, and a browser checks every page around a frame. So with its key, that's allowed too."""
     panel = secrets.compare_digest(request.args.get("panel", "").encode(), PANEL.encode())
-    response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {EXTENSION}{' https:' if panel else ''}"
+    if "Content-Security-Policy" not in response.headers:
+        response.headers["Content-Security-Policy"] = f"frame-ancestors 'self' {EXTENSION}{' https:' if panel else ''}"
     return response
 
 
@@ -841,13 +843,68 @@ def state():
                    jobs=[{**j, "final": final(j["id"]) is not None, "applied": applied(j["id"]), "stage": (application(j["id"]) or {}).get("stage", "")} for j in summaries()])
 
 
+def company_links():
+    """{company: links to its jobs}, for every role, job and application here."""
+    out = {}
+    for r in read(DATA / "openings.json", {"roles": []})["roles"]:
+        if ": " in r["title"]:
+            out.setdefault(r["title"].split(": ")[0], []).extend(filter(None, (r.get("page"), r["url"])))
+    for a in [*summaries(), *every_application((read(DATA / "applications.json") or {}).get("rows", []))]:
+        out.setdefault(a["company"], []).extend(filter(None, (a.get("url"), a.get("apply_url"))))
+    out.pop("", None)
+    return out
+
+
+def named(title, known):
+    """(company, role) from a list's title. Most say "Company: Role". The newsletter writes "Reddit Software Engineering Internship", so there a company that's known from elsewhere is looked for. known: {logos.key: name}."""
+    company, colon, role = title.partition(": ")
+    if colon and 1 < len(company) <= 60:
+        return known.get(logos.key(company), company), role
+    words = title.split()
+    return next(((known[k], " ".join(words[n:])) for n in range(min(5, len(words) - 1), 0, -1) if (k := logos.key(" ".join(words[:n]))) in known), ("", title))
+
+
+def my_years(saved):
+    """Years of experience: what you wrote under Answers, or from the first job there to the last. None if neither says."""
+    if said := re.search(r"\d+(?:\.\d+)?", saved.get("values", {}).get("years", "")):
+        return float(said[0])
+    when = lambda text: (int(m[2]) + int(m[1]) / 12) if (m := re.search(r"\b(\d{1,2})/(\d{4})\b", text)) else None
+    today = date.today()
+    spans = [(when(j.get("from", "")), when(j.get("to", "")) or today.year + today.month / 12) for j in saved.get("jobs", [])]
+    spans = [s for s in spans if s[0]]
+    return round(max(b for _, b in spans) - min(a for a, _ in spans), 1) if spans else None
+
+
+@app.post("/api/logos")
+def find_logos():
+    """{"companies": [...]} to {company: its logo's address, "" if there isn't one, null while it's looked for}. Only for companies with a job here, from that job's own page."""
+    links = {}
+    for company, urls in company_links().items():
+        links.setdefault(logos.key(company), []).extend(urls)
+    asked = [c for c in request.json.get("companies", []) if isinstance(c, str)][:300]
+    return jsonify(logos=logos.have({c: links.get(logos.key(c), []) for c in asked}))
+
+
+@app.get("/api/logo/<name>")
+def show_logo(name):
+    path = logos.DIR / name
+    if name != logos.key(name) or not path.is_file() or not path.stat().st_size:
+        abort(404)
+    data = path.read_bytes()
+    res = app.response_class(data, mimetype=logos.kind(data) or "application/octet-stream")
+    # It came from a website, and an SVG can hold a script. Opened by itself, it may do nothing. And no other site may load it, or it could tell which companies are here.
+    res.headers.update({"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "same-origin", "Cache-Control": "private, max-age=604800"})
+    return res
+
+
 @app.get("/api/openings")
 def openings():
     """Roles found by watch.py, rated against the resumes as they are now."""
     kept, own = read(DATA / "openings.json", {"roles": [], "checked": ""}), tuple(engine.bases().items())
-    done = CHECKING and CHECKING.poll()
+    done, known = CHECKING and CHECKING.poll(), {logos.key(c): c for c in reversed(company_links())}  # as the lists write it, if they do
     return jsonify(checked=kept.get("checked", ""), checking=bool(CHECKING) and done is None, failed=bool(done), prefs={"only": "", "never": "", "all": False, **read(DATA / "role_alerts.json", {})},
-                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, "place": (r.get("look") or {}).get("place", ""), "visa": (r.get("look") or {}).get("visa"), "facts": (r.get("look") or {}).get("facts", {}), "sponsor": r.get("sponsor", ""), "page": r.get("page", ""), "list": r.get("list") or "Direct Consideration", **match.rate(r, own)}
+                   years=my_years(read(DATA / "answers.json", {})),
+                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, **dict(zip(("company", "role"), named(r["title"], known))), "place": (r.get("look") or {}).get("place", ""), "visa": (r.get("look") or {}).get("visa"), "facts": (r.get("look") or {}).get("facts", {}), "sponsor": r.get("sponsor", ""), "page": r.get("page", ""), "list": r.get("list") or "Direct Consideration", **match.rate(r, own)}
                           for r in match.once(kept["roles"])])
 
 

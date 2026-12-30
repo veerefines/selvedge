@@ -31,6 +31,7 @@ import backup
 import engine as e
 import importer
 import logins
+import logos
 import match
 import postings
 import store
@@ -409,11 +410,55 @@ class Web(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        for name, value in (("DATA", self.tmp / "data"), ("EXPORT", self.tmp / "export")):
-            p = mock.patch.object(app, name, value)
+        for module, name, value in ((app, "DATA", self.tmp / "data"), (app, "EXPORT", self.tmp / "export"), (logos, "DIR", self.tmp / "data" / "logos")):
+            p = mock.patch.object(module, name, value)
             p.start()
             self.addCleanup(p.stop)
         self.web = app.app.test_client()
+
+    def test_logos_come_from_the_employers_own_pages(self):
+        """The right company's picture or none, and a picture from the web can't run anything here."""
+        self.assertEqual({logos.key(n) for n in ("NVIDIA", "Nvidia, Inc.", "nvidia corp")}, {"nvidia"})
+        self.assertNotIn("/", logos.key("../../etc/passwd"))
+        png, other = b"\x89PNG" + b"a" * 200, b"\x89PNG" + b"b" * 200
+        self.assertEqual([logos.kind(d) for d in (png, b"<!-- x --><svg xmlns='x'>", b"<html>no</html>")], ["image/png", "image/svg+xml", ""])
+        shared = '<meta property="og:image" content="https://cdn.example/%s/a.png">'
+        self.assertEqual(logos.on_page(shared % "logos", "https://boards.greenhouse.io/acme/jobs/1", "Acme"), ["https://cdn.example/logos/a.png"])
+        self.assertEqual(logos.on_page(shared % "photos", "https://boards.greenhouse.io/acme/jobs/1", "Acme"), [])
+        self.assertEqual(logos.on_page('<link rel="icon" href="https://app.jazz.co/i.png"><img class="logo" src="/l.svg">', "https://acme.example/", "Acme")[0], "https://acme.example/l.svg")
+        self.assertEqual(logos.on_page('<img src="https://jazz.example/logo.png"><img src="https://s3.example/customer_1/logos/a.png">', "https://acme.applytojob.com/apply/1", "Acme"), ["https://s3.example/customer_1/logos/a.png"])
+        self.assertEqual(logos.workday("https://acme.wd5.myworkdayjobs.com/en-US/Jobs/job/x"), "https://acme.wd5.myworkdayjobs.com/Jobs/assets/logo")
+        self.assertEqual(logos.workday("https://evil.example/myworkdayjobs.com/x"), "")
+        page, pages = "https://careers.acme.example/1", {"https://www.acme.example/": '<img src="/logo.png">', "https://careers.acme.example/1": '<img src="/logo.png">'}
+        with mock.patch.object(postings, "_html", side_effect=lambda u: pages.get(u, "")), mock.patch.object(postings, "picture", side_effect=lambda u: png if "www." in u else other):
+            self.assertEqual(logos.find("Acme", [page]), png)  # its main site goes first
+            logos._keep("Acme", [page])
+            self.assertEqual(logos.find("Zeta", [page]), other)  # the same picture for two employers isn't a logo
+        with mock.patch.object(postings, "_html", side_effect=urllib.error.URLError("down")), self.assertRaises(logos.Later):
+            logos.find("Acme", [page])  # so it's asked again soon, not in two weeks
+        svg = b"<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>"
+        (logos.DIR / "acme").write_bytes(svg)
+        (logos.DIR / "none").write_bytes(b"")
+        (app.DATA / "secret").write_text("x")
+        res = self.web.get("/api/logo/acme", headers={"Host": "127.0.0.1:5050"})
+        self.assertEqual((res.data, res.mimetype, res.headers["X-Content-Type-Options"]), (svg, "image/svg+xml", "nosniff"))
+        self.assertIn("sandbox", res.headers["Content-Security-Policy"])
+        self.assertEqual(res.headers["Cross-Origin-Resource-Policy"], "same-origin")
+        for name in ("none", "nobody", "..%2Fsecret", "acme.1.part"):
+            self.assertEqual(self.web.get("/api/logo/" + name, headers={"Host": "127.0.0.1:5050"}).status_code, 404)
+        app.write(app.DATA / "openings.json", {"roles": [{"title": "Acme: Intern", "url": page}, {"title": "Zeta: Intern", "url": page}]})
+        with mock.patch.object(logos.POOL, "submit") as look:
+            got = self.post("/api/logos", {"companies": ["ACME Inc", "Zeta", "Zeta", "Nobody", 5]}).json["logos"]
+        self.assertTrue(got["ACME Inc"].startswith("/api/logo/acme?v="))
+        self.assertEqual((got["Zeta"], got["Nobody"], look.call_count), (None, "", 1))  # a company with no job here isn't looked up
+        logos.WAITING.clear()
+
+    def test_companies_and_years_are_read_from_what_is_there(self):
+        known = {"reddit": "Reddit", "jane-street": "Jane Street"}
+        self.assertEqual([app.named(t, known) for t in ("REDDIT: SWE: Ads", "Reddit SWE Intern", "Jane Street Trading Intern", "Mystery SWE Intern", "Reddit")],
+                         [("Reddit", "SWE: Ads"), ("Reddit", "SWE Intern"), ("Jane Street", "Trading Intern"), ("", "Mystery SWE Intern"), ("", "Reddit")])
+        jobs = [{"from": "01/2023", "to": "06/2024"}, {"from": "06/2024", "to": "01/2026"}]
+        self.assertEqual([app.my_years(s) for s in ({"jobs": jobs}, {"jobs": jobs, "values": {"years": "2.5 years"}}, {"jobs": [{"from": "", "to": ""}]}, {})], [3.0, 2.5, None, None])
 
     def post(self, path, body, **headers):
         return self.web.post(path, json=body, headers={"Host": "127.0.0.1:5050", **headers})
@@ -920,7 +965,7 @@ class Web(unittest.TestCase):
 
         def wait(ready):
             for _ in range(150):
-                with contextlib.suppress(OSError):
+                with contextlib.suppress(OSError, http.client.HTTPException):  # it may stop halfway through an answer
                     if ready(ask("/api/state")):
                         return True
                 time.sleep(0.2)
@@ -2039,6 +2084,7 @@ class Jobs(unittest.TestCase):
         role = lambda *asked, title="Acme SWE Intern": {"title": title, "note": "In Boston.", "url": "u", "look": {"asked": list(asked), "place": ""}}
         good, part, bad, few = role("Python", "Go", "Kafka"), role("Python", "Go", "Rust", "Scala"), role("Rust", "Scala", "CUDA"), role("Python")
         self.assertEqual([match.rate(r)["fit"] for r in (good, part, bad, few)], ["strong", "part", "weak", ""])
+        self.assertEqual([match.score(*n) for n in ((3, 3), (12, 12), (2, 4), (0, 3))], [80, 93, 50, 20])  # more skills named, surer number
         self.assertEqual((match.rate(part)["have"], match.rate(part)["missing"]), (["Python", "Go"], ["Rust", "Scala"]))
         want = lambda r, **prefs: match.wanted(r, match.rate(r), prefs)
         self.assertEqual([want(good), want(bad), want(few), want(role(title="Acme Chef"))], [True, False, True, False])
