@@ -462,12 +462,23 @@ class Web(unittest.TestCase):
         self.assertEqual((got["Zeta"], got["Nobody"], look.call_count), (None, "", 1))  # a company with no job here isn't looked up
         logos.WAITING.clear()
 
+    def test_a_job_scores_the_same_wherever_it_is_opened(self):
+        text = "About the job\nBuild things that last.\nRequirements\n- Python, Go and Kafka\n- Pursuing a bachelor's degree in Computer Science\n" + "We care about careful work. " * 20
+        page = {"title": "Backend Intern", "text": text, "why": "", "exact": {"company": "Acme", "role": "Backend Intern", "description": text}}
+        url = "https://jobs.example.com/roles/1"
+        with mock.patch.object(store, "FILE", self.tmp / "same.db"), mock.patch.object(postings, "page", return_value=page):
+            listed = match.rate({"title": "Acme: Backend Intern", "look": match.look({"url": url, "title": "Acme: Backend Intern"})}, me=match.person(app.read(app.DATA / "answers.json", {})))
+            opened = self.post("/api/posting", {"url": url, "title": "Acme: Backend Intern"}).json["skills"]
+            glanced = self.post("/api/glance", {"url": url, "text": text, "given": {"company": "Acme", "role": "Backend Intern"}, "kind": "posting"}).json["skills"]
+        self.assertEqual(listed["score"], opened["score"])
+        self.assertEqual(listed["parts"], glanced["parts"])
+
     def test_companies_and_years_are_read_from_what_is_there(self):
         known = {"reddit": "Reddit", "jane-street": "Jane Street"}
         self.assertEqual([app.named(t, known) for t in ("REDDIT: SWE: Ads", "Reddit SWE Intern", "Jane Street Trading Intern", "Mystery SWE Intern", "Reddit")],
                          [("Reddit", "SWE: Ads"), ("Reddit", "SWE Intern"), ("Jane Street", "Trading Intern"), ("", "Mystery SWE Intern"), ("", "Reddit")])
         jobs = [{"from": "01/2023", "to": "06/2024"}, {"from": "06/2024", "to": "01/2026"}]
-        self.assertEqual([app.my_years(s) for s in ({"jobs": jobs}, {"jobs": jobs, "values": {"years": "2.5 years"}}, {"jobs": [{"from": "", "to": ""}]}, {})], [3.0, 2.5, None, None])
+        self.assertEqual([match.years(s) for s in ({"jobs": jobs}, {"jobs": jobs, "values": {"years": "2.5 years"}}, {"jobs": [{"from": "", "to": ""}]}, {})], [3.0, 2.5, None, None])
 
     def post(self, path, body, **headers):
         return self.web.post(path, json=body, headers={"Host": "127.0.0.1:5050", **headers})
@@ -2202,7 +2213,63 @@ class Jobs(unittest.TestCase):
             ping.assert_called_once_with("1 new role for you", "Acme SWE Intern")  # unreadable, so its title decides
             self.assertEqual(app.read(watch.STORE)["roles"][0], {
                 "title": "Acme SWE Intern", "note": "Cohort: Summer 2027", "url": "https://acme.example/1?a=1&b=2",
-                "issue": f"{watch.SITE}/p/7", "date": "2026-12-08", "look": {"asked": [], "place": ""}})
+                "issue": f"{watch.SITE}/p/7", "date": "2026-12-08", "look": {**match.reading("", "SWE Intern"), "place": ""}})
+
+    def test_a_match_is_judged_on_more_than_skills(self):
+        """An invented student, on the sample resumes, which show Python, Go and Kafka in work."""
+        today = match.date.today()
+        me = match.person({"values": {"sponsorship": "Yes", "years": "2"}, "schools": [{"degree": "Bachelor of Science", "major": "Computer Science", "to": f"05/{today.year - 2}"}, {"degree": "Master of Science", "major": "Computer Science", "to": f"05/{today.year + 2}"}]})
+        def rate(text, title="Backend Engineer Intern", me=me):
+            return match.rate({"title": title, "look": match.reading(text, title)}, me=me)
+        asks = "Requirements\n- Python, Go and Kafka\n- Pursuing a bachelor's degree in Computer Science\n"
+        good = rate(asks)
+        self.assertEqual((good["fit"], good["blockers"], good["score"]), ("strong", [], sum(p["points"] for p in good["parts"])))
+        self.assertEqual([p["score"] for p in good["parts"]][2:], [100, 100])  # a master's covers a bachelor's
+        # What rules someone out isn't averaged away by good skills.
+        for more, why in ((f"- Graduating between May {today.year + 5} and June {today.year + 6}", "graduating"), ("- Must be a U.S. citizen", "citizen"), ("- We do not accept candidates on OPT or CPT.", "visa"), ("- 9+ years of experience in software", "9 years")):
+            got = rate(asks + more)
+            self.assertEqual((got["fit"], len(got["blockers"])), ("weak", 1), more)
+            self.assertIn(why, got["blockers"][0])
+        self.assertIn("internship", rate(asks, "Backend Engineer")["blockers"][0])
+        listed = {"title": "Acme: AI Resident", "note": "Internship, Summer 2027. Boston", "look": match.reading(asks, "AI Resident")}
+        self.assertEqual(match.rate(listed, me=me)["blockers"], [])  # the list says it's one
+        self.assertIsNone(match.wants("You will be part of a team.")["degree"])  # "be" isn't a B.E.
+        self.assertEqual(match.person({"schools": [{"degree": "Diploma", "to": "05/2028"}, {"degree": "B.Tech"}]})["graduates"], 2028 * 12 + 5)
+        self.assertEqual(rate(asks, "Backend Engineer", me={})["blockers"], [])  # nothing in Answers, so nothing is held against anyone
+        self.assertEqual(rate(asks + "- Must be a U.S. citizen", me={**me, "sponsor": False})["blockers"], [])
+        phd = rate("Requirements\n- Python, Go and Kafka\n- Pursuing a PhD in Computer Science")
+        self.assertEqual((phd["fit"], phd["blockers"]), ("weak", ["It asks for a PhD"]))
+        self.assertEqual(rate("Requirements\n- Python, Go and Kafka\n- Pursuing a BS, MS or PhD in Computer Science")["fit"], "strong")
+        # For an internship, no sponsorship is a question to ask, not the end of it.
+        no = rate(asks + "- We do not offer visa sponsorship.")
+        self.assertEqual((no["fit"], no["blockers"], len(no["warnings"])), ("part", [], 1))
+        # Work outside software isn't a good match, whatever tools it names.
+        self.assertEqual(rate(asks, "Territory Sales Intern - Software")["fit"], "weak")
+
+    def test_skills_count_the_way_a_posting_means_them(self):
+        needs = lambda text: sorted((w, sorted(ts)) for w, ts in match.wants(text)["needs"])
+        self.assertEqual(needs("Requirements\n- One of Python, Java or Rust\n- Kafka and Go\nNice to have\n- Docker"), [(1, ["Docker"]), (3, ["Go"]), (3, ["Java", "Python", "Rust"]), (3, ["Kafka"])])
+        own = tuple(e.bases().items())
+        score = lambda *needs: match._skills(needs, own)[0]
+        self.assertEqual(score((3, ["Python"]), (3, ["Go"])), score((3, ["Python"]), (3, ["Go", "Rust", "Scala"])))  # any one of a list will do
+        self.assertGreater(score((3, ["Python"]), (1, ["Rust"])), score((1, ["Python"]), (3, ["Rust"])))  # required counts for more
+        self.assertGreater(score((3, ["Python"]), (3, ["Go"])), score((3, ["Python"]), (3, ["Rust"])))  # having one never lowers it
+        read = lambda s: (w := match.wants("Requirements\n- " + s, "Engineer"))["years"], lambda s: match.wants("Requirements\n- " + s)["window"]
+        self.assertEqual([read[0](s) for s in ("2-4 years of experience", "Two years of software experience", "0–1 years of experience", "Preferred: 5+ years of experience", "75 years of operating experience")], [2, 2, 0, None, None])
+        at = lambda y, m: y * 12 + m
+        self.assertEqual([read[1](s) for s in ("Graduating between December 2027 and June 2028", "Graduation date between January and December 2027", "Graduating Dec 2027 or later", "An undergraduate program for Fall 2027", "Our graduate programmes for 2027")],
+                         [(at(2027, 12), at(2028, 6)), (at(2027, 1), at(2027, 12)), (at(2027, 12), None), None, None])
+
+    def test_an_older_look_is_kept_until_the_posting_is_read_again(self):
+        old, r = {"asked": ["Python"], "place": "Boston"}, {"title": "Acme: SWE Intern", "note": "", "url": "u", "look": {"asked": ["Python"], "place": "Boston"}}
+        with mock.patch.object(match.postings, "page", return_value={"title": "", "text": "", "why": "busy"}):
+            for left in (old, old, {**old, "v": match.VERSION}):
+                watch.look(r)
+                self.assertEqual(r["look"], left)
+        with mock.patch.object(match.postings, "page", return_value={"title": "", "text": "Sign in", "why": "blocked"}):
+            r["look"] = old
+            watch.look(r)
+            self.assertEqual(r["look"], {**old, "v": match.VERSION})
 
     def test_new_roles_are_rated_by_the_skills_they_name(self):
         """Uses the sample resumes, which list Python, Go and Kafka but not Rust or Scala."""
@@ -2210,19 +2277,18 @@ class Jobs(unittest.TestCase):
         self.assertEqual(sorted(found), ["Go", "Kafka", "Python", "Rust"])
         self.assertEqual(match.asked("Go the extra mile, excel at work, and spark ideas for the rest of us."), [])
         role = lambda *asked, title="Acme SWE Intern": {"title": title, "note": "In Boston.", "url": "u", "look": {"asked": list(asked), "place": ""}}
-        good, part, bad, few = role("Python", "Go", "Kafka"), role("Python", "Go", "Rust", "Scala"), role("Rust", "Scala", "CUDA"), role("Python")
+        good, part, bad, few = role("Python", "Go", "Kafka"), role("Python", "Go", "Kafka", "Rust", "Scala", title="Acme: SWE Intern"), role("Rust", "Scala", "CUDA", title="Acme: Sales Intern"), role("Python")
         self.assertEqual([match.rate(r)["fit"] for r in (good, part, bad, few)], ["strong", "part", "weak", ""])
-        self.assertEqual([match.score(*n) for n in ((3, 3), (12, 12), (2, 4), (0, 3))], [80, 93, 50, 20])  # more skills named, surer number
-        self.assertEqual((match.rate(part)["have"], match.rate(part)["missing"]), (["Python", "Go"], ["Rust", "Scala"]))
+        self.assertEqual((match.rate(part)["have"], match.rate(part)["missing"]), (["Python", "Go", "Kafka"], ["Rust", "Scala"]))
         two = (("Web", TEX.replace("Kafka", "Rust")), ("Data", TEX.replace("Kafka", "Scala and CUDA")))  # one has what the other lacks
-        self.assertEqual([match.rate(role("Rust", "Scala", "CUDA"), two)[k] for k in ("score", "closest", "base")], [match.score(3, 3), 67, "Data"])
+        self.assertEqual([match.rate(role("Rust", "Scala", "CUDA"), two)[k] for k in ("closest", "base")], [67, "Data"])
         want = lambda r, **prefs: match.wanted(r, match.rate(r), prefs)
         self.assertEqual([want(good), want(bad), want(few), want(role(title="Acme Chef"))], [True, False, True, False])
         self.assertEqual([want(bad, all=True), want(good, never="acme"), want(good, only="Boston, Remote"), want(good, only="Austin")], [True, False, True, False])
         # A busy site is tried again later; anything else is settled.
         with mock.patch.object(match.postings, "page", return_value={"title": "", "text": "", "why": "busy"}):
             r = {"title": "t", "note": "", "url": "u"}
-            for left in (None, None, {"asked": [], "place": ""}):
+            for left in (None, None, {"asked": [], "place": "", "v": match.VERSION}):
                 watch.look(r)
                 self.assertEqual(r["look"], left)
 
@@ -2485,13 +2551,13 @@ while more := os.read(3, 65536):
             rows.append({**job, "title": "Backend Intern", "url": "https://acme.com/jobs/9"})
             watch.check_lists(now + timedelta(minutes=30))
             self.assertEqual(watch.get.call_count, len(watch.LISTS))  # not again so soon
-            with mock.patch.object(match, "rate", return_value={"fit": "strong", "have": ["Go"], "missing": []}):
+            with mock.patch.object(match, "rate", return_value={"fit": "strong", "score": 88, "have": ["Go"], "missing": []}):
                 watch.announce()
                 self.assertEqual(pings, [])  # nothing from the first read
                 watch.check_lists(now + timedelta(hours=3))
                 watch.announce()
                 watch.announce()
-                self.assertEqual(pings, [("1 new role for you", "Acme: Backend Intern (1 of 1 skills)")])
+                self.assertEqual(pings, [("1 new role for you", "Acme: Backend Intern (88% match)")])
                 # More than fit in one go, after a night asleep: the rest ping once they've been looked at, even if the lists are read again first.
                 rows += [{**job, "title": f"Intern {n}", "url": f"https://acme.com/jobs/{100 + n}"} for n in range(45)]
                 watch.check_lists(now + timedelta(hours=4, minutes=30))

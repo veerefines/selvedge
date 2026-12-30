@@ -49,10 +49,10 @@ Ask an AI to tailor your resume and it may well add skills you don't have. In Se
 
 ## Find roles that fit
 
-<img src="docs/roles.png" alt="New roles, each with its pay, place and skills. Pointing at a match percentage shows what's behind it" width="100%">
+<img src="docs/roles.png" alt="New roles, each with its pay, place and skills. Pointing at a match percentage shows the four parts behind it" width="100%">
 
 - **Fresh listings.** Software internships and new grad roles in the US from the [SimplifyJobs](https://github.com/SimplifyJobs/Summer2027-Internships), [SpeedyApply](https://github.com/speedyapply/2027-SWE-College-Jobs) and [SWE Job Lists](https://swejoblists.com) lists, and from the directconsideration.com newsletter.
-- **A match you can check.** Each role is rated by how many of the skills it names are on your resumes. Point at the percentage to see why. This uses none of your Claude plan.
+- **A match you can check.** Each role is judged on skills, kind of work, experience and education, and on anything that rules you out. Point at the percentage to see why, or [read how it's worked out](#how-a-match-is-worked-out). This uses none of your Claude plan.
 - **The details up front.** Pay, work mode, dates and visa rules, with the full posting in sections.
 - **Your own view.** Filter by kind, place, date or visa rules, or group by company to see every opening it has. Save the ones you like and hide the rest.
 - **Alerts** on a Mac or Windows when a role that fits you opens, and before an assessment is due or an interview comes up.
@@ -60,6 +60,24 @@ Ask an AI to tailor your resume and it may well add skills you don't have. In Se
 Found one elsewhere? Paste its link, or the whole description:
 
 <img src="docs/start.png" alt="The home page: a box for a job link, new roles that fit you, and jobs to pick up where you left off" width="100%">
+
+### How a match is worked out
+
+The percentage is a sum you can check, read the way someone screening applications would read you. **Details** on any role shows it line by line.
+
+| Part | Out of | What it looks at |
+|---|---|---|
+| **Skills** | 50 | Required skills count three times as much as nice-to-haves. One you've used in a job or project counts in full, and one that's only listed counts half. For "Python, Java or Go", any one will do |
+| **Kind of work** | 20 | How close the job title is to the work you've done. Back end is close to full stack, and sales is close to neither |
+| **Experience** | 15 | The fewest years it accepts against yours. Internships are for students |
+| **Education** | 15 | Degree, field and graduation date |
+
+- **Some things rule you out,** whatever your skills: a graduation date outside the range, a PhD, far more years than you have, citizenship or clearance when you need a visa, or a job that isn't an internship more than a year before you graduate. Then the score is halved and the reason comes first.
+- **What nobody mentions counts half,** so a vague posting can't come out on top. In the same way, a short list of skills is pulled towards the middle, since 2 of 2 says less than 12 of 12.
+- **An open question holds the score at 69,** just under a strong match: too few skills to go by, or an internship that doesn't sponsor visas, where student work permission may be enough.
+- **70% and up is a strong match,** and 55% and up a partial one.
+
+It's plain code, so it's quick, gives the same answer every time, and uses none of your Claude plan. It goes by your resumes and what you fill in under **Answers**: your education, jobs and whether you need sponsorship. It helps you choose where to spend your time. It can't tell your chances of an interview.
 
 ## Tailor your resume
 
@@ -222,7 +240,7 @@ They're `.tex` files in `BASE Resumes`, a folder Git ignores, so you can also ed
 2. Choose **Load unpacked** and pick the `extension` folder here.
 3. Pin Selvedge from the puzzle piece in the toolbar.
 
-On a job page, Selvedge's small logo appears at the edge of the window. Click it to open the panel. It lies over the right side of the page, stays open from page to page, and comes along to tabs you open from there. The logo makes way while the panel is open, and comes back when you close it with the arrow at the top. A few pages don't let anything open on them, and Selvedge says so there. It shows the company, the role and how many of the skills the posting names are on your resumes, or the resume's score once you've tailored one.
+On a job page, Selvedge's small logo appears at the edge of the window. Click it to open the panel. It lies over the right side of the page, stays open from page to page, and comes along to tabs you open from there. The logo makes way while the panel is open, and comes back when you close it with the arrow at the top. A few pages don't let anything open on them, and Selvedge says so there. It shows the company, the role, how well it matches you and anything that rules you out, or the resume's score once you've tailored one.
 
 The yellow button is always the next step: **Start the application**, **Autofill**, **Create account**, **Save and continue**, **Submit application**. **Tailor my resume** works in the background, one job at a time, so you can go on with other applications. You get a notification when it's done on a Mac, and it's listed on Selvedge's first page. If a job looks like a poor fit it stops early and asks. Restarting Selvedge waits for it, but closing it loses what hasn't finished. To use only part of a posting, select it first.
 
@@ -321,7 +339,7 @@ On a Mac, turning them on builds a small Selvedge app in `data`, so alerts carry
 
 You hear about new roles that fit, and about dates in your [tracker](#track-every-application): two days before an assessment is due, the day before an interview, and again on the day. The tracker holds dates but not times, so check your invitation for the hour. These come between 8:00 and 22:00, and the tracker is read about once an hour.
 
-A role counts as fitting by the skills its posting names, compared with your resumes by plain code, so it uses none of your Claude plan. The percentage is sure of itself only when a posting names many skills: having 3 of 3 gives 80%, and 12 of 12 gives 93%. Point at a role's percentage to see what's behind it. Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
+Roles are rated as described in [How a match is worked out](#how-a-match-is-worked-out). Some postings can't be read, and those go by their title. The job lists are read every two hours and show the last two weeks. They add dozens of roles a day, so only strong matches from them notify you. Under **New roles** you can narrow it to certain words, block others, or ask to hear about everything.
 
 On Windows, it adds a task called Selvedge to the Task Scheduler, and sound and style are under Settings, System, Notifications.
 
