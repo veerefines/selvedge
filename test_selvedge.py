@@ -2081,6 +2081,7 @@ class Agent(unittest.TestCase):
         self.do("job", id=one["id"], do="remove")
         self.assertEqual(self.states()[0], "sending")
         self.assertEqual(self.say(one["ticket"], "check")["state"], "check")
+        self.assertEqual([j["tried"] for j in self.web.get("/api/agent", base_url=HERE).get_json()["jobs"]], [True, None, None])  # so Try again asks first
         self.assertEqual(self.say(one["ticket"], "sending")["state"], "check")
         two = self.do("next")["job"]  # the first is yours to look at, and the rest go on
         self.assertEqual(self.say(two["ticket"], "needs")["state"], "needs")
@@ -2564,7 +2565,7 @@ while more := os.read(3, 65536):
 
     def test_a_covered_panel_takes_no_presses(self):
         js = (Path(__file__).parent / "extension/panel.js").read_text()
-        guards = ["let covered = true", 'covered = true; $("app").style.pointerEvents = "none"', "if (m?.start && covered) return", "if ((m.fill || m.go) && covered) return"]
+        guards = ["let covered = true", 'covered = true; $("app").style.pointerEvents = "none"', "if (m?.start && !await inView()) { note(COVERED); return", "if ((m.fill || m.go) && !await inView()) return", "n < 120; n++) await rest(500); return !covered;"]
         self.assertEqual([g for g in guards if g not in js], [])
 
     def test_windows_notifications_show_text_as_text(self):

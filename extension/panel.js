@@ -60,7 +60,9 @@ async function connect() {
     $("app").src = `${APP}/?panel=${key}${prep && !await tellTab({ask: true}) ? prep : "#fill"}`;  // on a page that isn't about a job, the prep you're collecting for
   } catch { off(); }
 }
-addEventListener("message", e => {
+// The agent's window can go behind another at any moment. Then its next step waits up to a minute for it. Yours are refused at once, since you're there to see why.
+const inView = async () => { for (let n = 0; agent && covered && n < 120; n++) await rest(500); return !covered; };
+addEventListener("message", async e => {
   if (e.origin !== APP || e.source !== $("app").contentWindow) return;
   const m = e.data;
   if (m?.mode) { mode = m.mode; if (mode === "prep") chrome.storage.session.set({prep: m.at}); else chrome.storage.session.remove("prep"); return show(); }
@@ -70,12 +72,12 @@ addEventListener("message", e => {
   if (m?.relook) { page = null; return look(); }
   if (m?.adrift && agent) { agent.adrift = true; return chrome.storage.session.set({["agent" + mine]: agent}); }  // no form here yet, so if you open it in another tab, the job goes along
   if (m?.setting) return setting(m.setting).then(got => tell({filled: got, ask: m.ask}));
-  if (m?.start && covered) return note(COVERED);
+  if (m?.start && !await inView()) { note(COVERED); return tell({opening: ""}); }
   if (m?.start) return m.start === "posting" ? tailor(m.tab) : m.start === "apply" ? apply(m.tab, m.keep) : readForm(m.tab, {sure: true});
   const at = reads.get(m?.read);
   if (!m?.read) return;
   if (!at) return tell({ask: m.ask, ...m.go ? {went: {moved: false, errors: ["This form was read too long ago. Reload the page, then try again."]}} : {filled: []}});
-  if ((m.fill || m.go) && covered) return tell({ask: m.ask, sorry: COVERED});
+  if ((m.fill || m.go) && !await inView()) return tell({ask: m.ask, sorry: COVERED});
   if (m.fill) return fill(at, m.fill, m.account, m.ask);
   if (m.state) return state(at, m.ask);
   if (m.show) { const [n, id] = m.show.split("-"); if (at.docs[n]) inFrame(at.tab, at.docs[n], id => selvedge.show(id), +id).catch(() => {}); return; }
@@ -100,6 +102,7 @@ function read() {
   const img = !board && [...document.images].find(i => { const r = i.getBoundingClientRect(); return i.naturalWidth > 15 && r.width > 15 && r.height > 10 && r.top + scrollY < 500 && r.width < 500 && https(i.currentSrc || i.src) && /logo|brand/i.test([i.alt, i.className, i.id, i.src, i.parentElement.className].join()); });
   if (img) { given.logo = https(img.currentSrc || img.src); for (let e = img; e && !given.ground; e = e.parentElement) { const c = getComputedStyle(e).backgroundColor; if (!/, 0\)$|transparent/.test(c)) given.ground = c; } }
   else given.logo = https(given.logo) || (board || globalThis.selvedgeKnows?.() ? "" : https(document.querySelector('link[rel~="apple-touch-icon"], link[rel~="icon"]')?.getAttribute("href")));
+  given.heads = [...document.querySelectorAll("h1")].slice(0, 5).map(e => e.innerText.slice(0, 200)).join(" | ");
   return {url: location.href, title: document.title, given, known: !!globalThis.selvedgeKnows?.(), text: (chosen.length > 300 ? chosen : document.body.innerText).slice(0, 200000)};
 }
 const UNREAD = "This page can't be read. Browser pages, the Chrome Web Store and pages without https can't be. If it's a job page, reload it and try again.";
@@ -156,7 +159,7 @@ async function goOn() {
 const apply = during(async (tab, keep, hop = 0, was = "") => {
   // How to apply is asked on some sites, and that needs the next press, not more waiting.
   const asked = pressed => pressed && pressed !== "applyManually" && inTop(tab, () => !!document.querySelector('[data-automation-id="applyManually"]')?.offsetWidth).catch(() => false);
-  const stop = why => { note(why); tell({opening: ""}); };
+  const stop = why => { note(why); tell({opening: "", why}); };
   tell({opening: "Opening the application"});
   const opened = async (tries, pressed) => { for (; tries > 0; tries--) { await rest(200); if (await asked(pressed)) return false; if (["form", "create", "signIn"].includes((await tellTab({ask: true}))?.kind)) { await remember(); await readForm(tab); return true; } } };
   try {
@@ -164,10 +167,11 @@ const apply = during(async (tab, keep, hop = 0, was = "") => {
     for (; hop < 3; hop++) {
       await chrome.scripting.executeScript({target: {tabId: tab}, files: ["form.js"]});
       const at = await inTop(tab, () => location.href); await remember({kind: "apply", keep, hop: hop + 1, was: at});
-      let got = await inTop(tab, again => selvedge.apply(again), at === was);
-      for (let n = 0; agent && !got && n < 10; n++) { await rest(1000); got = await inTop(tab, again => selvedge.apply(again), at === was); }  // nobody's watching, so it waits for a button that's slow to appear
+      let got = await inTop(tab, (again, alone) => selvedge.apply(again, alone), at === was, !!agent);
+      for (let n = 0; agent && !got && n < 10; n++) { await rest(1000); got = await inTop(tab, (again, alone) => selvedge.apply(again, alone), at === was, true); }  // nobody's watching, so it waits for a button that's slow to appear
       was = at;
       if (!got) break;
+      if (got.many) { await remember(); return stop("There's more than one job with an Apply button on this page. Open the right one there."); }
       if (got.url) return void await chrome.tabs.update(tab, {url: got.url});  // goOn takes it from there
       if (await opened(hop ? 40 : 20, got.pressed)) return;
     }
