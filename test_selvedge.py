@@ -422,6 +422,15 @@ class Web(unittest.TestCase):
         self.assertNotIn("/", logos.key("../../etc/passwd"))
         png, other = b"\x89PNG" + b"a" * 200, b"\x89PNG" + b"b" * 200
         self.assertEqual([logos.kind(d) for d in (png, b"<!-- x --><svg xmlns='x'>", b"<html>no</html>")], ["image/png", "image/svg+xml", ""])
+        start = time.monotonic()  # pages and pictures made to be slow to read
+        self.assertEqual(logos.kind(b"<!---->" * 400 + b"x"), "")
+        for markup in ("<title" * 66000, "<meta og:site_name" * 22000, "<img " * 300000, ("<img " + "a" * 1990 + ">") * 750):
+            logos.on_page(markup, "https://acme.example/", "Acme")
+            with mock.patch.object(postings, "_html", return_value=markup):
+                self.assertEqual(logos._home("Acme"), ("", ""))
+        self.assertLess(time.monotonic() - start, 10)
+        with mock.patch.object(postings, "_html", return_value="<title>Home</title><meta property='og:site_name' content='Acme, Inc.'>"):
+            self.assertEqual(logos._home("Acme")[0], "https://www.acme.com/")
         shared = '<meta property="og:image" content="https://cdn.example/%s/a.png">'
         self.assertEqual(logos.on_page(shared % "logos", "https://boards.greenhouse.io/acme/jobs/1", "Acme"), ["https://cdn.example/logos/a.png"])
         self.assertEqual(logos.on_page(shared % "photos", "https://boards.greenhouse.io/acme/jobs/1", "Acme"), [])

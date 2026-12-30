@@ -43,17 +43,25 @@ def kind(data):
     """The type of a picture, from what's in it, or "" if it isn't one."""
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
-    return next((k for start, k in KINDS.items() if data.startswith(start)), "image/svg+xml" if re.match(rb"\s*(?:<\?xml[^>]*>\s*)?(?:<!--.*?-->\s*)*(?:<!DOCTYPE[^>]*>\s*)?<svg\b", data[:3000], re.S) else "")
+    head = data[:3000].lstrip()
+    while head.startswith((b"<?", b"<!")):  # what can come before an SVG begins; one pattern for all of it can take for ever
+        head = head.partition(b"-->" if head.startswith(b"<!--") else b">")[2].lstrip()
+    return next((k for start, k in KINDS.items() if data.startswith(start)), "image/svg+xml" if re.match(rb"<svg\b", head) else "")
+
+
+def _tags(markup, names):
+    """[(name, attributes)]. A tag stops at the next "<", so a page of unclosed ones is still read quickly."""
+    return [(m[1].lower(), _attributes(m[0])) for m in re.finditer(rf"<({names})\b[^<>]{{1,2000}}>", markup[:1_500_000], re.I)]
 
 
 def _attributes(tag):
-    return {k.lower(): html.unescape(a or b or c) for k, a, b, c in re.findall(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", tag)}
+    return {k.lower(): html.unescape(a or b or c) for k, a, b, c in re.findall(r"""(?<![\w:-])([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))""", tag)}
 
 
 def on_page(markup, url, company):
     """Links to what could be this employer's logo, likeliest first."""
     host, out = urlsplit(url).hostname or "", []
-    tags = [(t[1:5].lower().strip(), _attributes(t)) for t in re.findall(r"<(?:meta|img|link)\b[^>]{1,2000}>", markup[:1_500_000], re.I)]
+    tags = _tags(markup, "meta|img|link")
     if SHARED.search(host):
         out += [a.get("content", "") for t, a in tags if t == "meta" and "og:image" in (a.get("property"), a.get("name"))]
         if host.endswith("greenhouse.io"):
@@ -89,8 +97,9 @@ def _home(company):
         return "", ""
     url = f"https://www.{name.replace('-', '')}.com/"
     markup = postings._html(url)
-    title = " ".join(re.findall(r"<title[^>]*>([^<]{1,300})|<meta[^>]+og:site_name[^>]+content=[\"']([^\"']{1,100})", markup[:400_000], re.I)[0]) if "<title" in markup[:400_000].lower() else ""
-    return (url, markup) if f"-{name}-" in f"-{key(html.unescape(title))}-" else ("", "")
+    title = re.search(r"<title\b[^<>]{0,300}>([^<]{1,300})", markup[:400_000], re.I)
+    said = [html.unescape(title[1]) if title else "", *(a.get("content", "")[:100] for _, a in _tags(markup, "meta") if a.get("property") == "og:site_name")]
+    return (url, markup) if any(f"-{name}-" in f"-{key(s)}-" for s in said) else ("", "")
 
 
 def _main(host):
