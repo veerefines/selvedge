@@ -843,7 +843,7 @@ async function agentPage() {
         yours && j.held && queue.running && button("Leave it for later", () => act(j, "aside"), j))); };
   const drawBar = () => { const of = s => queue.jobs.filter(j => s.includes(j.state)), wait = of(["waiting"]).length, now = of(["doing", "sending"])[0], mine = of(["ready", "needs", "check"]), hold = mine.find(j => j.held), on = queue.running;
     const [title, said] = queue.trouble ? ["Stopped", queue.trouble] : !on ? wait ? ["Standing by", `${count(wait, "job")} ready to go.`] : mine.length ? ["Waiting for you", `${count(mine.length, "application")} ${mine.length === 1 ? "needs" : "need"} a look.`] : ["Standing by", "Add jobs from your matches to begin."] : hold ? [STANDS[hold.state], `${hold.role} at ${hold.company}. ${hold.why || ""}`] : now ? [`Applying to ${now.company}`, `${now.why || "Opening the job."} ${wait ? `${wait} more after this.` : ""}`] : queue.tailoring ? ["Tailoring a resume first", "This uses your Claude plan and takes a few minutes. The application opens after that."] : ["Getting the next one", ""];
-    bar.replaceChildren(h("p", {role: "status"}, h("span.live" + (on ? hold ? ".yours" : ".on" : mine.length && !wait ? ".yours" : ""), {"aria-hidden": "true"}), h("span", {style: "min-width:0"}, h("b", null, title), h("span.saying", null, said))), h("div.row", null, (now || hold) && h("button.ghost", {onclick: () => front(now || hold)}, "Show its window"),
+    bar.replaceChildren(h("p", {role: "status"}, h("span.live" + (on ? hold ? ".yours" : ".on" : mine.length && !wait ? ".yours" : ""), {"aria-hidden": "true"}), h("span", {style: "min-width:0"}, h("b", null, title), h("span.saying", null, said))), h("div.row", null, (now || hold) && h("button.ghost", {onclick: () => front(now || hold)}, "Show its tab"),
       on ? h("button.ghost", {onclick: () => go(false)}, "Pause") : h("button.gold", {disabled: !wait && !now, onclick: () => go(true)}, now ? "Go on" : "Start")));
   };
   const drawHow = () => how.replaceChildren(...Object.entries(HOW).map(([k, [name, what]]) => h("label.mode", null, h("input", {type: "radio", name: "mode", checked: queue.mode === k, onchange: () => send("set", {mode: k, ...(queue.running && {running: false})}).then(drawHow)}), h("b", null, name), h("span", null, what))),
@@ -859,7 +859,7 @@ async function agentPage() {
     drawBar(); if (gone) drawPicks(); };
   let drawn_ = false;
   main.className = "panel plain wide desk2";
-  main.replaceChildren(h("h1", null, "Agent"), h("p.quiet", null, "Add the jobs you want, and it works through their applications one after another, in a window of its own. Keep that window in view and the screen on."), bar, errors, how,
+  main.replaceChildren(h("h1", null, "Agent"), h("p.quiet", null, "Add the jobs you want, and it works through their applications one after another, each in a new tab beside this one. Keep that tab in front and the screen on."), bar, errors, how,
     h("div.agentdesk", null, h("section", null, head, h("div.pills.filters2", null, kind, where, posted, toggle(visa, "Hide no-sponsorship"), find), picks, foot), side));
   drawn_ = true; drawHow(); drawPicks(); drawQueue();
 }
@@ -2224,7 +2224,7 @@ async function agentLooks() {
     if (a.job.state !== "doing") return;
     if (!a.running) return await wait("Paused.");
     if (!a.right && nearby?.url) { if (rightJob(nearby, a.job)) a.right = true; else if (a.idle && Date.now() - a.idle > 12000) return await stop("needs", `This page doesn't look like ${a.job.role} at ${a.job.company}. The job may have moved or closed.`); else if (a.idle && Date.now() - (a.reread || a.idle) > 2500) { a.reread = Date.now(); parent.postMessage({relook: true}, EXTENSION); } }  // its text may have come since
-    if (document.hidden) { a.idle = a.opening = 0; return await wait("Waiting for its window. Keep it where you can see it, with the screen on."); }
+    if (document.hidden) { a.idle = a.opening = 0; return await wait("Waiting for you to go back to its tab. It only works while that tab is in front and the screen is on."); }
     if (!opening) a.opening = 0; else if (Date.now() - (a.opening ||= Date.now()) > 90000) { opening = ""; return await stop("needs", "The page didn't open. Choose Try again, or open it yourself."); }
     if (working || opening || now?.more || now?.adding) { a.idle = 0; return await wait(opening ? `${opening}.` : now?.adding || (now ? "Filling in the form." : "Opening the application.")); }
     a.idle ||= Date.now(); const still = Date.now() - a.idle, kind = now ? now.step?.kind : nearby?.kind, site = host(now?.url || nearby?.url || a.job.url);

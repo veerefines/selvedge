@@ -49,7 +49,7 @@ Here Claude suggested a keyword the job asks for. Nothing under that role says i
 | **Application kit** | A one-page cover letter PDF that matches your resume, and answers to the form's questions. Each drafted line shows its source, and anything nothing backs up is flagged. |
 | **Browser extension** | A small logo appears on job pages and opens Selvedge right beside them: the company, the role, how well it matches, and the form filled in from your answers. Resumes are tailored in the background. It also works on postings that need a sign-in. |
 | **Form filling** | Answer the usual application questions once. One press fills them in on each form, makes or signs in to the employer's account, and leaves sending to you. |
-| **Agent** | Pulls your best open roles, 10 at a time. Add the ones you want, and it works through their applications one after another in a window of its own. Supervised, it fills them in and you press Submit. Automated, it presses Submit too, when nothing's left for you. |
+| **Agent** | Pulls your best open roles, 10 at a time. Add the ones you want, and it works through their applications one after another, each in a new tab. Supervised, it fills them in and you press Submit. Automated, it presses Submit too, when nothing's left for you. |
 | **Interview prep** | Questions to expect, which of your own work answers each one, what to study, and what candidates report online, with links. |
 | **Versions** | Every PDF you build is kept. Mark the job as applied and the open one is recorded as the one you sent. |
 | **Applications** | Every job you mark as applied, plus any you add yourself, with its stage, dates, charts and what needs your attention. A Google Sheet is optional. |
@@ -174,7 +174,7 @@ Jobs are posted on thousands of sites, so Chrome will say the extension can read
 1. Fill in **Answers**, add your own resume, and load the browser extension. After an update, reload the extension at `chrome://extensions`.
 2. Open **Agent**. It shows your 10 best matches that you haven't applied to. Press **Add** on the ones you want, or **Add all**. **Show 10 others** brings the next ones.
 3. Choose how it works. **Supervised** fills in every page and stops at Submit, and the next job opens once you've sent it. **Automated** also presses Submit.
-4. Press **Start**. It opens a window of its own, a tab for each job. Keep that window where you can see it and the screen on. While it's fully covered, minimized, or the screen is locked, it waits. **Pause** stops it at once, and nothing goes on by itself after a restart.
+4. Press **Start**. Each job opens in a new tab beside Selvedge. Keep that tab in front and the screen on. While you're in another tab, the window is covered or minimized, or the screen is locked, it waits. **Pause** stops it at once, and nothing goes on by itself after a restart.
 
 On either setting it stops and tells you why when a job needs an account or a sign-in, a required question has no answer, an answer is a best guess you haven't seen before, there are terms to tick, the page checks that you're a person, a question looks for AI, your resume isn't attached, or the page isn't the job you added. On Automated it then goes on with the next one, and that job waits in the list.
 
