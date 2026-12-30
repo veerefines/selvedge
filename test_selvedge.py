@@ -1255,11 +1255,11 @@ class Web(unittest.TestCase):
             out = subprocess.run([postings._browser(), "--headless=new", "--disable-gpu", "--no-first-run", f"--user-data-dir={tmp}/profile", "--virtual-time-budget=20000", "--dump-dom", page.as_uri()],
                                  capture_output=True, text=True, timeout=60).stdout
         got = json.loads(html.unescape(re.search(r'<pre id="out">(.*?)</pre>', out, re.S)[1]))
-        self.assertEqual(got["asked"], [["First name", "text", []], ["Last name", "text", []], ["Country", "choice", ["Canada", "United States"]], ["Do you need sponsorship?", "choice", ["Yes", "No"]], ["Can you relocate?", "choice", ["Yes", "No"]],
+        self.assertEqual(got["asked"], [["Apply with a Resume", "file", []], ["First name", "text", []], ["Last name", "text", []], ["Country", "choice", ["Canada", "United States"]], ["Do you need sponsorship?", "choice", ["Yes", "No"]], ["Can you relocate?", "choice", ["Yes", "No"]],
                                         ["School", "choice", ["Example State", "Sample Tech"]], ["City", "search", []], ["Resume/CV", "file", []], ["I agree to the terms", "tick", []]])  # not the hidden or password ones
-        self.assertEqual((got["had"], got["required"], got["step"]), (["Last name"], ["First name", "Do you need sponsorship?"], {"kind": "send"}))
-        self.assertEqual(got["filled"], [True] * 7 + [False])
-        self.assertEqual(got["state"], [True] * 8 + [False])
+        self.assertEqual((got["had"], got["required"], got["step"]), (["Last name"], ["Apply with a Resume", "First name", "Do you need sponsorship?"], {"kind": "send"}))
+        self.assertEqual(got["filled"], [True] * 8 + [False])
+        self.assertEqual(got["state"], [True] * 9 + [False])  # the first resume too, though its page emptied the box
         self.assertEqual(got["page"], {"first": "Jo", "country": "us", "visa": "No", "move": "Yes", "school": "Sample Tech", "city": "Springfield, Ohio", "resume": "cv.pdf", "agree": False, "last": "Already here", "trap": "", "sent": 0})
         self.assertEqual(got["after"], {"before": False, "went": {"moved": True, "errors": []}, "thanks": True, "sent": 1, "wrong": 0})  # pressed once, and not the newsletter's button
 
@@ -1416,6 +1416,16 @@ class Web(unittest.TestCase):
             found = self.post("/api/autofill", {"fields": [{"id": "1", "type": "text", "label": "First name"}, {"id": "2", "type": "text", "label": "Are you a robot?"}, {"id": "3", "type": "text", "label": "Which fruit would a careful reader write here?"}]}).json["found"]
         self.assertEqual({f["id"]: f.get("yours") or f["value"] for f in found}, {"1": "Jo", "2": True, "3": True})
         self.assertNotIn("robot", json.dumps(asked.call_args.args[0]))
+
+    def test_a_form_is_rated_by_its_posting(self):
+        link = "https://hire.example.com/career/%s.action?clientId=8a7883d094b427e8&id="
+        look = match.reading("Requirements\n- Python, Go and Kafka", "Backend Intern")
+        app.write(app.DATA / "openings.json", {"roles": [{"title": f"Acme: {t}", "note": "Internship. Boston", "url": link % "Job" + i, "date": "2026-12-01", "look": look} for t, i in (("Data Intern", "8a78879e00001111"), ("Backend Intern", "8a78879e00002222"))]})
+        self.assertEqual([app.listed(link % "Submit" + i).get("title") for i in ("8a78879e00002222", "8a78879e00003333")], ["Acme: Backend Intern", None])
+        glance = lambda url, **k: self.post("/api/glance", {"url": url, "kind": "form", "text": "First Name * Are you a U.S. citizen? Must be a U.S. citizen. " * 9, "given": {}, **k}).json
+        got = glance(link % "Submit" + "8a78879e00002222")
+        self.assertEqual((got["skills"]["have"], got["skills"]["blockers"], got["facts"][0]), (["Python", "Go", "Kafka"], [], ["Type", "Internship"]))
+        self.assertEqual((glance("https://other.example.com/apply/9")["skills"]["fit"], glance("https://other.example.com/apply/9")["skills"]["blockers"]), ("", []))  # a form alone says nothing about its job
 
     def test_a_glance_at_a_job_never_asks_claude(self):
         text = "Build services in Python and SQL with Docker. We are unable to sponsor visas for this role."
