@@ -1,0 +1,24 @@
+<!doctype html>
+<!-- An application's first step and the ones after it, built like those on Oracle, BambooHR, Paylocity and Workable. test_selvedge.py opens it in Chrome with extension/form.js. -->
+<meta charset="utf-8">
+<div id="banner"></div>
+<main id="main"><h1>Get started</h1><form id="start" onsubmit="return false"><label for="mail">Email Address <span>*</span></label><input id="mail" type="text"><button type="button" id="go">Next ▸</button></form></main>
+<pre id="out"></pre>
+<script>
+const $ = id => document.getElementById(id), make = (tag, more, ...kids) => { const e = Object.assign(document.createElement(tag), more); e.append(...kids); return e; };
+$("banner").attachShadow({mode: "open"}).append(make("button", {textContent: "Yes"}));  // a cookie banner's button, straight inside its own shadow
+$("go").onclick = () => { history.pushState(null, "", "/hcmUI/CandidateExperience/en/sites/CX/job/2390/apply/section/1"); $("main").innerHTML = `<h2>About you</h2><form id="more" onsubmit="return false">
+  <div><label>Mobile Number</label><input id="cell"><div>For international numbers, start with a +</div></div>
+  <div><span id="g">Gender</span><button type="button" id="gender" aria-haspopup="listbox" aria-expanded="false" aria-label="Gender –Select–">–Select–</button></div><div id="menu" role="listbox"></div>
+  <div><label>State</label><div aria-haspopup="listbox" aria-expanded="false" aria-owns="states" id="wrap"><div class="single-value" id="shown">Select a state</div><input id="state" aria-autocomplete="list"></div></div><div id="states" role="list"></div>
+  <div><p>Can you work in our office in Springfield, Illinois?</p><ul role="radiogroup" aria-label="Can you work in our office in Springfield, Illinois?"><li><button type="button" role="radio" aria-checked="false">Can you work in our office in Springfield, Illinois? YES</button></li><li><button type="button" role="radio" aria-checked="false">Can you work in our office in Springfield, Illinois? NO</button></li></ul></div>
+  <a href="#" id="send">Submit Application</a></form>`;
+  // only the keyboard opens this one, and its choices are still fading in when it does
+  $("gender").onkeydown = e => { if (e.key !== "Enter") return; $("gender").setAttribute("aria-expanded", "true"); $("menu").replaceChildren(...["Male", "Female"].map(t => make("div", {role: "option", textContent: t, onclick: () => { $("gender").textContent = t; $("gender").setAttribute("aria-label", "Gender " + t); $("gender").setAttribute("aria-expanded", "false"); $("menu").replaceChildren(); }}))); };
+  document.onkeydown = e => { if (e.key === "Escape" && $("menu")) { $("gender").setAttribute("aria-expanded", "false"); $("menu").replaceChildren(); } };
+  const list = () => { $("wrap").setAttribute("aria-expanded", "true"); $("states").replaceChildren(...["Ohio", "Oregon"].filter(t => t.startsWith($("state").value)).map(t => make("div", {role: "listitem", textContent: t, onclick: () => { $("shown").textContent = t; $("state").value = ""; $("wrap").setAttribute("aria-expanded", "false"); }}))); };
+  $("state").onclick = $("state").oninput = list;
+  for (const b of document.querySelectorAll("[role=radio]")) b.onclick = () => { for (const x of document.querySelectorAll("[role=radio]")) x.setAttribute("aria-checked", x === b); }; };
+</script>
+<script>FORM_JS</script>
+<script>DRIVE</script>

@@ -1,6 +1,8 @@
 """The answers the user saved for application forms, and which of them each question gets. Claude only ever says which one
 fits (ai.pick_answers). The text that's filled in is always the user's own, or one of the form's own options."""
 import re
+from calendar import month_abbr
+from datetime import date
 
 YES_NO = ["Yes", "No"]
 # (section, note, [(key, what it's called, choices or None, an example)])
@@ -33,12 +35,12 @@ FORM = [
 # Kept as lists, for sites such as Workday that ask for each job and school. The words are Workday's own.
 LISTS = {"jobs": ("title", "company", "location", "from", "to", "description"), "schools": ("school", "degree", "major", "gpa", "from", "to")}
 LABELS = {key: label for _, _, fields in FORM for key, label, _, _ in fields}
-PRIVATE = ("first", "last", "preferred", "email", "phone", "street", "zip", "linkedin", "github", "website")  # Claude is told these exist, not what they are
+PRIVATE = ("first", "last", "preferred", "email", "phone", "street", "zip", "linkedin", "github", "website", "home")  # Claude is told these exist, not what they are
 # Questions that can only mean one thing need no AI. The whole question has to match.
 PLAIN = {k: re.compile(v) for k, v in {
     "first": r"(legal |your )?(first|given) name(\(s\)|s)?", "last": r"(legal |your )?(last|family) name|surname", "full": r"(your |legal )?full( legal)? name|name|your name",
-    "preferred": r"preferred( first)? name", "email": r"((your|re-?type|re-?enter|confirm|verify|repeat) )?(your )?e-?mail( address)?( again)?", "phone": r"(your )?(mobile |cell )?(phone|telephone)( number)?|mobile( number)?",
-    "street": r"(street )?address( line 1)?", "city": r"city", "zip": r"(zip|postal|zip or postal|zip/postal)( code)?",
+    "preferred": r"preferred( first)? name", "email": r"((your|re-?type|re-?enter|confirm|verify|repeat) )?(your )?e-?mail( address)?( again)?", "phone": r"(your )?(primary |mobile |cell |contact )*(phone|telephone)( number)?|mobile( number)?|cell(phone)?( number)?",
+    "street": r"(what is your )?(street )?address( line 1)?", "city": r"city", "zip": r"(zip|postal|zip or postal|zip/postal)( code)?|post ?code",
     "linkedin": r"(your )?linkedin( (profile|url|profile url|profile link))?", "github": r"(your )?github( (profile|url|profile url|link))?",
     "skills": r"((type to )?add |please list |list )?(your |my )?(technical |key |relevant |core |top |professional )*skills( and (technologies|tools))?",
     "website": r"(personal )?(website|portfolio)( url| link)?|other website|portfolio website", "pronouns": r"(your )?pronouns"}.items()}
@@ -49,30 +51,32 @@ _US = r"(?:the )?(?:us|u\.s\.?|usa|u\.s\.a\.?|united states)(?: of america)?"
 _ASK = r"(?:please (?:select|indicate|provide|enter|state|share|tell us) )?(?:what (?:is|are) )?(?:your |the )?"
 _NEED = r"(?:need|require)(?: (?:visa|immigration|employment|work|employment-based|employment visa|work visa))*(?: sponsorship| a visa sponsorship)"
 RULES = [(k, no, re.compile(v)) for k, no, v in (
-    ("authorized", False, rf"(?:are you |do you have )(?:currently )?(?:legally |the legal right |legal |lawfully )?(?:authorized|eligible|permitted|allowed|authorization|right)?(?: ?to)? ?work(?:ing)?(?: legally| lawfully)? in {_US}"),
-    ("sponsorship", False, rf"(?:do|will) you(?: now| currently)?,?(?: or| and)?(?: will you)?(?: at any time)?(?: in the future)?,? {_NEED}(?:,? (?:now or (?:in the future|later)|for (?:an )?employment(?: visa status)?(?: \(.{{1,60}}\))?|to work(?: legally)? in {_US}|from (?:us|the company|an employer)))*"),
+    ("authorized", False, rf"(?:are you |do you have )(?:currently )?(?:legally |the legal right |legal |lawfully )?(?:authorized|eligible|permitted|allowed|authorization|right)?(?: ?to)? ?work(?:ing)?(?: legally| lawfully)? (?:with)?in {_US}(?: for (?!any\b|.*\bwithout\b).{{2,40}})?|(?:legally )?authorized to work in {_US}"),
+    ("sponsorship", False, rf"(?:do|will) you(?: now| currently)?,?(?: or| and)?(?: will you)?(?: at any time)?(?: in the future)?,? {_NEED}(?:,? (?:of an employment visa(?: \(.{{1,60}}\))?|now or (?:in the future|later)|for (?:an )?employment(?: visa status)?(?: \(.{{1,60}}\))?|to work(?: legally)? in {_US}|in {_US}|from (?:us|the company|an employer)))*|{_NEED}"),
     ("sponsorship", True, rf"(?:are you |can you )(?:currently )?(?:legally )?(?:able to |authorized to |eligible to )?work in {_US} without (?:the need for |needing |requiring )?(?:visa |employment |company |employer )*sponsorship(?:,? now (?:or|and) in the future)?"),
-    ("heard", False, r"how did you (?:first )?(?:hear|find out|learn) about (?:us|this|the|our)(?: (?:job|role|position|opportunity|opening|company|posting))*"),
+    ("heard", False, r"(?:how|where) did you (?:first |originally )?(?:hear|find out|learn) about (?:us|this|the|our)(?:(?: |/)(?:the |this )?(?:job|role|position|opportunity|opening|company|posting))*|how did you hear about (?!.*\?).{2,40}"),
     ("adult", False, r"are you (?:at least |over )?(?:the age of )?18(?: years)?(?: of age| old)?(?: or (?:older|over|above))?"),
     ("relocate", False, r"(?:are|would) you (?:be )?(?:willing|able|open)(?: (?:and|or) able)? to (?:relocate|relocating)(?: for this (?:role|position|job))?(?:,? if (?:needed|required|necessary))?"),
-    ("graduates", False, rf"{_ASK}(?:expected |anticipated )?(?:graduation (?:date|month and year|month/year)|date of graduation)|when (?:do you expect to|will you|are you expected to) graduate"),
-    ("start", False, rf"{_ASK}(?:earliest |desired |preferred |available |possible |expected )*start date|when (?:can|could|are you able to|would you be able to) (?:you )?start"),
-    ("pay", False, rf"{_ASK}(?:desired |expected )(?:salary|pay|compensation)|{_ASK}(?:salary|pay|compensation) (?:expectations?|requirements?)"),
+    ("graduates", False, rf"{_ASK}(?:expected |anticipated )?(?:graduation (?:date(?: for your most recent degree)?|month and year|month/year)|date of graduation)|when (?:do you expect to|will you|are you expected to) graduate"),
+    ("start", False, rf"{_ASK}(?:earliest |desired |preferred |available |possible |expected )*start date(?: if successful)?|when (?:can|could|are you able to|would you be able to|are you available to) (?:you )?start|(?:if offered the position,? )?how soon (?:can|could|would) you (?:be able to )?start|(?:date )?available(?: to start| start date)?|date available|availability date"),
+    ("pay", False, rf"{_ASK}(?:desired |expected )(?:salary|pay|compensation)|please list your salary requirements|{_ASK}(?:salary|pay|compensation) (?:expectations?|requirements?)"),
     ("years", False, r"(?:how many )?(?:total )?years of (?:relevant |professional |work )*experience(?: do you have)?"),
-    ("employer", False, rf"{_ASK}(?:current|most recent|current or most recent|current/most recent) (?:company|employer)(?: name)?"),
+    ("employer", False, rf"{_ASK}(?:current|most recent|current or most recent|current/most recent) (?:company|employer)(?: name)?|please list your most recent employer"),
     ("title", False, rf"{_ASK}(?:current|most recent|current or most recent|current/most recent) (?:job )?title"),
-    ("school", False, rf"{_ASK}(?:school|university|college)(?:/(?:school|university|college))*(?: name)?|(?:which|what) (?:school|university|college) (?:do|did) you attend"),
-    ("degree", False, rf"{_ASK}(?:highest )?degree(?: type)?"), ("major", False, rf"{_ASK}(?:major|field of study|discipline|area of study|major/field of study)"),
+    ("school", False, rf"{_ASK}(?:most recent )?(?:school|university|college)(?:/(?:school|university|college))*(?: name)?|(?:which|what) (?:school|university|college) (?:do|did) you attend"),
+    ("degree", False, rf"{_ASK}(?:highest )?degree(?: type)?"), ("finished", False, rf"{_ASK}highest (?:level of )?(?:education|degree)(?: level)?(?: you(?:'ve| have))? (?:completed|obtained|attained|earned|achieved)"),
+    ("place", False, r"(?:your )?(?:current )?location(?: \(city(?:, state)?\))?|(?:what|which) city (?:are you|do you live) (?:currently )?(?:located |based )?in|where are you (?:currently )?(?:located|based)|city(?:,| and|/) ?state"),
+    ("home", False, r"(?:what is )?(?:your )?(?:current |permanent |full |home |legal |mailing )+address"), ("major", False, rf"{_ASK}(?:major|field of study|discipline|area of study|major/field of study)"),
     ("gpa", False, rf"{_ASK}(?:cumulative |overall |current )?gpa"),
     ("state", False, r"state|state/province|state or province|province/state"), ("country", False, r"country(?: of residence)?|current country"),
-    ("gender", False, rf"{_ASK}gender(?: identity)?|(?:how do you|i) identify (?:my|your) gender(?: as)?"), ("race", False, rf"{_ASK}race(?:/ethnicity)?|{_ASK}ethnicity/race"),
-    ("hispanic", False, r"are you (?:of )?hispanic(?:(?: or |/| / )latino)?(?: origin| descent)?|hispanic(?: or |/)latino"),
+    ("gender", False, rf"{_ASK}gender(?: identity)?|(?:how do you|i) identify (?:my|your) gender(?: as)?|(?:what|which) gender do you identify (?:as|with)"), ("pronouns", False, r"(?:preferred|your|what are your)(?: preferred)? pronouns|what pronouns do you use"), ("race", False, rf"{_ASK}race(?:/ethnicity)?|{_ASK}ethnicity(?:/race)?|i identify my ethnicity as"),
+    ("hispanic", False, r"are you (?:of )?hispanic(?:(?: or |/| / )latino)?(?: origin| descent)?(?: ?-? ?a person of .*)?|hispanic(?: or |/)latino"),
     ("veteran", False, rf"{_ASK}(?:protected )?veteran status|are you a (?:protected )?veteran"), ("disability", False, rf"{_ASK}disability status|do you have a disability"))]
 _PLAINLY = r"(?!.*\b(?:citizen|resident|visa|permit|sponsor\w*|but|only|except|opt|cpt|clearance)\b)\b.{0,60}"  # a choice that says more than yes is for Claude
 # How forms word the choices, beside the user's own words. Only used when it fits exactly one of them.
-_SAME = {"male": r"male|man|m", "female": r"female|woman|f", "non-binary": r"non-?binary.*", "company website": r"(?:the )?(?:company|corporate|our|your|careers?|company careers?)(?:'s)? (?:web ?)?(?:site|page)(?: .*)?",
+_SAME = {"male": r"male|man|m", "female": r"female|woman|f", "non-binary": r"non-?binary.*", "company website": r"(?:the )?(?:company|corporate|our|your|careers?|company careers?|[\w&.-]+ careers?)(?:'s)? (?:web ?)?(?:site|page)(?: .*)?", "he/him": r"he/him(?:/his)?", "she/her": r"she/her(?:/hers)?", "they/them": r"they/them(?:/theirs)?",
          "i don't wish to answer": r".*\b(?:(?:do not|don't|not) (?:wish|want|care) to|prefer not|decline|choose not|rather not)\b.*", "i am a protected veteran": r"(?!.*\bnot\b).*\b(?:i am|identify as)\b.*\bprotected veteran.*",
-         "i am not a protected veteran": r"(?:no,? )?i am not a (?:protected )?veteran.*", "yes, i have a disability, or have had one": r"yes\b.*", "no, i don't have a disability": r"no\b.*", "yes": rf"yes{_PLAINLY}", "no": rf"no{_PLAINLY}",
+         "i am not a protected veteran": r"(?:no,? )?i am not a (?:protected )?veteran.*|not a (?:protected )?veteran", "yes, i have a disability, or have had one": r"yes\b.*", "no, i don't have a disability": r"no\b.*", "yes": rf"yes{_PLAINLY}", "no": rf"no{_PLAINLY}",
          "master of science": r"m\.?sc?\.?|master of science.*|master'?s?(?: degree)?", "bachelor of science": r"b\.?sc?\.?|bachelor of science.*|bachelor'?s?(?: degree)?",
          "bachelor of engineering": r"b\.?e(?:ng)?\.?|bachelor of engineering.*|bachelor'?s?(?: degree)?",
          "united states": r"(?:the )?(?:united states|u\.?s\.?a?\.?)(?: of america)?(?: ?\((?:usa?|\+1)\))?", "mobile": r"(?:mobile|cell)(?: phone)?"}
@@ -81,8 +85,9 @@ _SAME = {"male": r"male|man|m", "female": r"female|woman|f", "non-binary": r"non
 def wording(options, value):
     """The option that says the same as this answer, if exactly one does."""
     said = tidy(value)
-    same = _SAME.get(said) or re.escape(said) + r"(?: ?\(.*\))?"
-    fits = [o for o in options if tidy(o) == said] or [o for o in options if re.fullmatch(same, tidy(o))]
+    same = _SAME.get(said) or re.escape(said) + r"(?: ?\(.*\)|,? \(?not hispanic.*|(?: ?-| ?–|:) ?a person .*)?"
+    bare = lambda o: re.sub(r" ?\(?\+\d{1,4}\)?$", "", tidy(o))  # a country with its phone code
+    fits = [o for o in options if tidy(o) == said] or [o for o in options if re.fullmatch(same, bare(o))]
     return fits[0] if len(fits) == 1 else None
 
 
@@ -112,7 +117,7 @@ TYPES = ("text", "number", "date", "choice", "search", "file", "tick")
 
 
 def tidy(text):
-    text = re.sub(r"\((required|optional)\)|[*✱:?]", " ", text.replace("’", "'"), flags=re.I)
+    text = re.sub(r"\((required|optional)\)|[*✱:?]|(?<=\w) (required|optional|select all that apply|select one or more\.?)\s*$", " ", text.replace("’", "'"), flags=re.I)
     return " ".join(text.split()).casefold()
 
 
@@ -129,6 +134,7 @@ def history(saved):
                 put(f"{kind}{n}.{k}", f"{name} {n}: {label}", item.get(k))
             for k, label in (("from", "From"), ("to", "To")):
                 month, _, year = item.get(k, "").rpartition("/")
+                put(f"{kind}{n}.{k}", f"{name} {n}: {label}", item.get(k))
                 put(f"{kind}{n}.{k}.month", f"{name} {n}: {label} Month", month.zfill(2) if month else "")
                 put(f"{kind}{n}.{k}.year", f"{name} {n}: {label} Year", year)
             if kind == "jobs" and item.get("from") and not item.get("to"):
@@ -153,7 +159,21 @@ def skills_in(lines):
 def known(saved):
     """{key: {"question", "answer"}} for everything that has an answer."""
     values = {k: v for k, v in saved.get("values", {}).items() if k in LABELS and v}
+    # Most people fill in their jobs and schools as lists, or have them read from a resume. The newest of each answers the plain questions.
+    when = lambda t: tuple(int(n) for n in reversed(re.findall(r"\d+", t)))
+    newest = lambda kind: sorted((i for i in saved.get(kind, []) if i), key=lambda i: (not i.get("to"), when(i.get("to", ""))), reverse=True)
+    job, school = (newest("jobs") or [{}])[0], (newest("schools") or [{}])[0]
+    values = {**{k: v for k, v in {"employer": job.get("company"), "title": job.get("title"), "school": school.get("school"), "degree": school.get("degree"), "major": school.get("major"),
+                                   "gpa": school.get("gpa"), "began": school.get("from"), "graduates": school.get("to")}.items() if v}, **values}
     out = {k: {"question": LABELS[k], "answer": values[k]} for k in LABELS if k in values}
+    now = date.today()
+    done = next((s for s in newest("schools") if s.get("degree") and s.get("to") and when(s["to"]) < (now.year, now.month)), None)  # one you're still studying for isn't completed
+    if done:
+        out["finished"] = {"question": "Highest education completed", "answer": done["degree"]}
+    if "city" in values:
+        out["place"] = {"question": "Current city and state", "answer": ", ".join(values[k] for k in ("city", "state") if k in values)}
+        if "street" in values and "zip" in values:
+            out["home"] = {"question": "Full home address", "answer": f"{values['street']}, {out['place']['answer']} {values['zip']}"}
     if "first" in values and "last" in values:
         out["full"] = {"question": "Full name", "answer": f"{values['first']} {values['last']}"}
     if saved.get("skills"):
@@ -187,6 +207,30 @@ def accepts(field, value):
     return value if field["type"] in ("text", "search") and (not field["max"] or len(value) <= field["max"]) else None
 
 
+_BLOCKS = (("jobs", r"(?:company|employer)(?: name)?|name of (?:company|employer)", {"title": r"(?:job )?title|position(?: title| held)?", "description": r"(?:job |role )?(?:responsibilities|duties|description)(?: and duties)?"}),
+           ("schools", r"(?:school|college|university|institution)(?:/(?:college|university|school))?(?: name)?|name of (?:school|college|university)", {"degree": r"degree(?: type)?", "major": r"(?:major|field of study|area of study|discipline)", "gpa": r"gpa"}))
+_WHEN = {"from": r"(?:start|from|begin)(?: date)?|date started", "to": r"(?:end|to)(?: date)?|date ended"}
+
+
+def _past(fields, saved):
+    """{field id: key in history()} for blocks that ask about a past job or school, and "" for what's in one but isn't saved.
+    There, "Start date" is that job's and "City" is the company's, so neither gets what's yours now."""
+    out, count, names = {}, {}, [re.sub(r"^(?:company|employer|school) (?=address|city|state|zip|country)", "", tidy(f["label"])) for f in fields]
+    heads = [(n, kind, more) for n, name in enumerate(names) for kind, head, more in _BLOCKS if re.fullmatch(head, name)]
+    for at, (n, kind, more) in enumerate(heads):
+        end = min(heads[at + 1][0] if at + 1 < len(heads) else len(fields), n + 20)
+        what = {i: k for i in range(n + 1, end) for k, v in {**more, **_WHEN}.items() if re.fullmatch(v + r"(?: (?:month|year))?", names[i])}
+        if not {"to", "title"} & set(what.values()):
+            continue  # one question about your school or employer, not a list of them
+        count[kind] = count.get(kind, 0) + 1
+        prefix = f"{kind}{count[kind]}."
+        out[fields[n]["id"]] = prefix + ("company" if kind == "jobs" else "school")
+        for i in range(n + 1, max(what) + 1):
+            part = re.search(r" (month|year)$", names[i])
+            out[fields[i]["id"]] = prefix + what[i] + (f".{part[1]}" if part else "") if i in what else "" if re.fullmatch(r".*\b(?:address|address line [12]|city|state|county|country|zip|code|postcode|phone|website)\b.*", names[i]) else None
+    return {k: v for k, v in out.items() if v is not None}
+
+
 def match(fields, saved, ask):
     """[{"id", "value", "key", "from", "near"}] for the fields an answer was found for, with "guess" if Claude matched it.
     One that's there to catch software comes back as {"id", "yours": True} instead. ask(questions, answers) is Claude, called only if something's left."""
@@ -197,7 +241,16 @@ def match(fields, saved, ask):
     if any(re.search(r"phone.*code|dial.*code", tidy(f["label"])) for f in fields) and "phone" in have:  # the code has a box of its own, and Workday refuses it in both
         have["phone"]["answer"] = re.sub(r"^\+(1(?=[ (.-]*\d{3}[ ).-]*\d{3}[ .-]*\d{4}$)|\d{1,3}(?=[ (.-]))[ .-]*", "", have["phone"]["answer"])
     said = {tidy(v["question"]): k for k, v in have.items()}
+    past = _past(fields, saved)
     for f in fields:
+        if f["id"] in past:
+            key = past[f["id"]]
+            answer = have.get(key, {}).get("answer", "")
+            if key.endswith(".month") and answer and f["options"]:
+                answer = next((o for o in f["options"] if tidy(o)[:3] == month_abbr[int(answer)].casefold()), answer)
+            if answer and (value := accepts(f, answer) or f["options"] and wording(f["options"], answer)):
+                found[f["id"]] = {"id": f["id"], "value": value, "from": key, "guess": True}
+            continue
         name = re.sub(r" ?\((?:actual|expected)[^)]*\)", "", tidy(f["label"]))
         key = "skills" if f.get("many") else next((k for k, p in PLAIN.items() if p.fullmatch(name)), None) or said.get(name) or (AUTO.get(f["auto"]) if not f["options"] else None)
         if key in have and (value := accepts(f, have[key]["answer"])):
@@ -206,8 +259,13 @@ def match(fields, saved, ask):
         if key in have and f["options"] and (value := wording(f["options"], have[key]["answer"])):
             found[f["id"]] = {"id": f["id"], "value": value, "from": key, "guess": True}
             continue
+        first = tidy(re.split(r"(?<=\?)\s", f["label"])[0]).rstrip(".")  # some explain themselves after the question
         for key, other, rule in RULES:
-            if key in have and rule.fullmatch(name.rstrip(".")):
+            if key in have and any(rule.fullmatch(t) for t in (name.rstrip("."), first)):
+                if key == "race" and "ethnicity" in name and have.get("hispanic", {}).get("answer") == "Yes":
+                    break  # some put it among the races, some don't
+                if key == "place" and f["type"] == "search":
+                    key = "city"
                 answer = have[key]["answer"]
                 if other:
                     answer = {"Yes": "No", "No": "Yes"}[answer]
@@ -215,7 +273,7 @@ def match(fields, saved, ask):
                     found[f["id"]] = {"id": f["id"], "value": value, "from": key, "guess": True}  # shown under "Check these"
                 break
     # shortcut: a very long form is matched only this far, raise it if one is ever cut off
-    left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["type"] not in ("file", "tick")][:80], 1)}
+    left = {n: f for n, f in enumerate([f for f in fields if f["id"] not in found and f["id"] not in past and f["type"] not in ("file", "tick")][:80], 1)}
     if left and have:
         questions = [{"field": n, "question": f["label"], **({"note": f["hint"]} if f.get("hint") else {}), **({"options": f["options"]} if f["options"] else {"kind": f["type"]})} for n, f in left.items()]
         shown = [{"key": k, "question": v["question"], "answer": "(kept private)" if k in secret else v["answer"][:1500 if k == "skills" else 300]} for k, v in have.items()]

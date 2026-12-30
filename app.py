@@ -1554,11 +1554,15 @@ def glance():
     key = tracker.clean(url)
     given = sent.get("given") if isinstance(sent.get("given"), dict) else {}
     told = {k: " ".join(str(given.get(k, "")).split())[:200] for k in ("company", "role", "type")}
+    told["company"] = re.sub(r"\s*[-–|:]?\s*\b(?:candidate experience(?: site)?|(?:external )?career(?:s)?(?: (?:site|page|portal|center|centre))?|job (?:board|site|openings))$", "", told["company"], flags=re.I) or told["company"]  # "Acme Candidate Experience site"
+    told["role"] = re.sub(r"^(?=[\w-]*\d{4})[A-Z]{0,4}[\d-]{4,}\s*[:–-]\s*(?=\w)", "", told["role"])  # a requisition's number in front
     post = _feed(key) or _feed(url)
     if not post:
-        post, was = {**told, "description": str(sent.get("text", ""))[:60_000], "form": sent.get("kind") != "posting"}, GLANCED.get(key)
+        post, was = {**told, "url": url, "description": str(sent.get("text", ""))[:60_000], "form": sent.get("kind") != "posting"}, GLANCED.get(key)
+        if post["form"] and not was:  # its posting may have been looked at just before, a step up from here
+            was = next((p for p in GLANCED.values() if not p["form"] and _same_link(url, p["url"])), None)
         if was and (post["form"] or not was["form"] and len(post["description"]) < len(was["description"])):  # a form or a thank-you page says little about its job
-            post = GLANCED[key]
+            post = was
         if len(GLANCED) > 300:
             GLANCED.clear()
         GLANCED[key] = post

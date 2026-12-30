@@ -15,17 +15,24 @@ globalThis.selvedge ??= (() => {
   const byId = (el, ids) => (ids || "").split(/\s+/).map(id => id && el.getRootNode().getElementById(id)).filter(Boolean);
   const CONTROLS = "input, select, textarea, button, script, style, [role=listbox], [role=option], [role=combobox]";
   // An element's own words, without those of the controls and anything in `not`.
+  const VALUE = "[class*=single-value i], [class*=singleValue i], [class*=placeholder i]:not(label, label *)";  // what a menu shows as picked
   function words(el, not = []) {
     const out = [], walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    while (walk.nextNode()) { const p = walk.currentNode.parentElement; if (p.checkVisibility({checkVisibilityCSS: true}) && !(p.closest(CONTROLS) && el.contains(p.closest(CONTROLS))) && !not.some(n => n.contains(p))) out.push(walk.currentNode.data); }
+    while (walk.nextNode()) { const p = walk.currentNode.parentElement; if (p.checkVisibility({checkVisibilityCSS: true}) && !(p.closest(CONTROLS) && el.contains(p.closest(CONTROLS))) && !(p.closest(VALUE) && el.contains(p.closest(VALUE)) && p.closest(VALUE) !== el) && !not.some(n => n.contains(p))) out.push(walk.currentNode.data); }
     return tidy(out.join(" "));
   }
   // Goes outwards from the control until there's some text, stopping where another question's control begins.
+  // Some repeat the question in front of every choice.
+  function apart(texts) {
+    const all = texts.map(t => t.split(" ")); let n = 0; while (all.every(w => n < w.length - 1 && w[n] === all[0][n])) n++;
+    return all.length > 1 && all[0].slice(0, n).join(" ").length > 15 ? all.map(w => w.slice(n).join(" ")) : texts;
+  }
   function around(els, not = []) {
     for (let box = els[0].parentElement, n = 0; box && n < 7; box = box.parentElement, n++) {
       if (!els.every(e => box.contains(e))) continue;
       if ([...box.querySelectorAll("input:not([type=hidden]), select, textarea")].some(e => !els.includes(e) && !els.some(x => x.contains(e) || x.parentElement.contains(e)) && seen(e))) return "";
-      const t = words(box, not); if (t) return t;
+      const names = not.length ? [] : box.querySelectorAll("label"), t = names.length === 1 && words(names[0]) || words(box, not);  // without the small print under it
+      if (t && !/^\W*(optional|required)\W*$/i.test(t)) return t;
     }
     return "";
   }
@@ -34,7 +41,9 @@ globalThis.selvedge ??= (() => {
   // "Job Title" means little when there are three jobs, and "Month" nothing at all, so the names of the blocks they're in go first.
   const block = el => { for (let g = el.parentElement?.closest("[role=group]"); g; g = g.parentElement?.closest("[role=group]")) { const t = byId(g, g.getAttribute("aria-labelledby")).map(e => words(e)).join(" "); if (/^\D+ \d+$/.test(t)) return t + ": "; } return ""; };
   function label(el) {
-    let t = part(el);
+    let t = part(el); const now = el.matches("button") ? tidy(el.innerText) : "";  // some name a menu together with what's picked in it
+    if (now && t.length > now.length && t.endsWith(now)) t = t.slice(0, -now.length).trim();
+    t = t.replace(/(?<=\S)\s*[-–—]*\s*(select|choose)( one| an option)?\s*[-–—.…]*$/i, "");
     if (/^(month|day|year)$/i.test(t)) { const box = el.closest("fieldset, [data-automation-id^=formField]"), name = box && words(box.querySelector("legend, label") || document.createElement("i")); if (name && name !== t) t = `${name} ${t}`; }
     return t && block(el) + t;
   }
@@ -56,7 +65,7 @@ globalThis.selvedge ??= (() => {
     if (el.closest("[data-automation-id=resumeUpload]")) return "Resume/CV";
     let t = label(el); if (t.length > 150) t = "File";  // it ran on into the rest of the form
     for (let box = el.parentElement, n = 0; !what.test(t) && box && n < 7 && all("input[type=file]", box).length === 1 && words(box).length < 300; box = box.parentElement, n++) if (what.test(words(box))) t = words(box);
-    const short = t.replace(/(?<=.)\b(attach|enter manually|accepted file types|drop your|upload an?|upload your|choose an?|drag)\b.*$/i, "").trim();
+    const short = t.replace(/(?<=.)\b(attach|enter manually|accepted file types|drop your|upload an?|upload your|choose an?|choose file|no file (selected|chosen)|drag)\b.*$/i, "").trim();
     return (what.test(t) && !what.test(short) ? t : short).slice(0, 80);
   }
   // Some sites take the file, then empty the box or draw a new one, and only show the file's name.
@@ -64,16 +73,22 @@ globalThis.selvedge ??= (() => {
   const own = el => tidy([...(el.labels || [])].map(l => l.innerText).join(" ") || el.getAttribute("aria-label") || byId(el, el.getAttribute("aria-labelledby")).map(e => e.innerText).join(" ") || (el.matches("input") ? el.value : el.innerText));
 
   // ---- menus made from other elements, such as react-select ----
-  const control = el => el.closest("[class*=control i]") || el;
+  const control = el => el.matches("button") ? el : el.closest("[class*=control i]") || el;
+  const said = el => tidy(el.innerText || el.textContent);  // a menu that's still fading in has no innerText yet
   const press = el => { for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) el.dispatchEvent(new (type.startsWith("p") ? PointerEvent : MouseEvent)(type, {bubbles: true, cancelable: true, composed: true, button: 0})); };
-  const listed = el => { const mine = byId(el, el.getAttribute("aria-controls") || el.getAttribute("aria-owns")).flatMap(l => l.matches("[role=option]") ? l : [...l.querySelectorAll("[role=option]")]);
-    return mine.length ? mine : el.getAttribute("aria-expanded") === "true" ? [...document.querySelectorAll("[role=listbox] [role=option]:not([data-automation-id=selectedItem])")].filter(seen) : []; };
+  const holder = el => el.hasAttribute("aria-expanded") ? el : el.closest("[aria-haspopup=listbox]") || el;  // the part that says whether its menu is open can be around the box
+  const opened = el => holder(el).getAttribute("aria-expanded") === "true";
+  const listed = el => { const mine = [...new Set([el, holder(el)])].flatMap(e => byId(e, e.getAttribute("aria-controls") || e.getAttribute("aria-owns"))).flatMap(l => l.matches("[role=option]") ? l : l.querySelector("[role=option]") ? [...l.querySelectorAll("[role=option]")] : l.matches("[role=list]") ? [...l.querySelectorAll("[role=listitem], [class*=ListItem]")] : []);
+    return mine.length ? mine : opened(el) ? [...document.querySelectorAll("[role=listbox] [role=option]:not([data-automation-id=selectedItem])")].filter(seen) : []; };
+  const key = (el, key) => { for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key, code: key, keyCode: {Enter: 13, Escape: 27}[key], which: {Enter: 13, Escape: 27}[key], bubbles: true, cancelable: true})); };
   async function open(el) {
-    if (el.getAttribute("aria-expanded") !== "true") press(control(el));  // the whole click, since some open on the press and Greenhouse on the release
-    await until(() => listed(el).length);
+    if (!opened(el)) press(control(el));  // the whole click, since some open on the press and Greenhouse on the release
+    // BambooHR's only open for the keyboard. A made-up key press does nothing by itself, so it can't send the form.
+    if (!await until(() => listed(el).length || opened(el), el.matches("input") ? 400 : 150) && el.matches("button")) { el.focus({preventScroll: true}); await wait(80); if (!opened(el)) key(el, "Enter"); await until(() => listed(el).length, 1000); }
+    if (opened(el)) await until(() => listed(el).length, 1200);  // its choices are still coming
     return listed(el);
   }
-  const close = el => { if (el.getAttribute("aria-expanded") === "true") for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Escape", code: "Escape", bubbles: true, cancelable: true})); el.blur(); };
+  const close = el => { if (opened(el)) key(el, "Escape"); if (opened(el) && !el.matches("input")) press(control(el)); if (opened(el) && document.activeElement !== el) key(document.activeElement, "Escape"); el.blur(); if (opened(el)) press(document.body); };
   // Workday's search boxes keep what's picked beside the box, and only search once Enter is pressed.
   const PROMPT = "[data-automation-id=searchBox], [data-uxi-widget-type=selectinput]", picked = el => el.closest("[data-automation-id=multiSelectContainer], [data-automation-id^=formField]")?.querySelector("[data-automation-id=selectedItem]");
   const prompts = () => [...document.querySelectorAll("[data-automation-id=promptOption]")].filter(x => seen(x) && !x.closest("[data-automation-id=selectedItem]")).map(x => ({x: x.closest("[role=option], [data-automation-id=promptLeafNode]") || x, text: x.dataset.automationLabel || x.innerText, on: x.closest("[data-automation-checked]")?.dataset.automationChecked === "Checked" || x.closest("[role=option]")?.getAttribute("aria-selected") === "true"}));
@@ -111,7 +126,7 @@ globalThis.selvedge ??= (() => {
     put(el, ""); el.blur(); const away = [...document.querySelectorAll("h1, h2, h3")].find(h => seen(h) && !h.closest("a, button")); if (away) press(away);
     return list.filter(v => !there(v));  // looked at last, so one that came off again counts as missing
   }
-  const chosen = el => el.matches("input") ? !!el.value || !!control(el).querySelector("[class*=single-value i], [class*=singleValue i], [class*=multi-value i], [class*=multiValue i]") : !/^(select|choose|please|$)/i.test(tidy(el.innerText));
+  const chosen = el => el.matches("input") ? !!el.value || [...(holder(el) !== el ? holder(el) : control(el)).querySelectorAll("[class*=single-value i], [class*=singleValue i], [class*=multi-value i], [class*=multiValue i]")].some(e => !/^(select|choose)\b/i.test(tidy(e.innerText))) : !/^([-–—\s]*$|[-–—\s]*(select|choose|please)\b)/i.test(tidy(el.innerText));
 
   const put = (el, value) => {  // the browser's own setter, because React keeps its own copy of the value
     const kind = el.matches("textarea") ? HTMLTextAreaElement : el.matches("select") ? HTMLSelectElement : HTMLInputElement;
@@ -131,11 +146,11 @@ globalThis.selvedge ??= (() => {
     await quiet(); fields = [];
     const add = (el, type, label, more) => { const f = {el, type, label: label.slice(0, 600), options: [], ...more}; if (label) fields.push(f); return f; };
     const done = new Set();
-    for (const el of all("input, textarea, select, button, [role=radio], [role=combobox], [aria-haspopup=listbox]")) {
+    for (const el of all("input, textarea, select, button, [role=radio], [role=combobox], [aria-haspopup=listbox]")) try {  // one odd control mustn't cost the rest of the form
       if (done.has(el) || el.disabled || el.readOnly && !el.matches("[role=combobox]") || el.closest("[aria-hidden=true], [role=search], header nav")) continue;
       const kind = el.matches("input") ? el.type : "";
       if (["hidden", "password", "submit", "button", "reset", "image", "search", "color", "range"].includes(kind)) continue;
-      if (kind === "file" && /autofill/i.test(fileLabel(el))) continue;  // the site's own reader, which would write over what's here
+      if (kind === "file" && /autofill|fill (out|in) (the |my |your )?application/i.test(fileLabel(el))) continue;  // the site's own reader, which would write over what's here
       if (kind === "file") { add(el, "file", fileLabel(el), {box: rim(el), empty() { return !(el.isConnected && el.files.length) && !(this.box !== el && this.box.isConnected && /[\w)]\.(pdf|docx?|rtf|txt|odt)\b/i.test(words(this.box))); }, fill: async file => {
           const bytes = Uint8Array.from(atob(file.data), c => c.charCodeAt(0)), box = new DataTransfer(); box.items.add(new File([bytes], file.name, {type: "application/pdf"}));
           el.files = box.files; el.dispatchEvent(new Event("input", {bubbles: true})); el.dispatchEvent(new Event("change", {bubbles: true})); return true; }}); continue; }
@@ -147,7 +162,7 @@ globalThis.selvedge ??= (() => {
         if (!box.some(seen)) continue;
         if (group.length === 1 && kind === "checkbox" && /: i (currently|still) (work|study|attend)/i.test(label(el))) { add(el, "choice", label(el), {options: ["Yes"], empty: () => !el.checked, fill: async v => { if (el.checked !== !!v) el.click(); await wait(100); return el.checked === !!v; }}); continue; }
         if (group.length === 1) { if (kind === "checkbox") add(el, "tick", label(el), {empty: () => !el.checked, fill: async () => false}); continue; }
-        const on = x => kind ? x.checked : x.getAttribute("aria-checked") === "true", items = group.map(x => ({x, text: own(x)}));
+        const on = x => kind ? x.checked : x.getAttribute("aria-checked") === "true", texts = apart(group.map(own)), items = group.map((x, n) => ({x, text: texts[n]}));
         const title = set && set.querySelectorAll("input[type=radio], input[type=checkbox], [role=radio]").length === group.length && (words(set.querySelector("legend") || document.createElement("i")) || byId(set, set.getAttribute("aria-labelledby")).map(e => words(e)).join(" ") || tidy(set.getAttribute("aria-label") || ""));
         add(el, "choice", title || around(group, labels.length ? labels : group), {options: items.map(i => i.text), empty: () => !group.some(on), fill: async v => { const i = pickOne(items, v); if (!i) return false; for (const o of items) if (kind === "checkbox" && o !== i && on(o.x)) o.x.click(); if (!on(i.x)) i.x.click(); await wait(30); return on(i.x); }});
         continue;
@@ -159,20 +174,20 @@ globalThis.selvedge ??= (() => {
         continue;
       }
       if (el.matches(PROMPT)) { if (seen(el) && /\bskills?\b/i.test(label(el))) add(el, "search", label(el), {many: true, empty: () => !pills(el).length, fill: async (v, only) => { const missed = await several(el, v.split(",").map(s => s.trim()).filter(Boolean), only); return {ok: pills(el).length > 0, missed}; }}); else if (seen(el)) add(el, "search", label(el), {empty: () => !picked(el), fill: (v, near) => prompt(el, v, near)}); continue; }
-      if (el.matches("[role=combobox], [aria-haspopup=listbox]")) {
-        if (el.matches("[aria-haspopup=listbox]:not([role=combobox])") && el.querySelector("[role=combobox]") || !seen(control(el))) continue;
+      if (el.matches("[role=combobox], [aria-haspopup=listbox], [aria-haspopup=listbox] input[aria-autocomplete=list]")) {
+        if (el.matches("[aria-haspopup=listbox]:not([role=combobox])") && el.querySelector("[role=combobox], input:not([type=hidden])") || !seen(control(el))) continue;
         let options = [];
         const set = chosen(el) && el.matches("button") ? tidy(el.innerText) : "";  // Workday picks a country for you, and it's often the wrong one
-        if (!chosen(el) || set) { options = (await open(el)).map(o => tidy(o.innerText)).filter(t => t && !/^select one$/i.test(t)); close(el); }
+        if (!chosen(el) || set) { options = (await open(el)).filter(o => o.matches("[role=option]")).map(said).filter(t => t && !/^([-–—\s]*|(select|choose)( one| an option)?[.…]*)$/i.test(t.replace(/^[-–—\s]+|[-–—\s]+$/g, ""))); close(el); }
         add(el, options.length ? "choice" : "search", label(el), {options, now: set, empty: () => !chosen(el), fill: async (v, near) => {
-          let items = (await open(el)).map(x => ({x, text: x.innerText})), i = pickOne(items, v);
-          if (!i && el.matches("input")) { put(el, v); for (let n = 0; n < 60 && !i; n++) { await wait(50); items = listed(el).map(x => ({x, text: x.innerText})); i = pickFound(items, v, near); } }
+          let items = (await open(el)).map(x => ({x, text: said(x)})), i = pickOne(items, v);
+          if (!i && el.matches("input")) { put(el, v); for (let n = 0; n < 60 && !i; n++) { await wait(50); items = listed(el).map(x => ({x, text: said(x)})); i = pickFound(items, v, near); } }
           if (!i) { if (el.matches("input")) put(el, ""); close(el); return false; }
-          i.x.scrollIntoView({block: "nearest"}); press(i.x); await until(() => set ? !el.isConnected || same(el.innerText) === same(v) : chosen(el)); const ok = set ? !el.isConnected || same(el.innerText) === same(v) : chosen(el); el.blur(); return ok; }});
+          i.x.scrollIntoView({block: "nearest"}); press(i.x); const took = () => !el.isConnected || (set ? same(el.innerText) === same(v) : chosen(el)), ok = await until(took, 1000); el.blur(); return ok; }});
         continue;
       }
       if (el.matches("button")) {  // a Yes and a No button side by side
-        const two = [...el.parentElement.querySelectorAll("button")];
+        const two = [...(el.parentElement?.querySelectorAll("button") || [])];
         if (tidy(el.innerText) !== "Yes" || two.length !== 2 || tidy(two[1].innerText) !== "No" || !seen(el)) continue;
         two.forEach(b => done.add(b)); el.parentElement.querySelectorAll("input").forEach(i => done.add(i));
         const on = b => b.getAttribute("aria-pressed") === "true" || /active|selected/i.test(b.className);
@@ -183,7 +198,7 @@ globalThis.selvedge ??= (() => {
       if (!seen(el)) continue;
       const f = add(el, ["number", "date"].includes(kind) ? kind : ["month", "week", "time", "datetime-local"].includes(kind) ? "tick" : "text", label(el), {max: el.maxLength > 0 ? el.maxLength : 0, long: el.matches("textarea"),
         empty: () => !live(f).value.trim(), fill: async v => { const el = live(f); el.focus({preventScroll: true}); put(el, v); el.blur(); return el.value === v || el.value.replace(/\D/g, "") === v.replace(/\D/g, "") && /\d/.test(v); }});
-    }
+    } catch {}
     const main = form(), stray = f => main && f.type !== "file" && f.el.form && f.el.form !== main && fields.filter(x => x.el.form === f.el.form).length < 3 && fields.filter(x => x.el.form === main).length > 3;
     fields = fields.filter(f => !stray(f));  // a newsletter or a search box beside the application. A resume often has a form of its own
     had = boxes();
@@ -226,9 +241,9 @@ globalThis.selvedge ??= (() => {
   const terms = () => consent() ? part(consent()) || "I agree to the terms" : "";
   // Everywhere else the buttons are told by their words, and only count inside the form the questions are in, so a newsletter's Submit doesn't.
   const form = () => { const forms = fields.map(f => f.el.isConnected && f.el.form).filter(Boolean); return forms.sort((a, b) => forms.filter(f => f === b).length - forms.filter(f => f === a).length)[0] || null; };
-  const says_ = b => tidy(b.value && b.matches("input") ? b.value : b.innerText || b.getAttribute("aria-label") || "");
-  const pressable = () => fields.length ? all("button, input[type=submit], input[type=button], [role=button]").filter(b => seen(b) && !b.closest("header, nav, footer:not(form footer), [role=dialog][aria-label*=cookie i]") && (!form() || form().contains(b) || b.form === form() || !b.form && b.type !== "submit")) : [];
-  const SEND = /^(submit|send)( (my|your|this|the))?( job)?( application)?$/i, ON = /^(next|continue|save (and|&) (continue|next)|next step|review( (my|your))?( application)?|proceed)$/i;
+  const says_ = b => tidy(b.value && b.matches("input") ? b.value : b.innerText || b.getAttribute("aria-label") || "").replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}?)]+$/gu, "");  // "Next →" is Next
+  const pressable = () => fields.length ? all("button, input[type=submit], input[type=button], [role=button], a:not([href]), a[href^='#'], a[href^='javascript:']").filter(b => seen(b) && !b.closest("header, nav, footer:not(form footer), [role=dialog][aria-label*=cookie i]") && (!form() || form().contains(b) || b.form === form() || !b.form && b.type !== "submit")) : [];
+  const SEND = /^(submit|send)( (my|your|this|the))?( job)?( application| resume| form)?( now)?$/i, ON = /^(next|continue|save (and|&) (continue|next|proceed)|next (step|page|section)|(proceed|continue|go) to (the )?next (step|page|section)|continue (my |your |to )?application|review( (my|your))?( application)?|proceed)$/i;
   const sender = () => { if (WORKDAY) { const b = footer(); return b && SEND.test(says_(b)) ? b : null; }
     const them = pressable(); return them.find(b => SEND.test(says_(b)) && /application/i.test(says_(b))) || them.find(b => SEND.test(says_(b))) || them.find(b => form() && b.type === "submit" && b.form === form() && /^apply( now)?$/i.test(says_(b))) || null; };
   const onward = () => pressable().find(b => ON.test(says_(b))) || null;
@@ -277,9 +292,9 @@ globalThis.selvedge ??= (() => {
   async function apply(again, alone = false) {
     const asks = f => f && [...f.elements].some(e => e.matches("input:not([type=hidden], [type=submit], [type=button]), select, textarea"));
     const them = all("a[href], button, [role=button]").filter(b => seen(b) && !b.closest("[aria-hidden=true]") && !(!b.matches("a[href]") && asks(b.form || b.closest("form")))), named = says => them.find(b => says.test(says_(b)));
-    const APPLY = /^(apply( now| here| online| today)?|apply (for|to) (this|the) (job|role|position)|start( (my|your|an?))? application|i[’']?m interested)$/i, those = them.filter(b => APPLY.test(says_(b)));
+    const APPLY = /^(apply( now| here| online| today)?|apply (for|to)( this| the)? (job|role|position|opportunity|opening)( online| now)?|start( (my|your|an?))? application|i[’']?m interested)$/i, those = them.filter(b => APPLY.test(says_(b)));
     if (alone && !again && (new Set(those.filter(b => b.matches("a[href]") && !/^(#|javascript:)/i.test(b.getAttribute("href"))).map(b => b.href.split("#")[0])).size > 1 || those.filter(b => !b.matches("a[href]")).length > 2)) return {many: true};
-    const b = auto("applyManually") || named(/^apply manually$/i) || !again && (auto("adventureButton") || those[0]);
+    const b = auto("applyManually") || named(/^(apply manually|(apply|continue) (without an? account|as (a )?guest)|apply without (signing|logging) in)$/i) || !again && (auto("adventureButton") || those[0]);
     if (!b) return null;
     if (b.matches("a[href]") && /^https:/.test(b.href) && b.href.split("#")[0] !== location.href.split("#")[0]) return {url: b.href};
     b.click(); return {pressed: b.dataset.automationId || "apply"};

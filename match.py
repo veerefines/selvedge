@@ -415,7 +415,7 @@ def rate(role, own=None, me=None):
 
     def part(name, value, note):
         parts.append({"name": name, "score": None if value is None else round(100 * value), "points": round(WEIGHTS[name] * (.5 if value is None else value)), "weight": WEIGHTS[name], "note": note})
-    part("Skills", skill if needs else None, f"{len(have)} of {len(have) + len(missing)} shown" if needs else "It names none")
+    part("Skills", skill if needs else None, f"{len(have)} of {len(have) + len(missing)} shown" + (f", {len(thin)} only in a list" if thin else "") if needs else "It names none")
 
     mine, theirs = _titles(own), look_["kinds"]
     close = _closeness(theirs, mine) if theirs else None

@@ -6,7 +6,7 @@
   const SITES = new RegExp(["\\.myworkday(jobs|site)\\.com/", "(boards|job-boards)(\\.eu)?\\.greenhouse\\.io/", "jobs(\\.eu)?\\.lever\\.co/", "jobs\\.ashbyhq\\.com/", "\\.(successfactors|sapsf)\\.(com|eu)/career", "\\.icims\\.com/jobs", "jobs\\.smartrecruiters\\.com/",
     "jobs\\.jobvite\\.com/", "apply\\.workable\\.com/", "\\.applytojob\\.com/", "\\.oraclecloud\\.com/hcmUI/CandidateExperience", "\\.taleo\\.net/careersection", "\\.csod\\.com/ux/ats", "\\.(ultipro\\.com|ukg\\.net)/.*JobBoard", "careers-page\\.clearcompany\\.com/", "\\.clearcompany\\.com/careers",
     "\\.eightfold\\.ai/careers", "\\.avature\\.net/", "recruitingbypaycor\\.com/", "recruiting\\.paylocity\\.com/", "ats\\.rippling\\.com/", "jobs\\.dayforcehcm\\.com/", "\\.bamboohr\\.com/(careers|jobs)", "\\.breezy\\.hr/", "\\.paycomonline\\.net/.*/ats", "\\.jibeapply\\.com/",
-    "(workforcenow|recruiting)\\.adp\\.com/.*(recruit|job)", "\\.recruitee\\.com/", "\\.teamtailor\\.com/", "\\.brassring\\.com/", "\\.governmentjobs\\.com/careers", "(www\\.)?amazon\\.jobs/"].map(s => `^([^/]*\\.)?(${s.replace(/^\\\./, "")})`).join("|"), "i");  // each from the start of a name, so evil-amazon.jobs isn't amazon.jobs
+    "(workforcenow|recruiting|myjobs)\\.adp\\.com/.*(recruit|job|apply)", "\\.recruitee\\.com/", "\\.teamtailor\\.com/", "\\.brassring\\.com/", "\\.governmentjobs\\.com/careers", "(www\\.)?amazon\\.jobs/"].map(s => `^([^/]*\\.)?(${s.replace(/^\\\./, "")})`).join("|"), "i");  // each from the start of a name, so evil-amazon.jobs isn't amazon.jobs
   const BOARDS = /^([^/]*\.)?(linkedin\.com\/jobs\/(view\/|.*currentJobId=)|indeed\.com\/(viewjob|.*[?&]vjk=)|joinhandshake\.com\/.*jobs?(-search)?\/\d|glassdoor\.[a-z.]+\/job-listing|jobright\.ai\/jobs\/info)/i;
   const seen = el => { const r = el.getBoundingClientRect(); return el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true}) && r.width > 3 && r.height > 3; };
   const auto = name => document.querySelector(`[data-automation-id="${name}"]`), some = what => [...document.querySelectorAll(what)].filter(seen);
@@ -20,6 +20,8 @@
     const secrets = some("input[type=password]");
     if (secrets.length) return is(auto("createAccountSubmitButton") || secrets.length > 1 || secrets[0].autocomplete === "new-password" ? "create" : "signIn");
     if (some("[data-automation-id=SignInWithEmailButton]").length) return is("signIn");  // Workday asking which way to sign in
+    // The first step can be a single box, such as your email, and later ones only menus and choices.
+    if ((site || posting) && /\/(apply\w*|application\w*|job-?application|oneclick-ui)(\/|$)/i.test(location.pathname) && some("input:not([type=hidden], [type=search], [type=submit], [type=button]), select, textarea, [role=combobox], [role=radio], [aria-haspopup=listbox]").some(e => !e.closest("header, nav, footer, [role=search]"))) return is("form");
     const file = !!document.querySelector("input[type=file]"), boxes = some("input:not([type]), input[type=text], input[type=email], input[type=tel], textarea").length;
     if (auto("pageFooterNextButton") || some("iframe").some(f => SITES.test(f.src.replace(/^https:\/\//, "")) && f.offsetHeight > 250) || file && boxes > 1 || (site || posting) && boxes > 3) return is("form");
     return posting || site && /\d{4,}|[0-9a-f]{8}-[0-9a-f]{4}|\/jobs?\/./i.test(location.pathname + location.search) ? is("posting") : null;
