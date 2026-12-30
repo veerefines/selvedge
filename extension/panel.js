@@ -179,7 +179,7 @@ const apply = during(async (tab, keep, hop = 0, was = "") => {
     await remember();
     // No Apply button, but questions with a Next or Submit: this is the form already, just not one that looks like it. A lone box with a Submit is more likely a newsletter.
     const asks = await inTop(tab, async () => { const {fields, step} = await selvedge.scan(); return step?.kind === "next" && fields.length > 0 || step?.kind === "send" && fields.length > 1; }).catch(() => false);
-    if (asks) return void await readForm(tab, {sure: !agent});
+    if (asks) return void await readForm(tab, {sure: !agent && !hop});  // your press was for the page it was made on, not one it led to
     stop("Selvedge couldn't find an Apply button here. Press it on the page, and Selvedge goes on from there.");
   } catch { stop(UNREAD); }
 });
