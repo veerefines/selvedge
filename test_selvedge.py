@@ -2095,6 +2095,8 @@ class Jobs(unittest.TestCase):
         self.assertEqual([match.rate(r)["fit"] for r in (good, part, bad, few)], ["strong", "part", "weak", ""])
         self.assertEqual([match.score(*n) for n in ((3, 3), (12, 12), (2, 4), (0, 3))], [80, 93, 50, 20])  # more skills named, surer number
         self.assertEqual((match.rate(part)["have"], match.rate(part)["missing"]), (["Python", "Go"], ["Rust", "Scala"]))
+        two = (("Web", "Python and Rust"), ("Data", "Python, Go and Scala"))  # together they show it all, and Data alone shows three of the four
+        self.assertEqual([match.rate(r, two)[k] for r in (part,) for k in ("score", "closest", "base")], [match.score(4, 4), 75, "Data"])
         want = lambda r, **prefs: match.wanted(r, match.rate(r), prefs)
         self.assertEqual([want(good), want(bad), want(few), want(role(title="Acme Chef"))], [True, False, True, False])
         self.assertEqual([want(bad, all=True), want(good, never="acme"), want(good, only="Boston, Remote"), want(good, only="Austin")], [True, False, True, False])

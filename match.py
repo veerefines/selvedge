@@ -152,17 +152,18 @@ def score(have, asked):
 
 
 def rate(role, own=None):
-    """{"score" and "fit": strong|part|weak|"" when there's too little to go on, "have", "missing", "base"} for a role that's been looked at.
+    """{"score" and "fit": strong|part|weak|"" when there's too little to go on, "have", "missing", "base", "closest"} for a role that's been looked at.
+    closest: how much of what it names is on the one resume that shows the most of it, out of 100.
     own: the resumes, when rating many roles, so they're read from disk once."""
     terms, own = (role.get("look") or {}).get("asked", []), own or tuple(engine.bases().items())
     by_base = {b: [t for t in terms if b in _on(t, own)] for b, _ in own}
     have = [t for t in terms if any(t in own for own in by_base.values())]
     if len(terms) < 3:
-        return {"fit": "", "score": None, "have": [], "missing": [], "base": ""}
+        return {"fit": "", "score": None, "have": [], "missing": [], "base": "", "closest": None}
     points, most = score(len(have), len(terms)), max(map(len, by_base.values()))
     closest = [b for b, own in by_base.items() if len(own) == most]
     return {"fit": "strong" if points >= STRONG else "part" if points >= PART else "weak", "score": points, "have": have,
-            "missing": [t for t in terms if t not in have], "base": closest[0] if len(closest) == 1 else ""}
+            "missing": [t for t in terms if t not in have], "base": closest[0] if len(closest) == 1 else "", "closest": round(100 * most / len(terms))}
 
 
 def wanted(role, rating, prefs):
