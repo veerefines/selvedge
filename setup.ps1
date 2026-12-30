@@ -42,7 +42,11 @@ if (!(Builds)) {
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("selvedge-" + [Guid]::NewGuid())
     New-Item -ItemType Directory $tmp | Out-Null
     try {
-      curl.exe -fsSL --proto "=https" -o "$tmp\install-tl.zip" "https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip"  # it's sent on to a mirror, which has to be a safe address too
+      foreach ($try in 1..5) {  # each try is sent on to a mirror, and now and then one is broken
+        curl.exe -fsSL --proto "=https" -o "$tmp\install-tl.zip" "https://mirror.ctan.org/systems/texlive/tlnet/install-tl.zip"  # the mirror has to be a safe address too
+        if ($LASTEXITCODE -eq 0) { break }
+        Start-Sleep 3
+      }
       if ($LASTEXITCODE -ne 0) { throw "The download failed. Check your connection." }
       Expand-Archive -LiteralPath "$tmp\install-tl.zip" -DestinationPath $tmp -ErrorAction Stop
       $to = ($here -replace "\\", "/") + "/.texlive"
