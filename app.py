@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from functools import lru_cache, wraps
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 import windows
 
@@ -867,10 +867,16 @@ def named(title, known):
 
 def listed(url):
     """The role on the job lists that a page is for, or {}. Its form often has another address, with the same numbers in it."""
-    key, site = tracker.clean(url), urlsplit(url).netloc
-    roles = read(DATA / "openings.json", {"roles": []})["roles"]
-    ids = lambda link: [w for w in re.findall(r"[\w-]{6,}", link.split(site, 1)[-1]) if re.search(r"\d{4}|[0-9a-f]{8}", w, re.I)]
-    return next((r for r in roles if tracker.clean(r["url"]) == key), None) or next((r for r in roles if urlsplit(r["url"]).netloc == site and (own := ids(r["url"])) and all(w in url for w in own)), {})
+    key, roles = tracker.clean(url), read(DATA / "openings.json", {"roles": []})["roles"]
+    return next((r for r in roles if tracker.clean(r["url"]) == key), None) or next((r for r in roles if _same_link(url, r["url"])), {})
+
+
+def _same_link(at, job):
+    """sameLink() in index.html: every part of the job's link is in the page's, each one whole. Only a file name may differ."""
+    a, b = urlsplit(at), urlsplit(job)
+    path = lambda u: [p for p in u.path.split("/") if p and not re.search(r"\.[a-z]{2,6}$", p, re.I)]
+    asked = parse_qsl(b.query)
+    return a.netloc == b.netloc and any(re.search(r"\d{4}|[0-9a-f]{8}", p, re.I) for p in [*path(b), *(v for _, v in asked)]) and set(path(b)) <= set(path(a)) and set(asked) <= set(parse_qsl(a.query))
 
 
 def fit(url, text, title, given=None, form=False):

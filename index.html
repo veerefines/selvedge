@@ -2212,10 +2212,13 @@ async function tellAgent(state, why = "") {
 function rightJob(page, j) {
   const all = (...t) => ` ${plainly(t.filter(Boolean).join(" "))} `, top = all(page.title, page.given?.role, page.given?.heads), firm = plainly(j.company), bare = firm.replace(/ (inc|llc|corp|corporation|ltd|co|company)$/, "").replace(/ /g, ""), role = plainly(j.role).split(" ").filter(w => w.length > 2);
   const parts = () => { try { const u = new URL(page.url); return [...u.hostname.split("."), ...u.pathname.split("/")].map(p => plainly(p).replace(/ /g, "")); } catch { return []; } };
-  // An employer may word the role differently from the list. A link with the same numbers in it is still the same job.
-  const ids = (j.url || "").replace(/^https?:\/\/[^/]+/, "").match(/[\w-]{6,}/g)?.filter(w => /\d{4}|[0-9a-f]{8}/i.test(w)) || [];
-  if (ids.length && host(page.url) === host(j.url) && ids.every(w => page.url.includes(w))) return true;
   return role.length > 0 && role.filter(w => top.includes(` ${w} `)).length >= role.length * .8 && !!bare && (all(page.title, page.given?.company, page.given?.heads, page.text).includes(` ${firm} `) || parts().includes(bare) || host(page.url) === j.company);
+}
+// The same job by its link, for an employer that words the role differently from the list: every part of the job's link is in the page's, each one whole.
+// Only a page's file name may differ, as in JobIntroduction.action and SubmitResume.action, and there has to be a long number or code in it.
+function sameLink(at, job) {
+  try { const [a, b] = [new URL(at), new URL(job)], path = u => u.pathname.split("/").filter(p => p && !/\.[a-z]{2,6}$/i.test(p)), own = [...path(b), ...b.searchParams.values()], has = path(a);
+    return a.host === b.host && own.some(p => /\d{4}|[0-9a-f]{8}/i.test(p)) && path(b).every(p => has.includes(p)) && [...b.searchParams].every(([k, v]) => a.searchParams.get(k) === v); } catch { return false; }
 }
 // What's in the way of the next button, in words, or "".
 function held(now) {
@@ -2237,7 +2240,7 @@ async function agentLooks() {
     }
     if (a.job.state !== "doing") return;
     if (!a.running) return await wait("Paused.");
-    if (!a.right && nearby?.url) { if (rightJob(nearby, a.job)) a.right = true; else if (a.idle && Date.now() - a.idle > 12000) return await stop("needs", `This page doesn't look like ${a.job.role} at ${a.job.company}. The job may have moved or closed.`); else if (a.idle && Date.now() - (a.reread || a.idle) > 2500) { a.reread = Date.now(); parent.postMessage({relook: true}, EXTENSION); } }  // its text may have come since
+    if (!a.right && nearby?.url) { if (rightJob(nearby, a.job) || !nearby.given?.role && sameLink(nearby.url, a.job.url)) a.right = true; else if (a.idle && Date.now() - a.idle > 12000) return await stop("needs", `This page doesn't look like ${a.job.role} at ${a.job.company}. The job may have moved or closed.`); else if (a.idle && Date.now() - (a.reread || a.idle) > 2500) { a.reread = Date.now(); parent.postMessage({relook: true}, EXTENSION); } }  // its text may have come since
     if (document.hidden) { a.idle = a.opening = 0; return await wait("Waiting for you to go back to its tab. It only works while that tab is in front and the screen is on."); }
     if (!opening) a.opening = 0; else if (Date.now() - (a.opening ||= Date.now()) > 90000) { opening = ""; return await stop("needs", "The page didn't open. Choose Try again, or open it yourself."); }
     if (working || opening || now?.more || now?.adding) { a.idle = 0; return await wait(opening ? `${opening}.` : now?.adding || (now ? "Filling in the form." : "Opening the application.")); }
