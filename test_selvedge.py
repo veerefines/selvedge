@@ -2023,6 +2023,121 @@ class Tracker(unittest.TestCase):
                 tracker.fetch("https://docs.google.com/spreadsheets/d/abc/edit?gid=1#gid=1")
 
 
+HERE = "http://127.0.0.1:5050"
+
+
+class Agent(unittest.TestCase):
+    """The agent's queue. Nothing may be sent twice, and nothing without your say."""
+    def setUp(self):
+        Web.setUp(self)
+        role = lambda n, **more: {"title": f"Firm {n}: SWE Intern", "note": "", "url": f"https://jobs.example.com/{n}", "date": "2026-12-08", "look": {"asked": [], "place": ""}, **more}
+        app.write(app.DATA / "openings.json", {"roles": [role(1), role(2, page="https://list.example.com/2"), role(3)], "checked": ""})
+        app.write(app.DATA / "answers.json", {"values": {"first": "Ada"}})
+        for p in (mock.patch.object(app, "resume_list", return_value=[{"sample": False}]), mock.patch.object(app, "notify")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def do(self, what, status=200, **body):
+        got = self.web.post(f"/api/agent/{what}", json=body, base_url=HERE)
+        self.assertEqual(got.status_code, status, got.get_json())
+        return got.get_json()
+
+    def begin(self, *n, **settings):
+        self.do("add", urls=[f"https://jobs.example.com/{i}" for i in n])
+        return self.do("set", running=True, **settings)
+
+    def states(self):
+        return [j["state"] for j in self.web.get("/api/agent", base_url=HERE).get_json()["jobs"]]
+
+    def say(self, ticket, state, **more):
+        return self.do("say", ticket=ticket, state=state, **more)["job"]
+
+    def test_supervised_goes_one_by_one_and_never_sends(self):
+        self.assertEqual(len(self.begin(1, 2, 2, 9)["jobs"]), 2)  # each once, and only roles that are here
+        one = self.do("next")["job"]
+        self.assertIsNone(self.do("next")["job"])  # another open page asks too
+        self.assertEqual(self.say(one["ticket"], "sending")["state"], "doing")  # only you press Submit
+        self.say(one["ticket"], "ready")
+        self.assertIsNone(self.do("next")["job"])
+        self.assertEqual(self.say(one["ticket"], "sent")["state"], "sent")
+        two = self.do("next")["job"]
+        self.say(two["ticket"], "needs", why="It wants an account.")
+        self.assertTrue(self.web.get("/api/agent", base_url=HERE).get_json()["running"])
+        self.do("job", id=two["id"], do="aside")
+        self.assertFalse(self.web.get("/api/agent", base_url=HERE).get_json()["running"])  # nothing left to do
+        app.notify.assert_called_once_with("The agent is done", "1 sent. 1 needs you.", page="agent")
+        self.assertEqual(self.states(), ["sent", "needs"])
+
+    def test_automated_sends_once(self):
+        self.begin(1, 2, 3, mode="automated")
+        one = self.do("next")["job"]
+        self.do("set", running=False)
+        self.assertEqual(self.say(one["ticket"], "sending")["state"], "doing")  # paused just before
+        self.do("set", running=True)
+        self.assertEqual(self.say(one["ticket"], "sending")["state"], "sending")
+        for back in ("doing", "ready", "waiting"):
+            self.assertEqual(self.say(one["ticket"], back)["state"], "sending")
+        self.do("job", id=one["id"], do="again")
+        self.do("job", id=one["id"], do="remove")
+        self.assertEqual(self.states()[0], "sending")
+        self.assertEqual(self.say(one["ticket"], "check")["state"], "check")
+        self.assertEqual(self.say(one["ticket"], "sending")["state"], "check")
+        two = self.do("next")["job"]  # the first is yours to look at, and the rest go on
+        self.assertEqual(self.say(two["ticket"], "needs")["state"], "needs")
+        self.assertEqual(self.say(two["ticket"], "sending")["state"], "needs")  # you've taken over
+        self.assertEqual(self.do("next")["job"]["url"], "https://jobs.example.com/3")
+        self.do("job", id=two["id"], do="again")
+        self.assertIsNone(self.do("say", ticket=two["ticket"], state="sending")["job"])  # the tab from the first try
+
+    def test_ones_applied_to_elsewhere_are_never_opened(self):
+        self.begin(1, 2, 3, mode="automated")
+        self.web.post("/api/roles/applied", base_url=HERE, json={"url": "https://list.example.com/2?utm_source=x", "applied": True})
+        one = self.do("next")["job"]
+        self.web.post("/api/roles/applied", base_url=HERE, json={"url": one["url"], "applied": True, "company": "Firm 1"})
+        self.assertEqual(self.say(one["ticket"], "sending")["state"], "sent")
+        self.assertEqual(self.states(), ["sent", "sent", "waiting"])
+
+    def test_a_tab_that_goes_quiet_is_given_up_on(self):
+        self.begin(1, 2, mode="automated")
+        path, one = app.DATA / "agent.json", self.do("next")["job"]
+        def later(seconds):
+            q = app.read(path)
+            for j in q["jobs"]:
+                j["heard"] -= seconds
+            app.write(path, q)
+        later(100)
+        self.assertEqual(self.states(), ["needs", "waiting"])
+        two = self.do("next")["job"]
+        self.say(two["ticket"], "doing")
+        later(100)
+        self.assertEqual(self.states()[1], "doing")
+        self.say(two["ticket"], "sending")
+        later(200)
+        self.assertEqual(self.states()[1], "check")
+        self.assertIsNone(self.do("next")["job"])
+
+    def test_it_needs_answers_and_your_own_resume(self):
+        with mock.patch.object(app, "resume_list", return_value=[{"sample": True}]):
+            self.assertIn("samples", self.do("set", 422, running=True)["error"])
+        app.write(app.DATA / "answers.json", {})
+        self.assertIn("Answers", self.do("set", 422, running=True)["error"])
+
+    def test_a_resume_is_made_first_if_you_want_that(self):
+        with mock.patch.object(app, "line_up", side_effect=lambda run: app.TAILOR.update({run["id"]: run})), mock.patch.dict(app.TAILOR, clear=True):
+            self.begin(1, 2, tailor=True)
+            self.assertEqual(self.do("next"), {"job": None, "tailoring": True})
+            self.do("next")
+            runs = list(app.TAILOR.values())
+            self.assertEqual([r["url"][-1] for r in runs], ["1", "2"])  # each started once
+            runs[0].update(done="skip", error="It asks for a PhD.")
+            self.do("next")
+            self.assertEqual(self.states(), ["needs", "waiting"])
+            first = self.web.get("/api/agent", base_url=HERE).get_json()["jobs"][0]
+            self.assertIn("PhD", first["why"])
+            self.do("job", id=first["id"], do="again")
+            self.assertEqual(self.do("next")["job"]["url"][-1], "1")  # with your own resume as it is
+
+
 class Jobs(unittest.TestCase):
     def test_hiring_system_comes_from_the_real_host(self):
         for url, name in (("https://acme.wd5.myworkdayjobs.com/en-US/x/job/1", "Workday"), ("https://jobs.lever.co/a/b", "Lever"),

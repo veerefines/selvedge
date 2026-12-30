@@ -244,8 +244,12 @@ globalThis.selvedge ??= (() => {
     return boxes.length > 0 && boxes.every(b => b.value === password && (b.maxLength < 1 || password.length <= b.maxLength));
   }
   const wrong = () => [...new Set(all("[data-automation-id=errorMessage], [data-automation-id=errorBanner], [data-automation-id=inputAlert], [role=alert], [class*=error i]:not(input, select, textarea, body, form)").filter(seen).map(e => tidy(e.innerText)).filter(t => t && t.length < 250 && !/page is loaded/i.test(t)))].slice(0, 6);
+  // A check that a person is here, waiting for one. The ones that work without a press don't count.
+  const robot = () => all("iframe, #px-captcha, .cf-turnstile").some(e => seen(e) && (!e.matches("iframe") || /recaptcha\/(api2|enterprise)\/anchor(?!.*size=invisible)|hcaptcha\.com\/.*frame=checkbox(?!-invisible)|challenges\.cloudflare\.com|arkoselabs\.com|funcaptcha/i.test(e.src)));
   // agreed: the terms shown beside the button that was pressed. Anything else on the page isn't accepted.
-  async function go(kind, agreed = "") {
+  // alone: the agent presses, not you, so a check like that stays yours.
+  async function go(kind, agreed = "", alone = false) {
+    if (alone && robot()) return {moved: false, robot: true, errors: []};
     const was = step(), at = () => [location.href, step()?.kind, all("h2, [aria-current=step]").map(e => e.innerText).join()].join("|"), here = at();
     const button = kind === "toSignIn" ? auto("signInLink") : kind === "toCreate" ? maker() : kind === "choose" ? byEmail() : was?.kind !== kind ? null : kind === "next" ? (WORKDAY ? next() : onward()) : kind === "send" ? sender() : presser(kind);
     if (!button) return {moved: false, errors: ["Its button wasn't found. Press it on the page."]};

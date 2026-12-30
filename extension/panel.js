@@ -8,6 +8,7 @@ const show = () => { $("use").hidden = mode !== "prep"; };
 $("use").onclick = async () => tailor(mine);
 $("again").onclick = connect; $("settings").onclick = () => tell({view: "settings"});
 let mine = 0;  // this tab
+let agent = null;  // {ticket}, if this tab is one of the agent's
 const tellTab = message => chrome.tabs.sendMessage(mine, message, {frameId: 0}).catch(() => {});
 // Loading another page takes this panel with it. This is what the next one goes on from: that it was open, and which button was just pressed.
 const remember = doing => chrome.storage.session.set({[mine]: {open: true, ...(doing && {doing: {...doing, at: Date.now()}})}});
@@ -30,16 +31,23 @@ async function look(found) {
   if (page && page.tab === at.tab && page.key === at.key) return;
   page = at; if (!ready) return;
   note("");
-  const more = at.kind ? await inTop(at.tab, read).catch(() => null) : null;
+  const more = at.kind || agent ? await inTop(at.tab, read).catch(() => null) : null;
   if (page === at) { tell({page: {...at, ...more}}); byItself(); }
 }
 // An application is filled in as soon as it's there. Not while something else is under way, and each step only once.
 let busy = 1, last = "";  // busy until goOn has seen whether a button on the page before this one led here
 const during = task => async (...a) => { busy++; try { return await task(...a); } finally { busy = Math.max(0, busy - 1); byItself(); } };
 async function byItself() {
+  if (agent && !busy && page && page.key !== last && !page.auto) {  // what comes next is up to Selvedge, which knows how the job stands. A page that isn't about a job yet may only be loading
+    const was = page; if (!was.kind) await rest(6000);
+    while (covered || document.hidden) await rest(500);
+    if (busy || page !== was || page.key === last || page.auto) return;
+    last = was.key; return was.kind === "form" ? readForm(mine, {auto: true}) : tell({begin: was.kind || "none"});
+  }
   if (busy || !page?.auto || page.key === last) return;
   last = page.key; tell({opening: "Reading the application"});
-  await uncovered(); if (covered || busy || page?.key !== last) return tell({opening: ""});
+  await uncovered(); while (agent && (covered || document.hidden)) await rest(500);  // its window can be behind another one for a while
+  if (covered || busy || page?.key !== last) return tell({opening: ""});
   readForm(mine, {auto: true});
 }
 
@@ -57,7 +65,8 @@ addEventListener("message", e => {
   const m = e.data;
   if (m?.mode) { mode = m.mode; if (mode === "prep") chrome.storage.session.set({prep: m.at}); else chrome.storage.session.remove("prep"); return show(); }
   if (m === "again") return connect();  // Selvedge restarted, so it needs its new key
-  if (m === "ready") { clearTimeout(waiting); $("top").hidden = $("app").hidden = false; $("off").hidden = true; ready = true; page = null; return look().then(uncovered).then(goOn).finally(() => { busy = 0; byItself(); }); }
+  if (m === "ready") { clearTimeout(waiting); $("top").hidden = $("app").hidden = false; $("off").hidden = true; ready = true; page = null; tell({agent}); return look().then(uncovered).then(goOn).finally(() => { busy = 0; byItself(); }); }
+  if (m?.over && agent) { agent.sent = true; return chrome.storage.session.set({["agent" + mine]: agent}); }  // sent, so its tab can go when the next one opens
   if (m?.setting) return setting(m.setting).then(got => tell({filled: got, ask: m.ask}));
   if (m?.start && covered) return note(COVERED);
   if (m?.start) return m.start === "posting" ? tailor(m.tab) : m.start === "apply" ? apply(m.tab, m.keep) : readForm(m.tab, {sure: true});
@@ -118,11 +127,11 @@ const thanked = async tabId => { try { const target = {tabId, allFrames: true}; 
   return (await chrome.scripting.executeScript({target, func: () => (self === top || !!globalThis.selvedgeTrusts?.()) && selvedge.thanks()})).some(r => r.result); } catch { return false; } };
 // Only the page's own thanks counts. It may ask for a code or a check first.
 const wentThrough = async before => { for (let n = 0; n < 16 && !before; n++) { if (await thanked(mine)) return true; await rest(500); } return false; };
-const go = during(async (at, kind, {terms = "", keep, ask}) => {
+const go = during(async (at, kind, {terms = "", keep, ask, alone = false}) => {
   let got = {moved: true, errors: []};
   const before = kind === "send" && await thanked(at.tab);
   await remember({kind, before, keep});
-  try { got = await inFrame(at.tab, at.form, (k, t) => selvedge.go(k, t), kind, terms) || got; } catch {}  // no answer means that part of the page was replaced
+  try { got = await inFrame(at.tab, at.form, (k, t, a) => selvedge.go(k, t, a), kind, terms, alone) || got; } catch {}  // no answer means that part of the page was replaced
   if (got.moved) { await rest(150); await settled(at.tab); }
   const sent = kind === "send" && !(got.errors.length && !got.moved) && await wentThrough(before);
   await remember();
@@ -153,7 +162,9 @@ const apply = during(async (tab, keep, hop = 0, was = "") => {
     for (; hop < 3; hop++) {
       await chrome.scripting.executeScript({target: {tabId: tab}, files: ["form.js"]});
       const at = await inTop(tab, () => location.href); await remember({kind: "apply", keep, hop: hop + 1, was: at});
-      const got = await inTop(tab, again => selvedge.apply(again), at === was); was = at;
+      let got = await inTop(tab, again => selvedge.apply(again), at === was);
+      for (let n = 0; agent && !got && n < 10; n++) { await rest(1000); got = await inTop(tab, again => selvedge.apply(again), at === was); }  // nobody's watching, so it waits for a button that's slow to appear
+      was = at;
       if (!got) break;
       if (got.url) return void await chrome.tabs.update(tab, {url: got.url});  // goOn takes it from there
       if (await opened(hop ? 40 : 20, got.pressed)) return;
@@ -182,7 +193,10 @@ $("renew").onclick = () => chrome.tabs.create({url: "chrome://extensions/?id=" +
 const updated = fetch("manifest.json").then(r => r.json()).then(m => m.version !== chrome.runtime.getManifest().version, () => false);
 show(); chrome.tabs.getCurrent().then(async tab => {
   mine = tab?.id; if (mine) tellTab({here: true});
+  agent = (await chrome.storage.session.get("agent" + mine))["agent" + mine] || null;
   if (await updated) $("update").hidden = !($("app").hidden = true); else connect();
 });
+// Apply can open the form in a tab of its own, and then the agent goes on there.
+chrome.storage.session.onChanged.addListener(c => { if (agent && c["agent" + mine] && !c["agent" + mine].newValue) { agent = null; tell({agent}); } });
 // Chrome can leave a frame inside a frame blank after a visit to another tab, until it's hidden and shown again.
 document.addEventListener("visibilitychange", () => { if (document.hidden) return; $("app").style.visibility = "hidden"; requestAnimationFrame(() => requestAnimationFrame(() => { $("app").style.visibility = ""; })); });

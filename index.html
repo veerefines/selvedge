@@ -785,6 +785,13 @@ function madeJobs() {
 }
 
 // ---------- new roles ----------
+// The filters New roles and the agent share, so what you set in one holds in the other.
+const sorts = {"": ["Any kind", () => true], intern: ["Internships", r => /\bintern(ship)?s?\b|\bco-?op\b/i.test(`${r.title} ${r.note}`)], grad: ["New grad", r => /new grad|entry.level|early career/i.test(`${r.title} ${r.note}`)]};
+const places = {"": ["Any place", () => true], remote: ["Remote", t => /\bremote\b/i.test(t)], hybrid: ["Hybrid", t => /\bhybrid\b/i.test(t)], site: ["On-site", t => /\bon-?site\b|\bin[- ](?:the )?(?:office|person)\b/i.test(t)]}, times = {"": "Any time", 0: "Today", 2: "Last 3 days", 6: "Last week"};
+const since = days => { const d = new Date(); d.setDate(d.getDate() - days); return d.toLocaleDateString("sv"); };
+const ago = d => { const n = Math.round((new Date(new Date().toLocaleDateString("sv") + "T12:00") - new Date(d + "T12:00")) / 864e5); return n < 1 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`; };
+const choose = (label, all, was, onchange) => h("select", {"aria-label": label, onchange}, Object.entries(all).sort(([a], [b]) => (a !== "") - (b !== "")).map(([k, t]) => h("option", {value: k, selected: k === (was || "")}, [t].flat()[0])));
+const toggle = (box, text) => h("label.toggle", null, box, h("i", {"aria-hidden": "true"}), text);
 async function roles(part) {
   openings = await api("/api/openings");
   if (pageOf(location.hash) !== "#roles" || (location.hash === "#roles/saved") !== (part === "saved")) return;
@@ -794,7 +801,6 @@ async function roles(part) {
   let words = kept("roleWords") || "", only = part === "saved" ? "saved" : kept("roleFit") || "good", firm = "", grouped = kept("roleView") === "firms", first = true; const opened = new Set();
   const is = (r, mark) => markOf(r.url) === mark, seen = r => !is(r, "hidden") && !(done.checked && (appliedOn(r.url) || doneFor(r)?.applied));
   const kinds = {good: ["Good matches", r => seen(r) && (r.fit === "strong" || r.fit === "part")], all: ["All", seen], left: ["Not rated", r => seen(r) && !r.fit], saved: ["Saved", r => is(r, "saved")], hidden: ["Hidden", r => is(r, "hidden")]};
-  const sorts = {"": ["Any kind", () => true], intern: ["Internships", r => /\bintern(ship)?s?\b|\bco-?op\b/i.test(`${r.title} ${r.note}`)], grad: ["New grad", r => /new grad|entry.level|early career/i.test(`${r.title} ${r.note}`)]};
   const mark = (r, to) => async () => {
     const was = markOf(r.url) || null;
     try { state.marks = (await api("/api/roles/mark", {url: r.page || r.url, mark: to})).marks; } catch (e) { note.replaceChildren(h("span.flag", null, `That wasn't saved. ${e.message}`)); return; }
@@ -804,7 +810,6 @@ async function roles(part) {
   const icons = {place: "<path d='M10 17.5s5.5-5 5.5-9.2a5.5 5.5 0 0 0-11 0c0 4.2 5.5 9.2 5.5 9.2z'/><circle cx='10' cy='8.2' r='1.8'/>", kind: "<circle cx='10' cy='10' r='7'/><path d='M10 6v4l2.6 1.6'/>", pay: "<circle cx='10' cy='10' r='7'/><path d='M12.2 7.4c-.6-.6-1.3-.8-2.2-.8-1.2 0-2 .6-2 1.6 0 2.3 4.3 1.2 4.3 3.6 0 1-.9 1.7-2.2 1.7-1 0-1.8-.3-2.4-1M10 5.4v9.2'/>",
     mode: "<path d='M3 9.5 10 4l7 5.5M5 8.5V16h10V8.5'/>", starts: "<rect x='3.5' y='4.5' width='13' height='12' rx='2'/><path d='M3.5 8.5h13M7 3v3M13 3v3'/>", by: "<path d='M6 3h8M6 17h8M7 3c0 4 6 5 6 7s-6 3-6 7M13 3c0 4-6 5-6 7s6 3 6 7'/>"};
   const heart = on => h("span.ico.heart" + (on ? ".on" : ""), {"aria-hidden": "true"});
-  const ago = d => { const n = Math.round((new Date(new Date().toLocaleDateString("sv") + "T12:00") - new Date(d + "T12:00")) / 864e5); return n < 1 ? "Today" : n === 1 ? "Yesterday" : `${n} days ago`; };
   const facts = r => { const f = r.facts || {}, [, kind, where] = r.list !== "Direct Consideration" && /^([^.]+)\. (.*)$/.exec(r.note) || [, "", ""], [type, ...term] = kind.split(", "), starts = f.Starts || term.join(", "), by = f["Apply by"];  // a list's note is "Internship, Summer 2027. Austin, TX". The newsletter's is a sentence, shown as it is
     return [["place", placeOf(r.place || where)], ["kind", f.Type || type], ["pay", payOf(f.Pay)], ["mode", f["Where you work"]], ["starts", starts && `Starts ${starts}`], ["by", by && `Apply by ${/^\d{4}-\d\d-\d\d$/.test(by) ? onDay(by) : by}`]].filter(x => x[1]); };
   const save = r => { const on = is(r, "saved"); return h("button.round", {"data-key": "save " + r.url, onclick: mark(r, on ? null : "saved"), title: on ? "Remove from saved" : "Save", "aria-pressed": String(on), "aria-label": `Save: ${r.title}`}, heart(on)); };
@@ -852,10 +857,7 @@ async function roles(part) {
   const check = async () => { try { await api("/api/openings/check", {}); openings = {...openings, checking: true, failed: false}; draw(); watching(); } catch (e) { note.replaceChildren(h("span.flag", null, e.message)); } };
   const again = () => { limit = 60; kept("roleKind", kind.value); kept("roleSort", sort.value); kept("roleWhere", where.value); kept("rolePosted", posted.value); kept("roleApplied", done.checked ? "" : "show"); kept("roleVisa", visa.checked ? "1" : ""); draw(); };
   const kind = h("select", {"aria-label": "Kind of role", onchange: again}, Object.entries(sorts).map(([k, [name]]) => h("option", {value: k, selected: k === kept("roleKind")}, name)));
-  const places = {"": ["Any place", () => true], remote: ["Remote", t => /\bremote\b/i.test(t)], hybrid: ["Hybrid", t => /\bhybrid\b/i.test(t)], site: ["On-site", t => /\bon-?site\b|\bin[- ](?:the )?(?:office|person)\b/i.test(t)]}, times = {"": "Any time", 0: "Today", 2: "Last 3 days", 6: "Last week"};
-  const since = days => { const d = new Date(); d.setDate(d.getDate() - days); return d.toLocaleDateString("sv"); };
-  const choose = (label, all, was) => h("select", {"aria-label": label, onchange: again}, Object.entries(all).sort(([a], [b]) => (a !== "") - (b !== "")).map(([k, t]) => h("option", {value: k, selected: k === (was || "")}, [t].flat()[0])));
-  const where = choose("Where you work", places, kept("roleWhere")), posted = choose("When it was posted", times, kept("rolePosted")), toggle = (box, text) => h("label.toggle", null, box, h("i", {"aria-hidden": "true"}), text);
+  const where = choose("Where you work", places, kept("roleWhere"), again), posted = choose("When it was posted", times, kept("rolePosted"), again);
   const done = h("input", {type: "checkbox", checked: kept("roleApplied") !== "show", onchange: again}), chip = h("span"), clear = h("button.text.small", {onclick: () => { firm = words = find.value = kind.value = where.value = posted.value = ""; kept("roleWords", ""); visa.checked = false; again(); }}, "Clear");
   const view = h("div.switch", {role: "group", "aria-label": "How to show them"}, ["List", "By company"].map((t, i) => h("button", {onclick: () => { grouped = !!i; kept("roleView", i ? "firms" : ""); limit = 60; first = true; draw(); }}, t)));
   const unread = h("span.quiet"), visa = h("input", {type: "checkbox", id: "visa", title: "Hides roles whose posting rules out visa sponsorship", checked: kept("roleVisa") === "1", onchange: again});
@@ -1938,10 +1940,10 @@ const plainly = t => t.toLowerCase().replace(/[^\p{L}\p{N}+#]+/gu, " ").trim();
 // What's known about the job on this page, and the one in Selvedge for it: by its link, or the same role at the same company from another site.
 // of: pass the form after waiting for anything, since you may be on another tab by then.
 function about(of = filling || nearby) {
-  const here = String(of?.url || ""), own = glances.get(clean(here)), from = began && !own?.company ? began : null, url = from?.url || here, seen = from?.seen || own, named = seen?.company && seen.role ? state.jobs.filter(j => plainly(j.company) === plainly(seen.company) && plainly(j.role) === plainly(seen.role)) : [];
+  const here = String(of?.url || ""), own = glances.get(clean(here)), from = began && !own?.company ? began : null, url = agent?.job?.url || from?.url || here, seen = from?.seen || own, named = seen?.company && seen.role ? state.jobs.filter(j => plainly(j.company) === plainly(seen.company) && plainly(j.role) === plainly(seen.role)) : [];
   const mine = doneFor({url}) || (named.length === 1 ? named[0] : null) || began && doneFor({url: began.url});  // two with one name could be different openings
   const title = String(from?.title || of?.title || "").replace(/^job application for /i, "").split(/ [|–—-] | at /)[0].slice(0, 90);
-  return {url, seen, job: mine, company: mine?.company || seen?.company || !from && of?.given?.company || host(url), role: mine?.role || seen?.role || of?.given?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
+  return {url, seen, job: mine, company: mine?.company || agent?.job?.company || seen?.company || !from && of?.given?.company || host(url), role: mine?.role || agent?.job?.role || seen?.role || of?.given?.role || title, run: runs.find(r => mine && r.job === mine.id || r.url && clean(r.url) === clean(url))};
 }
 let unasked = false;  // whether this form was started without a press of yours. Then it's filled in, but signing in waits for you: a wrong password a few times over can lock an account
 async function readForm(form) {
@@ -1996,6 +1998,7 @@ async function fillIn(now) {
   if (country) { const was = country.now; if (await change(now, country)) { said = `Country changed from ${was} to ${country.value}.`; return; } }
   const {job: mine} = about(now);
   if (mine && now.fields.some(isResume)) await resumeOf(now, mine);
+  if (agent?.job && !now.resume && !state.samples && now.fields.some(f => isResume(f) && !f.on)) now.resume = {base: agent.job.base};
   for (const f of now.fields) if (f.value && !f.now && !f.many) all.push({id: f.id, value: f.value, near: f.near});
   if (now.resume) all.push(await resumeFor(now));
   const account = now.login && {host: new URL(now.url).hostname, password: (await api("/api/logins", {url: now.url, use: true, make: kind === "create" || !now.login.saved})).password};
@@ -2048,11 +2051,12 @@ async function put(now, all, account) {
 }
 // Changing one answer can change which questions there are, so they're read again.
 async function change(now, f) { const read = now.id, [got] = await inPage(now, {fill: [{id: f.id, value: f.value, change: true}]}); if (got?.ok) setTimeout(() => parent.postMessage({grow: [], read}, EXTENSION), 250); return !!got?.ok; }
-async function press(now, kind) {
+async function press(now, kind, alone = false) {
   if (kind === "create" || kind === "signIn" && !now.login?.made) creating = now.url;
   opening = "Reading the next page";
-  const got = await inPage(now, {go: kind, terms: now.step.terms || "", keep: keepOf(now)}).catch(e => { opening = ""; throw e; });
+  const got = await inPage(now, {go: kind, terms: now.step.terms || "", keep: keepOf(now), alone}).catch(e => { opening = ""; throw e; });
   if (!got.moved) opening = "";
+  if (got.robot) throw new Error(ROBOT);
   if (!got.moved && kind === "signIn" && creating) await refused();
   if (!got.moved && kind === "create") creating = "";  // refused, often because there's an account already, so none was made
   if (!got.moved) throw new Error(got.errors.length ? `The page says: ${got.errors.join(" ")}` : "Nothing happened on the page. Press the button there instead.");
@@ -2070,8 +2074,9 @@ async function goOn({form, began: first, creating: made, unasked: alone}, went) 
   if (went) await landed({...form, id: "", tab: nearby.tab, all: [], fields: [], kept: [], result: {done: [], not: []}}, went.sent);
 }
 // Sends the application, because you pressed Submit here. It only counts as sent once the page says so.
-async function sendIt(now) {
-  const got = await inPage(now, {go: "send", keep: keepOf(now)});
+async function sendIt(now, alone = false) {
+  const got = await inPage(now, {go: "send", keep: keepOf(now), alone});
+  if (got.robot) throw new Error(ROBOT);
   if (!got.sent && !got.moved && got.errors.length) throw new Error(`It wasn't sent. The page says: ${got.errors.join(" ")}`);
   await landed(now, got.sent);
 }
@@ -2080,12 +2085,101 @@ async function landed(now, sent) {
   if (sent) await counted(now);
   drawFill();
 }
+// A posting in one of the agent's tabs: open its application. An account page needs you, which agentLooks says.
+function begin(kind) { if (!agent) return; agent.begun = true; unasked = true; if (!["posting", "none"].includes(kind) || agent.rest) return;
+  const go = () => { if (!agent || agent.rest) return; if (!agent.job || !agent.running) return setTimeout(go, 1000); opening = "Opening the application"; parent.postMessage({start: "apply", tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION); }; go(); }
 async function counted(now) {
   now.sent.sure = true; const {job: mine, company, role, url} = about(now);
   if (mine && !mine.applied) { await api(`/api/jobs/${mine.id}/applied`, {applied: true}); now.sent.job = mine.id; sheetOld(); await refresh(); }
   else if (!mine && !appliedOn(url)) { await api("/api/applications", {company, role, url}); now.sent.added = true; sheetOld(); await refresh(); }
 }
 let fixes = Promise.resolve();  // corrections go to the page one at a time
+
+// ---- the agent, in the tab of one of its jobs ----
+// Once a second it looks at where the application stands, and either goes on or says why it can't. What only you may do is never done here: an account, a sign-in,
+// terms, a check that you're a person, or a best guess you haven't seen. rest: it has stopped, and this form is yours. {key, asking, state}
+let agent = null;  // {ticket, job, running, mode, checked, left, nth, of, rest, idle, busy, spoke}
+const ROBOT = "The page asks to check that you're a person.", guessed = f => [plainly(f.label), f.value].join("\n").slice(0, 600);
+const guesses = now => now.all.filter(f => f.guess && f.on && f.value);
+async function tellAgent(state, why = "") {
+  if (!agent) return; const mine = agent; mine.spoke = Date.now();
+  const got = await api("/api/agent/say", {ticket: mine.ticket, state, why}); if (agent !== mine) return;
+  if (!got.job) { agent = null; drawFill(); return; }  // taken out of the queue, or started again in another tab
+  const was = JSON.stringify([mine.job, mine.running, mine.mode, mine.left]); Object.assign(mine, got);
+  if (got.job.state === "sent" && !mine.over) { mine.over = true; parent.postMessage({over: true}, EXTENSION); }
+  if (was !== JSON.stringify([mine.job, mine.running, mine.mode, mine.left])) { drawAgent(); drawStep(); }
+  return got.job;
+}
+// What's in the way of the next button, in words, or "".
+function held(now) {
+  const {need} = counts(now), names = all => all.slice(0, 3).map(f => `“${f.label.replace(/[\s:*]+$/, "").slice(0, 70)}”`).join(", ") + (all.length > 3 ? ` and ${all.length - 3} more` : ""), unseen = guesses(now).filter(f => (f.required || f.trap) && !agent.checked.includes(guessed(f))), odd = now.all.filter(f => f.now && f.value && f.now !== f.value), resume = now.all.filter(isResume);
+  return now.errors.length ? `The page says: ${now.errors.join(" ")}` : need.length ? `${count(need.length, "required question")} left for you: ${names(need)}.` : unseen.length ? `Check ${unseen.length === 1 ? "this answer" : "these answers"}: ${names(unseen)}. ${unseen.length === 1 ? "It's" : "They're"} a best guess, and once you've gone on with it Selvedge won't ask again.`
+    : odd.length ? `The page already had another answer for ${names(odd)}.` : now.bad?.size ? `The page didn't take your change to ${names([...now.bad])}.` : resume.length && !resume.some(f => f.on) ? "Your resume isn't attached." : now.missed ? "Some questions couldn't be looked at, so check the form." : "";
+}
+async function agentLooks() {
+  const a = agent; if (!a || a.busy || a.over) return;
+  a.busy = true;
+  try {
+    if (!a.job) { if (!await tellAgent("doing", "Opening the job.")) return; if (["ready", "needs", "check", "sending"].includes(a.job.state)) a.rest = {state: a.job.state, key: null, asking: false}; }  // the page was loaded again
+    const now = filling, stop = async (state, why) => { a.rest = {state, key: now?.key || nearby?.key, asking: !!now?.asking}; await tellAgent(state, why); drawFill(); }, wait = async why => { if (Date.now() - a.spoke > 8000 || why !== a.why) { a.why = why; await tellAgent("doing", why); } };
+    if (now?.sent) return now.sent.sure ? await tellAgent("sent") : a.rest?.state !== "check" && await stop("check", "Submit was pressed, but the page hasn't said it went through. Look before you try again.");
+    if (a.job.state === "sending") { if (Date.now() - a.spoke > 45000) await stop("check", "The page changed right after Submit was pressed. Look whether it went through before you try again."); return; }
+    if (a.rest) {  // Supervised, it goes on once you've moved the application along. Otherwise it has gone on with the next job, and this one stays yours
+      if (a.mode !== "supervised" || !a.running || a.rest.state === "check" || !(now?.result && now.key !== a.rest.key || a.rest.asking && now && !now.asking)) return;
+      if ((await tellAgent("doing", "Going on."))?.state !== "doing") return; a.rest = null;
+    }
+    if (a.job.state !== "doing") return;
+    if (!a.running) return await wait("Paused.");
+    if (document.hidden) { a.idle = 0; return await wait("Waiting. Keep the agent's window where you can see it."); }
+    if (working || opening || now?.more || now?.adding) { a.idle = 0; return await wait(opening ? `${opening}.` : now?.adding || (now ? "Filling in the form." : "Opening the application.")); }
+    a.idle ||= Date.now(); const still = Date.now() - a.idle, kind = now ? now.step?.kind : nearby?.kind, site = host(now?.url || nearby?.url || a.job.url);
+    if (now?.asking && still > 1500) return await stop("needs", `Is ${site} where you mean to apply? Selvedge doesn't know it yet.`);
+    if (now?.stuck) return await stop("needs", now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`);
+    if (["create", "signIn", "choose"].includes(kind) && still > 1500) return await stop("needs", kind === "create" ? `${site} wants you to make an account first.` : `${site} wants you to sign in first.`);
+    if (now?.failed) return await stop("needs", main.querySelector(".notice.error")?.textContent || "The form couldn't be filled in.");
+    if (!now || !now.result) { if (still > (a.begun ? 5000 : 45000)) await stop("needs", a.begun ? "The application didn't open. The job may have closed, or its Apply button works differently. Open it on the page, and Selvedge picks it up from there." : "Selvedge couldn't find an application on this page."); return; }
+    if (still < 1200) return;  // the page may still be adding questions
+    if (!now.all.length && !kind) { if (still > 8000) await stop("needs", now.frames?.length ? "The form sits inside another site's frame, which Selvedge couldn't read." : "Selvedge couldn't find any questions here."); return; }
+    const why = held(now); if (why) return await stop("needs", why);
+    if (!["next", "send"].includes(kind)) return await stop("needs", "Everything's filled in, but Selvedge couldn't find the page's Submit button. Send it there.");
+    if (kind === "send" && a.mode === "supervised") return await stop("ready", "Filled in. Look it over, then press Submit.");
+    const print = kind + now.key + answered(now); if (a.print === print) return await stop("needs", "The page didn't go on. Press its button there.");
+    a.print = print; let failed = "";
+    await run(kind === "send" ? "Sending your application." : "Going to the next step.", async () => {
+      await now.rest; await fixes; if (agent !== a || filling !== now) return;
+      const late = held(now); if (late) { failed = late; return; }
+      if (kind === "next") { await tellAgent("doing", "Going to the next step."); if (agent !== a || !a.running) { a.print = ""; return; } try { await press(now, "next", true); } catch (e) { failed = e.message; } return; }
+      if ((await tellAgent("sending"))?.state !== "sending") { a.print = ""; return; }  // paused, or sent some other way, a moment ago
+      try { await sendIt(now, true); } catch (e) { failed = e.message; }
+    });
+    if (failed) await stop("needs", failed);
+  } catch (e) { a.why = e.message; } finally { a.busy = false; }
+}
+function drawAgent() {
+  const box = $("agent"); if (!box) return; box.hidden = !agent?.job; if (!agent?.job) return;
+  const {job: j, running, rest, of, nth, left, mode, over} = agent, doing = j.state === "doing" && !rest, act = body => async () => { try { await api("/api/agent/job", body); } catch (e) { complain(e.message); } };
+  box.replaceChildren(h("div.row", null, h("span.live" + (doing && running ? ".on" : j.state === "sent" ? ".ok" : ".yours"), {"aria-hidden": "true"}), h("b", null, "Agent"), h("span.small.quiet", null, `Job ${nth} of ${of}`),
+      h("span.push"), running ? h("button.text.small", {onclick: async () => { await api("/api/agent/set", {running: false}); await tellAgent(j.state); }}, "Pause") : left + (doing ? 1 : 0) > 0 && h("button.text.small", {onclick: async () => { try { await api("/api/agent/set", {running: true}); await tellAgent(j.state); } catch (e) { complain(e.message); } }}, "Go on")),
+    h("p.small", {role: "status"}, over ? left && running ? "Sent. The next job is opening." : "Sent." : running || !doing ? j.why || "Working on it." : "Paused. The form is yours until you go on."),
+    doing && running ? h("button.text.small", {onclick: async () => { agent.rest = {state: "needs", key: filling?.key, asking: false}; await tellAgent("needs", "You took over."); drawFill(); }}, "Take over") : !over && mode === "supervised" && running && left > 0 && rest && h("button.text.small", {onclick: act({id: j.id, do: "aside"})}, "Leave this for later, open the next"));
+}
+// Opens the next job's tab when it's time. Every open Selvedge asks, and the server gives each job out once.
+let handing = false, handedAt = 0, able = null;  // able: whether this browser has the extension. A page open in another one hands nothing out
+async function handOut() {
+  if (handing || Date.now() - handedAt < 3000 || !queue?.running) return; handing = true; handedAt = Date.now();
+  try {
+    if (!(able ||= (await extension({}))?.agent)) return;
+    const {job: next, tailoring} = await api("/api/agent/next", {}); if (queue) queue.tailoring = tailoring; if (!next) return;
+    const got = await extension({agent: next}, 20000);
+    if (!got?.ok) { await api("/api/agent/say", {ticket: next.ticket, state: "waiting"}); await api("/api/agent/set", {running: false}); queue.trouble = "The browser extension didn't answer, so the agent has stopped."; }
+  } catch (e) { if (queue) queue.trouble = e.message; } finally { handing = false; loadQueue(); }
+}
+let queue = null, queueAt = 0, drawQueue = null;
+async function loadQueue() {
+  queueAt = Date.now(); try { const got = await api("/api/agent"), was = JSON.stringify(queue?.jobs); queue = {...got, trouble: got.running ? "" : queue?.trouble, tailoring: queue?.tailoring}; if (was !== JSON.stringify(got.jobs)) { countAgent(); if (got.jobs.filter(j => j.state === "sent").length !== (JSON.parse(was || "[]").filter(j => j.state === "sent").length)) refresh().catch(() => {}); } } catch { return; }
+  drawQueue?.();
+}
+const countAgent = () => { const n = queue.jobs.filter(j => ["ready", "needs", "check"].includes(j.state)).length; $("agentCount").textContent = n || ""; };
 
 // ---- resumes made in the background ----
 let runsAt = 0;
@@ -2175,8 +2269,9 @@ function drawStep() {
       : [wide({form: "Autofill", create: "Create account & autofill", signIn: "Sign in & autofill"}[kind], start("form")), small(sent ? "You've applied for this one already." : "Fills in the page. Nothing is sent until you press Submit.")]));
   }
   if (!now.result) return;
+  if (agent?.job?.state === "doing" && agent.running && !agent.rest) return box.replaceChildren(small("The agent is on this one. Choose Take over to press the buttons yourself."));
   const kind = now.step?.kind, c = counts(now), {job: mine} = about(), account = ["create", "signIn"].includes(kind);
-  const go = (says, task) => () => run(now.adding ? "Adding the rest of your skills first." : says, async () => { unasked = false; const saw = answered(now); await now.rest; await fixes;
+  const go = (says, task) => () => run(now.adding ? "Adding the rest of your skills first." : says, async () => { unasked = false; const saw = answered(now), seen = ["next", "send"].includes(kind) ? guesses(now).map(guessed) : []; if (seen.length) api("/api/agent/checked", {answers: seen}).catch(() => {}); await now.rest; await fixes;
     if (kind === "send" && answered(now) !== saw) { drawFill(); throw new Error("More answers went in after you pressed Submit, so nothing was sent. Look them over, then press it again."); }
     if (now.bad?.size) throw new Error(`The page didn't take your change to “${[...now.bad][0].label}”. Fix it there first.`); await task(); });
   const task = {create: ["Create account", go("Creating your account.", () => press(now, "create"))], signIn: ["Sign in", go("Signing in.", () => press(now, "signIn"))], next: ["Save and continue", go("Going to the next step.", () => press(now, "next"))], send: ["Submit application", go("Sending your application.", () => sendIt(now))]}[kind];
@@ -2202,10 +2297,10 @@ function sentPage(now) {
 function fillPage() {
   const now = filling; main.className = "panel plain autofill"; named("Autofill");
   const kind = now ? now.step?.kind : nearby?.kind, site = now && host(now.url), {done, not} = now?.result || {done: [], not: []};
-  const top = (...more) => { main.replaceChildren(h("div.stack", null, h("section.slip.jobcard", {id: "job"}), h("div.errors"), ...more, h("div", {id: "runs"}))); drawJob(); drawResume(); drawStep(); drawRuns(); };
+  const top = (...more) => { main.replaceChildren(h("div.stack", null, h("section.slip.agent", {id: "agent", hidden: true}), h("section.slip.jobcard", {id: "job"}), h("div.errors"), ...more, h("div", {id: "runs"}))); drawAgent(); drawJob(); drawResume(); drawStep(); drawRuns(); };
   const step = h("div.nextstep", {id: "step"}), resume = h("section.slip", {id: "resume"}), yours = h("a", {href: "#answers"}, "your answers"), wide = (text, onclick) => h("button.gold.whole", {"data-go": "", onclick}, text);
-  if (!now && !kind) { main.replaceChildren(h("div.stack", null, h("h1", null, "No job on this page"), h("p", null, "Open a job posting or an application form, and it shows up here."), h("div.errors"),
-      nearby && h("p.small.quiet", null, "Is this one? ", h("button.text", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume for it"), " or ", h("button.text", {onclick: () => parent.postMessage({start: "form", tab: nearby.tab}, EXTENSION)}, "fill in its form"), "."), h("div.row", null, h("a.button.ghost", {href: "#roles"}, "Find a role"), h("a.button.ghost", {href: "#new"}, "Your jobs")), h("div", {id: "runs"}))); return drawRuns(); }
+  if (!now && !kind) { main.replaceChildren(h("div.stack", null, h("section.slip.agent", {id: "agent", hidden: true}), h("h1", null, "No job on this page"), h("p", null, "Open a job posting or an application form, and it shows up here."), h("div.errors"),
+      nearby && h("p.small.quiet", null, "Is this one? ", h("button.text", {onclick: () => parent.postMessage({start: "posting", tab: nearby.tab}, EXTENSION)}, "Tailor my resume for it"), " or ", h("button.text", {onclick: () => parent.postMessage({start: "form", tab: nearby.tab}, EXTENSION)}, "fill in its form"), "."), h("div.row", null, h("a.button.ghost", {href: "#roles"}, "Find a role"), h("a.button.ghost", {href: "#new"}, "Your jobs")), h("div", {id: "runs"}))); drawAgent(); return drawRuns(); }
   if (!now) return top(step, ["create", "signIn"].includes(kind) ? "" : resume);
   if (now.sent) return top(...sentPage(now));
   if (now.stuck) return top(h("div.notice.error", {role: "alert"}, h("p", null, now.errors.length ? `${site} says: ${now.errors.join(" ")}` : `${site} showed the same page again.`), h("p", null, kind === "signIn" ? "If it asked you to confirm your email, do that first." : "Check what it asks for on the page.")),
@@ -2276,7 +2371,7 @@ async function watchPage() {
 // ---------- backup ----------
 // The extension keeps this setting itself, since job pages can't ask Selvedge.
 // In its panel, the panel answers. From a tab, its background part does, if Chrome has that running.
-const extension = message => new Promise(ok => { setTimeout(ok, 3000);
+const extension = (message, most = 3000) => new Promise(ok => { setTimeout(ok, most);
   if (parent !== window) { const ask = ++asks; heard.set(ask, got => { heard.delete(ask); ok(got); }); return parent.postMessage({setting: message, ask}, EXTENSION); }
   try { chrome.runtime.sendMessage(new URL(EXTENSION).hostname, message, got => { void chrome.runtime.lastError; ok(got); }); } catch { ok(); } });
 async function settings() {
@@ -2421,6 +2516,8 @@ if (parent !== window) {
   addEventListener("message", e => {
     if (e.origin !== EXTENSION || e.source !== parent) return;
     if (e.data.form) return readForm(e.data.form);
+    if ("agent" in e.data) { agent = e.data.agent && {...e.data.agent, spoke: 0, checked: []}; if (agent) unasked = true; return drawAgent(); }
+    if (e.data.begin) return begin(e.data.begin);
     if ("opening" in e.data) { opening = e.data.opening; return drawStep(); }
     if (e.data.page) return beside(e.data.page);
     if (["fill", "new", "settings"].includes(e.data.view)) { location.hash = e.data.view; return; }
@@ -2452,6 +2549,7 @@ async function catchUp() {
   if (job === mine && !working && mark(now) !== mark(mine)) showJob(now);
 }
 setInterval(() => { if (!document.hidden) { loadRuns(); watchPage(); } }, 1500);
+setInterval(() => { agentLooks(); if (Date.now() - queueAt > (queue?.running ? 2500 : 10000) && (!document.hidden || queue?.running)) loadQueue(); handOut(); }, 1000);
 loadSheet();
 refresh().then(async () => { await loadRuns(true); await route(); tellPanel("ready"); tellPanel(); }, e => lost("Selvedge couldn't start", e.message, true));
 </script>
