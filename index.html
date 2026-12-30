@@ -1892,6 +1892,7 @@ async function readForm(form) {
   const now = {id: form.id, tab: form.tab, key: form.key, url: String(form.url), title: String(form.title), frames: form.frames, step: form.step, after: form.after, errors: form.errors || [], all, fields: all.filter(f => !f.on || f.now), grown: form.grown, result: null, kept: []};
   // Read again after a change: what was filled in before stays on the list, so it can still be corrected.
   if (was && !form.after && was.key === form.key) for (const f of all.filter(f => f.on && !f.now)) { const old = was.all.find(o => o.label === f.label && o.on && o.value && o.from); if (old) { Object.assign(f, {value: old.value, key: old.key, from: old.from, guess: old.guess}); now.kept.push(f); } }
+  if (unasked && ["create", "signIn", "choose"].includes(kind)) { forms.delete(form.tab); if (filling?.tab === form.tab) filling = null; return drawFill(); }  // a form can turn into an account page while it's read, and your password needs a press
   forms.set(form.tab, now);
   if (!nearby || nearby.tab === form.tab) filling = now;
   if (location.hash === "#fill") fillPage(); else location.hash = "fill";
@@ -2086,7 +2087,7 @@ const see = (now, f) => f.id && parent.postMessage({show: f.id, read: now.id}, E
 // The one button, and how much of the form is done. Drawn again whenever an answer lands, here or on the page.
 function drawStep() {
   const box = $("step"); if (!box || working && box.children.length && !filling?.adding) return;
-  const now = filling, wide = (text, onclick, soft) => h("button.whole" + (soft ? ".ghost" : ".gold"), {...(!soft && {"data-go": ""}), onclick}, text), small = (...t) => h("p.small.quiet", null, ...t), start = kind => () => parent.postMessage({start: kind, tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION);
+  const now = filling, wide = (text, onclick, soft) => h("button.whole" + (soft ? ".ghost" : ".gold"), {...(!soft && {"data-go": ""}), onclick}, text), small = (...t) => h("p.small.quiet", null, ...t), start = kind => () => { unasked = false; parent.postMessage({start: kind, tab: nearby.tab, keep: keepOf(nearby)}, EXTENSION); };
   if (!now && opening) return box.replaceChildren(h("button.whole.gold", {disabled: true, role: "status"}, spin(), `${opening}…`));
   if (!now) {
     const kind = nearby?.kind, sent = about().job?.applied || appliedOn(about().url);
