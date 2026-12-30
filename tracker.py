@@ -8,6 +8,7 @@ import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 from statistics import median, quantiles
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -103,6 +104,7 @@ def _once(pairs):
     return {k: v[0] for k, v in seen.items() if len(v) == 1}
 
 
+@lru_cache(8192)  # asked for the same few thousand links over and over
 def clean(url):
     """One posting's address without the tracking added to it. index.html does the same."""
     try:
