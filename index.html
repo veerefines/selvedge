@@ -318,23 +318,23 @@ summary::marker { color: var(--soft); }
 .insights { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px 40px; margin-top: 18px; }
 .insights li { border-top: 2px dashed var(--thread); padding-top: 14px; }
 .insights h3 { font-size: 17px; line-height: 1.3; } .insights p { margin: 6px 0 8px; }
-.weeks { display: flex; gap: 2px; margin-top: 22px; overflow-x: auto; }
-.weeks li { flex: 1 0 34px; max-width: 64px; text-align: center; font-size: 12px; }
-.weeks .bar { display: flex; flex-direction: column; justify-content: flex-end; height: 220px; width: 100%; border-bottom: 1px solid #ffffff40; text-align: center; }
-.weeks i { flex: none; height: calc(var(--n) * 196px); background: var(--c); margin: 0 auto 2px; width: min(24px, 80%); } .weeks i:first-of-type { border-radius: 4px 4px 0 0; } .weeks i:last-child { margin-bottom: 0; }
-.weeks .bar:hover i, .hist li:hover i { filter: brightness(1.15); }
-.weeks span { color: var(--quiet); white-space: nowrap; padding-top: 4px; display: block; }
-.days { display: grid; grid-auto-flow: column; grid-template-rows: 18px repeat(7, 26px); grid-auto-columns: 26px; gap: 4px; font-size: 12px; color: var(--soft); width: max-content; }
+.graph { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; min-width: 0; } .graph .waiting { --c: #8b9bf0; } .graph .test { --c: #eab000; } .graph .legend { margin-top: 14px; }
+.graphs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 24px; } .graphs > .all { grid-column: 1 / -1; } .graph + .graph:not(.graphs > *) { margin-top: 16px; }
+.graph h2 { font-size: 17px; margin: 0; } .graph h2 + .quiet { font-size: 14px; margin-top: 2px; } .big { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; margin-top: 14px; } .big small { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--soft); }
+.dates { display: flex; flex-wrap: wrap; gap: 24px 48px; align-items: flex-start; justify-content: space-between; margin-top: 18px; } .dates .scroll { margin: 0; min-width: 0; } .dates .figures.figures { flex-direction: column; align-items: flex-start; gap: 16px; } .dates .figures dd { font-size: 24px !important; font-weight: 700 !important; letter-spacing: -.02em !important; line-height: 1.1 !important; }
+.weeks, .hist { display: flex; margin-top: 18px; text-align: center; font-size: 12px; overflow-x: auto; } .weeks li { flex: 1 0 23px; } .weeks li:first-child span.day { margin-left: 0; justify-content: flex-start; } .graph .switch { flex-wrap: wrap; } .hist li { flex: 1 0 24px; min-width: 0; }
+.graph button.bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; width: 100%; height: 210px; border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; opacity: 1; } .graph .hist button.bar { height: 150px; } .graph button.bar:not(:disabled):hover { background: var(--mist); }
+.graph button.bar b { font-weight: 600; padding-bottom: 2px; } .graph button.bar i { flex: none; width: min(22px, 62%); height: max(2px, calc(var(--n) * 180px)); background: var(--c); } .graph .hist button.bar i { height: calc(var(--n) * 120px); } .graph button.bar i:first-of-type { border-radius: 4px 4px 0 0; }
+.weeks span, .hist span { color: var(--soft); white-space: nowrap; padding-top: 6px; display: block; } .weeks span { width: 0; margin: 0 auto; display: flex; justify-content: center; } .axis { text-align: center; font-size: 12.5px; color: var(--soft); margin-top: 4px; }
+@media (max-width: 900px) { .graphs { grid-template-columns: minmax(0, 1fr); } .graph { padding: 18px 16px; } }
+.days { display: grid; grid-auto-flow: column; grid-template-rows: 18px repeat(7, 22px); grid-auto-columns: 22px; gap: 4px; font-size: 12px; color: var(--soft); width: max-content; }
 .days span { white-space: nowrap; width: 0; } .days span.d { width: 34px; align-self: center; }
 .days i, .days button, .ramp i { background: var(--mist); border-radius: 5px; width: 100%; height: 100%; padding: 0; min-width: 0; }
 .days button:hover { outline: 2px solid var(--tape); outline-offset: 1px; }
 .days .l1, .ramp .l1 { background: #c9d2f7; } .days .l2, .ramp .l2 { background: #8fa0ea; } .days .l3, .ramp .l3 { background: #5063c9; } .days .l4, .ramp .l4 { background: var(--indigo); }
 .ramp { display: flex; gap: 4px; align-items: center; margin-top: 12px; font-size: 13.5px; color: var(--soft); } .ramp i { width: 16px; height: 16px; border-radius: 4px; } .ramp i:first-of-type { margin-left: 6px; } .ramp i:last-of-type { margin-right: 6px; }
-.hist { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 2px; margin-top: 10px; max-width: 760px; font-size: 12px; text-align: center; }
-.hist .bar { height: 130px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line); }
-.hist i { width: min(24px, 80%); height: calc(var(--n) * 108px); background: var(--indigo); border-radius: 4px 4px 0 0; } .hist span { color: var(--soft); padding-top: 4px; display: block; }
 .bars { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr) max-content; gap: 12px 18px; align-items: center; margin-top: 22px; }
-.bars .bar { display: flex; gap: 2px; } .bars i { flex: none; height: 18px; width: calc(var(--n) * (100% - 8px)); min-width: 3px; background: var(--c); } .bars i:last-child { border-radius: 0 4px 4px 0; }
+.bars .bar { display: flex; gap: 2px; } .bars i { flex: none; height: 14px; width: calc(var(--n) * (100% - 8px)); min-width: 3px; background: var(--c); } .bars i:last-child { border-radius: 0 4px 4px 0; }
 .bars .quiet { font-size: 13.5px; }
 .hint { position: fixed; z-index: 6; pointer-events: none; background: #fff; color: var(--ink); border-radius: 10px; padding: 9px 13px; font-size: 13.5px; line-height: 1.45; white-space: pre-line; max-width: 300px; box-shadow: 0 10px 30px -8px #0a1040aa, 0 0 0 1px var(--line); }
 .scroll { position: relative; overflow-x: auto; margin-top: 12px; }
@@ -431,7 +431,7 @@ body:has(#old:not([hidden])) .panel { margin-top: 76px; } @media (min-width: 108
 .inpanel .tags li:not(.kind, .none) { background: #eef2fc; } .jobcard .tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; } .tags li { background: var(--mist); color: #3d4668; border-radius: 99px; padding: 2px 10px; font-size: 11.5px; font-weight: 500; overflow-wrap: anywhere; } .tags .kind { background: var(--indigo); color: #fff; font-weight: 600; } .tags .none { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--soft); } .jobcard .warn { background: var(--blush); color: #a30e2f; border-radius: 9px; padding: 6px 10px; font-weight: 600; } .jobcard details { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 11px; } .jobcard > * + * { margin-top: 6px; } .slip .ok { color: var(--good); font-weight: 600; } .jobcard .chips { margin-top: 8px; }
 .pill { text-align: center; --size: 50px; --on: url(#good); --off: var(--line); } .pill.part { --on: url(#fair); } .pill.pill, .match.match { margin-top: 0; } .pill.weak { --on: #9aa6cc; } .pill .ring { position: relative; display: grid; place-items: center; width: var(--size); height: var(--size); margin: 0 auto 3px; } .ring svg { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; overflow: visible; } .ring circle { fill: none; stroke: var(--off); stroke-width: var(--thick, 3.2); } .ring .got { stroke: var(--on); stroke-linecap: round; } .fresh1 .ring .got { animation: ring .9s cubic-bezier(.2, .8, .25, 1); } @keyframes ring { from { stroke-dasharray: 0 100; } } @media (prefers-reduced-motion: reduce) { .fresh1 .ring .got { animation: none; } }
 .pill b { font-size: calc(var(--size) * .31); font-weight: 700; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; position: relative; } .pill b small { font-size: .56em; font-weight: 700; margin-left: 1px; } .pill .what { display: block; white-space: nowrap; font-size: 10.5px; line-height: 1.2; color: var(--soft); }
-.bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; transition: width .3s; }
+.asks > .bar { height: 6px; border-radius: 99px; background: var(--line); overflow: hidden; } .asks > .bar i { display: block; height: 100%; background: var(--good); border-radius: 99px; transition: width .3s; }
 .must { margin-left: 6px; font-size: 11px; font-weight: 600; color: #5c4300; background: #fff0c2; border-radius: 99px; padding: 1px 7px; white-space: nowrap; }
 .spin { display: inline-block; width: 11px; height: 11px; margin-right: 7px; vertical-align: -1px; border: 2px solid var(--line); border-top-color: var(--indigo); border-radius: 50%; animation: spin 1s linear infinite; } @keyframes spin { to { transform: rotate(1turn); } } @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 div.sent { background: var(--mint); color: var(--good); border-radius: 14px; padding: 12px; } div.sent b { font-size: 15px; } .slip > .small, .slip > .row, .slip > button { margin-top: 6px; } .slip > button { margin-right: 8px; }
@@ -1614,18 +1614,20 @@ function applications(first) {
     const weeks = starts.map(w => ({from: iso(w), to: iso(step(w, 6)), rows: rows.filter(r => r.on >= iso(w) && r.on <= iso(step(w, 6)))})), most = Math.max(...weeks.map(w => w.rows.length));
     const bins = k => Array.from({length: 11}, (_, i) => sheet.rows.filter(r => r.outcome === k && r.days != null && Math.min(Math.floor(r.days / 7), 10) === i).length);
     const no = bins("no"), wait = bins("waiting"), tall = Math.max(...no, ...wait, 1), sum = x => x.reduce((a, b) => a + b, 0);
-    const hist = (k, data, unit) => h("ul.hist", null, data.map((n, i) => { const label = `${i === 10 ? "70 days or more" : `${7 * i} to ${7 * i + 6} days`}: ${n}`, show = {outcome: k, from: 7 * i, ...(i < 10 && {to: 7 * i + 6})};
-      return h("li", null, h("button.bare.bar", {style: "width:100%", disabled: !n, "aria-label": label, "data-tip": label, onclick: () => open(`${unit}, ${label.split(":")[0]}`, show)}, n > 0 && String(n), h("i", {style: `--n:${n / tall}`})), h("span", null, i === 10 ? "70+" : String(7 * i))); }));
+    const half = k => { const all = sheet.rows.filter(r => r.outcome === k && r.days != null).map(r => r.days).sort((a, b) => a - b); return all[Math.floor((all.length - 1) / 2)]; };
+    const hist = (k, data, unit) => h("ul.hist." + k, null, data.map((n, i) => { const label = `${i === 10 ? "70 days or more" : `${7 * i} to ${7 * i + 6} days`}: ${n}`, show = {outcome: k, from: 7 * i, ...(i < 10 && {to: 7 * i + 6})};
+      return h("li", null, h("button.bare.bar", {disabled: !n, "aria-label": label, "data-tip": label, onclick: () => open(`${unit}, ${label.split(":")[0]}`, show)}, n > 0 && [h("b", null, String(n)), h("i", {style: `--n:${n / tall}`})]), h("span", null, i === 10 ? "70+" : String(7 * i))); }));
     return [
-      h("section.part", null, h("h2", null, "The days you applied"), h("p.quiet", null, `${count(on.size, "day")} with at least one application. The busiest was ${onDay(busiest[0])}, with ${top}.`),
-        h("div.scroll", {tabIndex: 0, role: "region", "aria-label": "Calendar of applications", style: "padding:3px"}, calendar), h("div.ramp", null, "Fewer", ["", ".l1", ".l2", ".l3", ".l4"].map(c => h("i" + c)), "More")),
-      h("section.denim", {style: "margin-top:40px"}, h("h2", null, "How each week turned out"), h("p.quiet", {style: "margin-bottom:14px"}, "By the week you applied. Recent weeks are still open, so more answers will come."), legend(),
-        h("ul.weeks", null, weeks.map((w, i) => { const label = `Week of ${onDay(w.from)}: ${w.rows.length}`;
-          return h("li", null, h("button.bare.bar", {disabled: !w.rows.length, "aria-label": label + ". " + spell(w.rows).replaceAll("\n", ", "), "data-tip": label + "\n" + spell(w.rows), onclick: () => open(`Week of ${onDay(w.from)}`, {since: w.from, until: w.to})},
-            w.rows.length > 0 && h("b", null, String(w.rows.length)), tally(w.rows).reverse().map(([k, n]) => h("i." + k, {style: `--n:${n / most}`}))), h("span", null, newMonth(i) ? onDay(w.from) : "")); }))),
-      sum(no) + sum(wait) > 0 && h("section.part", null, h("h2", null, "How long answers take"), h("p.quiet", null, "Each bar is one week, and the number under it is the day that week starts, counting from when you applied."),
-        h("h3", {style: "margin-top:22px"}, `When rejections came (${sum(no)} with a date, of ${s.rejected})`), hist("no", no, "Rejected"),
-        h("h3", {style: "margin-top:26px"}, `How long the rest have waited (${sum(wait)} of ${s.waiting})`), hist("waiting", wait, "Waiting")),
+      h("div.graphs", null,
+        h("section.graph.all", null, h("h2", null, "The days you applied"), h("div.dates", null,
+          h("div", {style: "min-width:0"}, h("div.scroll", {tabIndex: 0, role: "region", "aria-label": "Calendar of applications", style: "padding:3px"}, calendar), h("div.ramp", null, "Fewer", ["", ".l1", ".l2", ".l3", ".l4"].map(c => h("i" + c)), "More")),
+          h("dl.figures", null, [["Days with an application", on.size], ["A week, on average", Math.round(rows.length / weeks.length)], [`On your busiest day, ${onDay(busiest[0])}`, top]].map(([k, n]) => h("div", null, h("dt", null, k), h("dd", null, String(n))))))),
+        h("section.graph.all", null, h("h2", null, "How each week turned out"), h("p.quiet", null, "By the week you applied. Recent weeks are still open, so more answers will come."), legend(),
+          h("ul.weeks", null, weeks.map((w, i) => { const label = `Week of ${onDay(w.from)}: ${w.rows.length}`;
+            return h("li", null, h("button.bare.bar", {disabled: !w.rows.length, "aria-label": label + ". " + spell(w.rows).replaceAll("\n", ", "), "data-tip": label + "\n" + spell(w.rows), onclick: () => open(`Week of ${onDay(w.from)}`, {since: w.from, until: w.to})},
+              w.rows.length > 0 && h("b", null, String(w.rows.length)), tally(w.rows).reverse().map(([k, n]) => h("i." + k, {style: `--n:${n / most}`}))), h("span.day", null, newMonth(i) ? onDay(w.from) : "\u00a0")); }))),
+        [["no", no, "Rejected", "How fast rejections come", "or less, for half of them", `From the ${sum(no)} of ${s.rejected} with a date.`], ["waiting", wait, "Waiting", "How long you've been waiting", "or less, for half of them", `The ${sum(wait)} still open${sum(wait) < s.waiting ? ` with a date, of ${s.waiting}` : ""}.`]]
+          .filter(x => sum(x[1])).map(([k, data, unit, title, says, from]) => h("section.graph", null, h("h2", null, title), h("p.quiet", null, from), h("p.big", null, count(half(k), "day"), " ", h("small", null, says)), hist(k, data, unit), h("p.axis", null, "Days since you applied")))),
       s.undated > 0 && h("p.quiet.small.part", null, `${count(s.undated, "application")} with no usable date ${s.undated === 1 ? "is" : "are"} left out of this page.`)];
   }
   function compare() {
@@ -1639,7 +1641,7 @@ function applications(first) {
         rest.length ? h("p.quiet.small", {style: "margin-top:18px"}, `${rest.length} more, with ${count(rest.reduce((n, g) => n + g.rows.length, 0), "application")} between them, are in the list.`) : "");
     }
     lay(chosen("compareBy", ways));
-    return [h("section.denim", null, h("div.row", null, h("h2", null, "Compare your applications"), h("div.push", null, toggle("Compare by", ways, "compareBy", lay))), h("div", {style: "margin-top:18px"}, legend()), box),
+    return [h("section.graph", {style: "margin-top:24px"}, h("div.row", null, h("h2", null, "Compare your applications"), h("div.push", null, toggle("Compare by", ways, "compareBy", lay))), h("div", {style: "margin-top:18px"}, legend()), box),
       h("p.quiet.small", {style: "margin-top:16px"}, "“Got further” means an assessment, interview or offer, even if a rejection followed. A gap of two or three applications is usually chance, so read these as hints."),
       h("section.part", null, h("h2", null, "Which resume works best"), sheet.best.map(b => h("div", {style: "margin-top:20px"}, h("h3", null, b.title), h("p.quiet", null, b.says),
         b.rows.length > 0 && h("div.scroll", null, h("table", null, h("thead", null, h("tr", null, ["", "Sent", "Answered or quiet for a month", "Got further"].map(t => h("th", {scope: "col"}, t)))),
