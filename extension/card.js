@@ -12,7 +12,7 @@
   const auto = name => document.querySelector(`[data-automation-id="${name}"]`), some = what => [...document.querySelectorAll(what)].filter(seen);
   // {kind, key}: kind is create, signIn, form or posting. key changes when the page or its step does. null for a page that isn't about a job.
   function look() {
-    const url = location.hostname + location.pathname + location.search, site = SITES.test(url), h2 = site ? [...document.querySelectorAll("h2")].map(e => e.textContent).join().slice(0, 200) : "", is = kind => ({kind, key: `${kind}|${url}|${h2}`});
+    const url = location.hostname + location.pathname + location.search, site = SITES.test(url), h2 = site ? [...document.querySelectorAll("[data-automation-id=progressBarActiveStep], h2")].map(e => e.textContent).join().slice(0, 200) : "", is = kind => ({kind, key: `${kind}|${url}|${h2}`});
     if (BOARDS.test(url)) return is("posting");
     const posting = /[?&]gh_jid=\d/.test(url) || [...document.querySelectorAll('script[type="application/ld+json"]')].some(s => /"JobPosting"/.test(s.textContent)) || !!document.querySelector('[itemtype*="schema.org/JobPosting"]');
     const named = /(^|[./-])(careers?|jobs?|recruit\w*|talent|apply|applicants?)([./-]|$)/i.test(location.hostname + location.pathname);

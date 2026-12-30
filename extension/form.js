@@ -64,7 +64,7 @@ globalThis.selvedge ??= (() => {
   const control = el => el.closest("[class*=control i]") || el;
   const press = el => { for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) el.dispatchEvent(new (type.startsWith("p") ? PointerEvent : MouseEvent)(type, {bubbles: true, cancelable: true, composed: true, button: 0})); };
   const listed = el => { const mine = byId(el, el.getAttribute("aria-controls") || el.getAttribute("aria-owns")).flatMap(l => l.matches("[role=option]") ? l : [...l.querySelectorAll("[role=option]")]);
-    return mine.length ? mine : el.getAttribute("aria-expanded") === "true" ? [...document.querySelectorAll("[role=listbox] [role=option]")].filter(seen) : []; };
+    return mine.length ? mine : el.getAttribute("aria-expanded") === "true" ? [...document.querySelectorAll("[role=listbox] [role=option]:not([data-automation-id=selectedItem])")].filter(seen) : []; };
   async function open(el) {
     if (el.getAttribute("aria-expanded") !== "true") press(control(el));  // the whole click, since some open on the press and Greenhouse on the release
     await until(() => listed(el).length);
@@ -73,12 +73,12 @@ globalThis.selvedge ??= (() => {
   const close = el => { if (el.getAttribute("aria-expanded") === "true") for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Escape", code: "Escape", bubbles: true, cancelable: true})); el.blur(); };
   // Workday's search boxes keep what's picked beside the box, and only search once Enter is pressed.
   const PROMPT = "[data-automation-id=searchBox], [data-uxi-widget-type=selectinput]", picked = el => el.closest("[data-automation-id=multiSelectContainer], [data-automation-id^=formField]")?.querySelector("[data-automation-id=selectedItem]");
-  const prompts = () => [...document.querySelectorAll("[data-automation-id=promptOption]")].filter(x => seen(x) && !x.closest("[data-automation-id=selectedItem]")).map(x => ({x: x.closest("[role=option], [data-automation-id=promptLeafNode]") || x, text: x.dataset.automationLabel || x.innerText}));
+  const prompts = () => [...document.querySelectorAll("[data-automation-id=promptOption]")].filter(x => seen(x) && !x.closest("[data-automation-id=selectedItem]")).map(x => ({x: x.closest("[role=option], [data-automation-id=promptLeafNode]") || x, text: x.dataset.automationLabel || x.innerText, on: x.closest("[data-automation-checked]")?.dataset.automationChecked === "Checked" || x.closest("[role=option]")?.getAttribute("aria-selected") === "true"}));
   async function prompt(el, v, near) {
     if (picked(el)) { const off = picked(el).querySelector("[data-automation-id=DELETE_charm]"); if (!off) return false; press(off); await until(() => !picked(el)); }
     press(el); el.focus(); put(el, v);
     for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
-    for (let n = 0, i; n < 75 && !picked(el); n++) { await wait(50); if ((i = pickFound(prompts(), v, near))) { press(i.x); await until(() => picked(el)); } }
+    for (let n = 0, i; n < 75 && !picked(el); n++) { await wait(50); if (!picked(el) && (i = pickFound(prompts(), v, near)) && !i.on) { press(i.x); await until(() => picked(el)); } }
     const ok = !!picked(el); if (!ok) put(el, ""); el.blur(); return ok;
   }
   // A box that takes many, such as Workday's skills: each is searched for, and only taken if the list has that very one. "Python (Programming Language)" is Python.
@@ -86,23 +86,27 @@ globalThis.selvedge ??= (() => {
   const plain = t => same(t).replace(/\s*\([^)]*\)/g, "").replace(/[^\p{L}\p{N}+#]/gu, ""), alike = (a, b) => { const [x, y] = [plain(a), plain(b)], bare = t => t.replace(/js$/, "").replace(/(?<=\w{3})s$/, ""); return !!x && (x === y || bare(x).length > 2 && bare(x) === bare(y)); };
   // only: you changed the list by hand, so what isn't on it any more comes off.
   async function several(el, list, only) {
-    const missed = [], text = p => p.querySelector("[data-automation-label]")?.dataset.automationLabel || p.innerText, there = v => pills(el).some(p => alike(text(p), v));
+    const text = p => p.querySelector("[data-automation-label]")?.dataset.automationLabel || p.innerText, there = v => pills(el).some(p => alike(text(p), v));
     if (only) for (const p of pills(el)) if (!list.some(v => alike(text(p), v))) { const off = p.querySelector("[data-automation-id=DELETE_charm]"); if (off) { press(off); await until(() => !p.isConnected); } }
+    // Workday ticks a search's only result by itself, and pressing a ticked one unticks it. So a lone result gets a moment first, and none is pressed while it's ticked.
+    const search = async (v, words) => {
+      let seenAt = 0; const eyes = new MutationObserver(() => { seenAt = Date.now(); }), before = new Set(prompts().map(o => o.x));
+      press(el); el.focus({preventScroll: true}); put(el, words); eyes.observe(document.body, {childList: true, subtree: true});
+      for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
+      for (let n = 0, lone = 0; n < 50 && !there(v); n++) {  // up to 2.5 seconds, or until the page has answered this search and gone still
+        await wait(50); const all = prompts(), hit = all.find(o => plain(o.text) === plain(v)) || all.find(o => alike(o.text, v));
+        if (hit && !hit.on && (!before.has(hit.x) || n > 15) && (all.length > 1 || ++lone > 12)) { press(hit.x); await until(() => there(v), 1000); break; }
+        if (!hit && seenAt && Date.now() - seenAt > 600) break;
+      }
+      eyes.disconnect(); return there(v);
+    };
     for (const v of list) {
       if (there(v)) continue;
-      await pause(); const had = pills(el).length; let hit, seenAt = 0; const eyes = new MutationObserver(() => { seenAt = Date.now(); });
-      press(el); el.focus({preventScroll: true}); put(el, v.replace(/(?<=[A-Z]{2})s$/, ""));  // APIs is found under API
-      eyes.observe(document.body, {childList: true, subtree: true});
-      for (const type of ["keydown", "keyup"]) el.dispatchEvent(new KeyboardEvent(type, {key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true}));
-      for (let n = 0; n < 50 && !hit && !there(v); n++) {  // up to 2.5 seconds, or until the page has answered this search and gone still
-        await wait(50); const all = prompts(); hit = all.find(o => plain(o.text) === plain(v)) || all.find(o => alike(o.text, v));
-        if (seenAt && Date.now() - seenAt > 600) break;
-      }
-      eyes.disconnect();
-      if (hit) { press(hit.x); await until(() => pills(el).length > had, 1000); }
-      if (!there(v)) missed.push(v);
+      await pause(); const short = v.replace(/(?<=[A-Z]{2})s$/, ""); if (!await search(v, v) && short !== v) await search(v, short);  // APIs can be listed under API
     }
-    put(el, ""); el.blur(); return missed;
+    // The list stays open over the page until something else is pressed.
+    put(el, ""); el.blur(); const away = [...document.querySelectorAll("h1, h2, h3")].find(h => seen(h) && !h.closest("a, button")); if (away) press(away);
+    return list.filter(v => !there(v));  // looked at last, so one that came off again counts as missing
   }
   const chosen = el => el.matches("input") ? !!el.value || !!control(el).querySelector("[class*=single-value i], [class*=singleValue i], [class*=multi-value i], [class*=multiValue i]") : !/^(select|choose|please|$)/i.test(tidy(el.innerText));
 
@@ -118,9 +122,11 @@ globalThis.selvedge ??= (() => {
   // How many boxes there are to fill in, to tell when more have come since the page was read. Some draw their questions a while after their heading.
   let had = 0; const boxes = () => all("input:not([type=hidden]), textarea, select, [aria-haspopup=listbox]").filter(seen).length;
   let fields = [];  // {type, label, options, empty(), fill(value)}, kept here so answers can only go where they were asked for
+  // Workday draws a box again once it has saved something. The new one has the same name, and takes the old one's place here.
+  const live = f => f.el.isConnected || !f.el.matches("input, textarea") || f.type === "file" ? f.el : f.el = all(f.el.localName).find(x => x.type === f.el.type && seen(x) && label(x).slice(0, 600) === f.label) || f.el;
   async function scan() {
     await quiet(); fields = [];
-    const add = (el, type, label, more) => label && fields.push({el, type, label: label.slice(0, 600), options: [], ...more});
+    const add = (el, type, label, more) => { const f = {el, type, label: label.slice(0, 600), options: [], ...more}; if (label) fields.push(f); return f; };
     const done = new Set();
     for (const el of all("input, textarea, select, button, [role=radio], [role=combobox], [aria-haspopup=listbox]")) {
       if (done.has(el) || el.disabled || el.readOnly && !el.matches("[role=combobox]") || el.closest("[aria-hidden=true], [role=search], header nav")) continue;
@@ -172,8 +178,8 @@ globalThis.selvedge ??= (() => {
         continue;
       }
       if (!seen(el)) continue;
-      add(el, ["number", "date"].includes(kind) ? kind : ["month", "week", "time", "datetime-local"].includes(kind) ? "tick" : "text", label(el), {max: el.maxLength > 0 ? el.maxLength : 0, long: el.matches("textarea"),
-        empty: () => !el.value.trim(), fill: async v => { el.focus({preventScroll: true}); put(el, v); el.blur(); return el.value === v || el.value.replace(/\D/g, "") === v.replace(/\D/g, "") && /\d/.test(v); }});
+      const f = add(el, ["number", "date"].includes(kind) ? kind : ["month", "week", "time", "datetime-local"].includes(kind) ? "tick" : "text", label(el), {max: el.maxLength > 0 ? el.maxLength : 0, long: el.matches("textarea"),
+        empty: () => !live(f).value.trim(), fill: async v => { const el = live(f); el.focus({preventScroll: true}); put(el, v); el.blur(); return el.value === v || el.value.replace(/\D/g, "") === v.replace(/\D/g, "") && /\d/.test(v); }});
     }
     const main = form(), stray = f => main && f.el.form && f.el.form !== main && fields.filter(x => x.el.form === f.el.form).length < 3 && fields.filter(x => x.el.form === main).length > 3;
     fields = fields.filter(f => !stray(f));  // a newsletter or a search box beside the application
@@ -184,7 +190,7 @@ globalThis.selvedge ??= (() => {
   }
   // Which questions have an answer now, wherever it was typed.
   const more = () => boxes() > had;
-  const state = () => fields.map(f => { try { return f.el.isConnected && !f.empty(); } catch { return false; } });
+  const state = () => fields.map(f => { try { return live(f).isConnected && !f.empty(); } catch { return false; } });
   // Filling a box moves the keyboard to it, so it waits while you're typing on the page, and gives the keyboard back.
   let typed = 0; document.addEventListener("keydown", e => { if (e.isTrusted) typed = Date.now(); }, true);
   const pause = async () => { for (let n = 0; n < 50 && Date.now() - typed < 1500; n++) await wait(200); };
@@ -193,7 +199,7 @@ globalThis.selvedge ??= (() => {
     for (const {id, value, near, change} of answers) {
       await pause();
       const f = fields[id]; let ok = false;
-      try { ok = !!f && f.el.isConnected && (change || f.empty()) && await f.fill(value, near); } catch {}
+      try { ok = !!f && live(f).isConnected && (change || f.empty()) && await f.fill(value, near); } catch {}
       out.push({id, ...(ok?.missed ? ok : {ok})});
     }
     if (back?.isConnected && back.matches("input, textarea") && document.hasFocus()) back.focus({preventScroll: true});

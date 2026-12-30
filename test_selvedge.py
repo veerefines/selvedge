@@ -1315,10 +1315,11 @@ class Web(unittest.TestCase):
           out.early = await selvedge.go("create"); await selvedge.go("toSignIn"); out.signIn = (await selvedge.scan()).step; steps.choose(); out.choose = [(await selvedge.scan()).step, (await selvedge.go("choose")).moved, (await selvedge.go("toCreate")).moved]; r = await selvedge.scan(); out.other = await selvedge.account({host: "evil.example", password: "Aa1!aaaaaaaa"});
           await put(r, {"Email Address": "jo@example.com"}); out.account = await selvedge.account({host: location.hostname, password: "Aa1!aaaaaaaa"}); out.made = await selvedge.go("create", r.step.terms);
           r = await selvedge.scan(); out.country = r.fields.filter(f => f.now).map(f => [f.label, f.now, f.options]); out.changed = await put(r, {Country: "United States of America"});
-          r = await selvedge.scan(); out.info = await put(r, {"First Name": "Jo", "Last Name": "Sample", "How Did You Hear About Us?": "Company website"}); out.next = await selvedge.go("next");
+          r = await selvedge.scan(); out.info = await put(r, {"First Name": "Jo", "Last Name": "Sample", "How Did You Hear About Us?": "Company website"}); redraw(); out.redrawn = selvedge.state(); out.again = await put(r, {"First Name": "Jo"}); main.querySelector("[data-automation-id=first]").value = ""; redraw(); out.refill = await put(r, {"First Name": "Jo"}); out.next = await selvedge.go("next");
           r = await selvedge.scan(); out.lists = r.lists; await selvedge.grow([{name: "Work Experience", want: 2}, {name: "Education", want: 1}]); r = await selvedge.scan(); out.lists2 = r.lists; out.asks = r.fields.map(f => f.label);
           out.history = await put(r, {"Work Experience 1: Job Title": "Lead", "Work Experience 1: I currently work here": "Yes", "Work Experience 1: From Month": "04", "Work Experience 1: From Year": "2024", "Work Experience 2: Job Title": "Intern", "Work Experience 2: To Year": "2023", "Education 1: Degree": "MS", "Education 1: To (Actual or Expected) Year": "2027"});
           const s = r.fields.find(f => f.many).id; out.many = r.fields.filter(f => f.many).map(f => [f.label, f.type]); out.skills = [(await selvedge.fill([{id: s, value: "Python, Java, REST APIs, React, Nonesuch, Go"}]))[0], (await selvedge.fill([{id: s, value: "Python, Docker", near: "only", change: true}]))[0], (await selvedge.fill([{id: s, value: "SQL", change: true}]))[0]];
+          for (const late of [1, 300]) { window.free = late; const list = "LLM Agents, GNNs, Next.js, HTML/CSS, Oracle OFSAA"; const [got] = await selvedge.fill([{id: s, value: list, change: true}]); (out.free ||= []).push(got.missed, [...document.querySelectorAll("#mine span")].map(e => e.textContent)); await selvedge.fill([{id: s, value: "Python, Docker, SQL", near: "only", change: true}]); }
           await selvedge.go("next"); out.review = (await selvedge.scan()).step; out.last = await selvedge.go("next"); out.log = log; out.sent = sent; return out;
         })()"""
         got = self.in_chrome("test_workday.html", drive, "demo.wd5.myworkdayjobs.com/")
@@ -1330,11 +1331,13 @@ class Web(unittest.TestCase):
         self.assertEqual((got["other"], got["account"], got["made"]["moved"]), (False, True, True))  # a password only goes to the site it's for
         self.assertEqual(got["country"], [["Country", "United Kingdom", ["Canada", "United Kingdom", "United States of America"]]])
         self.assertEqual((got["changed"], got["info"], got["next"]["moved"]), ([True], [True] * 3, True))
+        self.assertEqual((got["redrawn"], got["again"], got["refill"]), ([True] * len(got["redrawn"]), [False], [True]))  # the boxes are new, with the same names
         self.assertEqual([[l["have"] for l in got[k]] for k in ("lists", "lists2")], [[0, 0], [2, 1]])
         self.assertIn("Work Experience 2: From Month", got["asks"])
         self.assertEqual(got["history"], [True] * 8)
         # Only the very skill counts: never JavaScript for Java, or whatever else a search turns up.
         self.assertEqual((got["many"], got["skills"]), ([["Type to Add Skills", "search"]], [{"id": got["skills"][0]["id"], "ok": True, "missed": m} for m in (["Nonesuch"], [], [])]))
+        self.assertEqual(got["free"], [[], ["Python (Programming Language)", "Docker (Software)", "SQL", "LLM Agents", "GNNs", "Next.js", "HTML/CSS", "Oracle OFSAA"]] * 2)  # ticked by the page, so left alone
         self.assertEqual(got["log"], ["account jo@example.com", "info United States of America,Jo,Sample,Company Website", "skills Python (Programming Language)/Docker (Software)/SQL", "jobs Lead//true/04/2024 ; Intern//false////2023 ; /MS/2027"])
         self.assertEqual((got["review"], got["last"]["moved"], got["sent"]), ({"kind": "send"}, False, 0))
 
