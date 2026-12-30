@@ -1422,6 +1422,9 @@ class Web(unittest.TestCase):
         look = match.reading("Requirements\n- Python, Go and Kafka", "Backend Intern")
         app.write(app.DATA / "openings.json", {"roles": [{"title": f"Acme: {t}", "note": "Internship. Boston", "url": link % "Job" + i, "date": "2026-12-01", "look": look} for t, i in (("Data Intern", "8a78879e00001111"), ("Backend Intern", "8a78879e00002222"))]})
         self.assertEqual([app.listed(link % "Submit" + i).get("title") for i in ("8a78879e00002222", "8a78879e00003333")], ["Acme: Backend Intern", None])
+        same = [app._same_link("https://a.example/" + at, "https://a.example/" + job) for at, job in (("jobs/4012345/apply", "jobs/4012345"), ("jobs/40123456", "jobs/4012345"), ("go.do?client=12345678&id=43", "view.do?client=12345678&id=42"),
+            ("jobs/front-end?org=12345678", "jobs/back-end?org=12345678"), ("jobs/intern/apply", "jobs/intern"))]
+        self.assertEqual(same, [True, False, False, False, False])
         glance = lambda url, **k: self.post("/api/glance", {"url": url, "kind": "form", "text": "First Name * Are you a U.S. citizen? Must be a U.S. citizen. " * 9, "given": {}, **k}).json
         got = glance(link % "Submit" + "8a78879e00002222")
         self.assertEqual((got["skills"]["have"], got["skills"]["blockers"], got["facts"][0]), (["Python", "Go", "Kafka"], [], ["Type", "Internship"]))
