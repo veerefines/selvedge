@@ -39,7 +39,7 @@ globalThis.selvedge ??= (() => {
     return t && block(el) + t;
   }
   // Whether the form says a question has to be answered, and any small print under it.
-  const star = e => /[*✱]|\(required\)/i.test(e.innerText) || /(^|[_-])required/i.test(e.className);
+  const star = e => /[*✱]|\(required\)/i.test(e.innerText) || /(^|[_-])required/i.test(e.className) || !!e.querySelector('img[alt="*"], img[alt="required" i]');  // some draw the star as a picture
   function needed(el) {
     if (el.required || el.getAttribute("aria-required") === "true") return true;
     const several = /radio|checkbox|file/.test(el.type || el.role), same = x => x === el || el.name && x.name === el.name || up(el, 1).contains(x);
@@ -56,8 +56,11 @@ globalThis.selvedge ??= (() => {
     if (el.closest("[data-automation-id=resumeUpload]")) return "Resume/CV";
     let t = label(el); if (t.length > 150) t = "File";  // it ran on into the rest of the form
     for (let box = el.parentElement, n = 0; !what.test(t) && box && n < 7 && all("input[type=file]", box).length === 1 && words(box).length < 300; box = box.parentElement, n++) if (what.test(words(box))) t = words(box);
-    return t.replace(/(?<=.)\b(attach|enter manually|accepted file types|drop your)\b.*$/i, "").trim().slice(0, 80);
+    const short = t.replace(/(?<=.)\b(attach|enter manually|accepted file types|drop your|upload an?|upload your|choose an?|drag)\b.*$/i, "").trim();
+    return (what.test(t) && !what.test(short) ? t : short).slice(0, 80);
   }
+  // Some sites take the file, then empty the box or draw a new one, and only show the file's name.
+  const rim = el => { let box = el; for (let n = 0; n < 7 && box.parentElement && box !== document.body && all("input:not([type=hidden]), select, textarea", box.parentElement).every(x => x === el); n++) box = box.parentElement; return box; };
   const own = el => tidy([...(el.labels || [])].map(l => l.innerText).join(" ") || el.getAttribute("aria-label") || byId(el, el.getAttribute("aria-labelledby")).map(e => e.innerText).join(" ") || (el.matches("input") ? el.value : el.innerText));
 
   // ---- menus made from other elements, such as react-select ----
@@ -133,7 +136,7 @@ globalThis.selvedge ??= (() => {
       const kind = el.matches("input") ? el.type : "";
       if (["hidden", "password", "submit", "button", "reset", "image", "search", "color", "range"].includes(kind)) continue;
       if (kind === "file" && /autofill/i.test(fileLabel(el))) continue;  // the site's own reader, which would write over what's here
-      if (kind === "file") { add(el, "file", fileLabel(el), {empty: () => !el.files.length, fill: async file => {
+      if (kind === "file") { add(el, "file", fileLabel(el), {box: rim(el), empty() { return !(el.isConnected && el.files.length) && !(this.box !== el && this.box.isConnected && /[\w)]\.(pdf|docx?|rtf|txt|odt)\b/i.test(words(this.box))); }, fill: async file => {
           const bytes = Uint8Array.from(atob(file.data), c => c.charCodeAt(0)), box = new DataTransfer(); box.items.add(new File([bytes], file.name, {type: "application/pdf"}));
           el.files = box.files; el.dispatchEvent(new Event("input", {bubbles: true})); el.dispatchEvent(new Event("change", {bubbles: true})); return true; }}); continue; }
       if (kind === "radio" || kind === "checkbox" || el.matches("[role=radio]")) {
@@ -181,8 +184,8 @@ globalThis.selvedge ??= (() => {
       const f = add(el, ["number", "date"].includes(kind) ? kind : ["month", "week", "time", "datetime-local"].includes(kind) ? "tick" : "text", label(el), {max: el.maxLength > 0 ? el.maxLength : 0, long: el.matches("textarea"),
         empty: () => !live(f).value.trim(), fill: async v => { const el = live(f); el.focus({preventScroll: true}); put(el, v); el.blur(); return el.value === v || el.value.replace(/\D/g, "") === v.replace(/\D/g, "") && /\d/.test(v); }});
     }
-    const main = form(), stray = f => main && f.el.form && f.el.form !== main && fields.filter(x => x.el.form === f.el.form).length < 3 && fields.filter(x => x.el.form === main).length > 3;
-    fields = fields.filter(f => !stray(f));  // a newsletter or a search box beside the application
+    const main = form(), stray = f => main && f.type !== "file" && f.el.form && f.el.form !== main && fields.filter(x => x.el.form === f.el.form).length < 3 && fields.filter(x => x.el.form === main).length > 3;
+    fields = fields.filter(f => !stray(f));  // a newsletter or a search box beside the application. A resume often has a form of its own
     had = boxes();
     return {url: location.href, title: document.title, fields: fields.map((f, id) => ({id, type: f.type, label: f.label, options: f.options, max: f.max || 0, long: !!f.long, many: !!f.many, now: f.now || "", auto: (f.el.autocomplete || "").split(" ").pop(), hint: hint(f.el), required: needed(f.el), on: !f.empty()})),
       step: step(), errors: wrong(), lists: ["Work Experience", "Education"].map(name => ({name, have: blocks(name), add: !!adder(name)})).filter(l => l.add),
@@ -190,7 +193,7 @@ globalThis.selvedge ??= (() => {
   }
   // Which questions have an answer now, wherever it was typed.
   const more = () => boxes() > had;
-  const state = () => fields.map(f => { try { return live(f).isConnected && !f.empty(); } catch { return false; } });
+  const state = () => fields.map(f => { try { return (f.type === "file" || live(f).isConnected) && !f.empty(); } catch { return false; } });
   // Filling a box moves the keyboard to it, so it waits while you're typing on the page, and gives the keyboard back.
   let typed = 0; document.addEventListener("keydown", e => { if (e.isTrusted) typed = Date.now(); }, true);
   const pause = async () => { for (let n = 0; n < 50 && Date.now() - typed < 1500; n++) await wait(200); };

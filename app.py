@@ -865,10 +865,22 @@ def named(title, known):
     return next(((known[k], " ".join(words[n:])) for n in range(min(5, len(words) - 1), 0, -1) if (k := logos.key(" ".join(words[:n]))) in known), ("", title))
 
 
-def fit(url, text, title, given=None):
-    """How well a posting fits you, worked out as in the lists, with what a list says about it."""
-    listed = next((r["note"] for r in read(DATA / "openings.json", {"roles": []})["roles"] if tracker.clean(r["url"]) == tracker.clean(url)), "")
-    return match.rate({"title": title, "note": listed, "look": match.reading(text, title, given)}, me=match.person(read(DATA / "answers.json", {})))
+def listed(url):
+    """The role on the job lists that a page is for, or {}. Its form often has another address, with the same numbers in it."""
+    key, site = tracker.clean(url), urlsplit(url).netloc
+    roles = read(DATA / "openings.json", {"roles": []})["roles"]
+    ids = lambda link: [w for w in re.findall(r"[\w-]{6,}", link.split(site, 1)[-1]) if re.search(r"\d{4}|[0-9a-f]{8}", w, re.I)]
+    return next((r for r in roles if tracker.clean(r["url"]) == key), None) or next((r for r in roles if urlsplit(r["url"]).netloc == site and (own := ids(r["url"])) and all(w in url for w in own)), {})
+
+
+def fit(url, text, title, given=None, form=False):
+    """How well a posting fits you, worked out as in the lists, with what a list says about it. form: the page only asks questions, so its words aren't the job's."""
+    known = listed(url)
+    if form and (known.get("look") or {}).get("asked"):
+        return match.rate(known, me=match.person(read(DATA / "answers.json", {})))
+    if form and not match.asked(text):
+        text = title = ""
+    return match.rate({"title": title, "note": known.get("note", ""), "look": match.reading(text, title, given)}, me=match.person(read(DATA / "answers.json", {})))
 
 
 @app.post("/api/logos")
@@ -1538,17 +1550,18 @@ def glance():
     told = {k: " ".join(str(given.get(k, "")).split())[:200] for k in ("company", "role", "type")}
     post = _feed(key) or _feed(url)
     if not post:
-        post = {**told, "description": str(sent.get("text", ""))[:60_000]}
-        if key in GLANCED and (sent.get("kind") != "posting" or len(post["description"]) < len(GLANCED[key]["description"])):  # a form or a thank-you page says little about its job
+        post, was = {**told, "description": str(sent.get("text", ""))[:60_000], "form": sent.get("kind") != "posting"}, GLANCED.get(key)
+        if was and (post["form"] or not was["form"] and len(post["description"]) < len(was["description"])):  # a form or a thank-you page says little about its job
             post = GLANCED[key]
         if len(GLANCED) > 300:
             GLANCED.clear()
         GLANCED[key] = post
-    found = details.facts(post["description"], post["role"], {"type": post.get("type") or told["type"], **{k: v for k, v in (post.get("given") or {}).items() if v}})
+    kind = post.get("type") or told["type"] or ("Internship" if match.INTERN.search(listed(url).get("note", "").partition(".")[0]) else "")
+    found = details.facts(post["description"], post["role"], {"type": kind, **{k: v for k, v in (post.get("given") or {}).items() if v}})
     place = re.match(r"Location: ([^\n]+)", post["description"])
     facts = {**({"Location": place[1]} if place else {}), **{f["name"]: f["value"] for f in found}}
     return jsonify(url=url, company=spelled(post["company"], sent) or told["company"], role=post["role"] or told["role"], facts=[[k, facts[k]] for k in ("Type", "Location", "Where you work", "Pay", "Starts", "Apply by") if k in facts and len(facts[k]) < 70], visa=match.visa(post["description"]),
-                   skills=fit(url, post["description"], post["role"] or told["role"], {"type": post.get("type") or told["type"], **(post.get("given") or {})}))
+                   skills=fit(url, post["description"], post["role"] or told["role"], {"type": kind, **(post.get("given") or {})}, form=post.get("form", False)))
 
 
 TAILOR = {}  # {id: run}, oldest first. shortcut: only kept until Selvedge stops, save them if that ever loses one that mattered

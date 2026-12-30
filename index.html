@@ -2212,6 +2212,9 @@ async function tellAgent(state, why = "") {
 function rightJob(page, j) {
   const all = (...t) => ` ${plainly(t.filter(Boolean).join(" "))} `, top = all(page.title, page.given?.role, page.given?.heads), firm = plainly(j.company), bare = firm.replace(/ (inc|llc|corp|corporation|ltd|co|company)$/, "").replace(/ /g, ""), role = plainly(j.role).split(" ").filter(w => w.length > 2);
   const parts = () => { try { const u = new URL(page.url); return [...u.hostname.split("."), ...u.pathname.split("/")].map(p => plainly(p).replace(/ /g, "")); } catch { return []; } };
+  // An employer may word the role differently from the list. A link with the same numbers in it is still the same job.
+  const ids = (j.url || "").replace(/^https?:\/\/[^/]+/, "").match(/[\w-]{6,}/g)?.filter(w => /\d{4}|[0-9a-f]{8}/i.test(w)) || [];
+  if (ids.length && host(page.url) === host(j.url) && ids.every(w => page.url.includes(w))) return true;
   return role.length > 0 && role.filter(w => top.includes(` ${w} `)).length >= role.length * .8 && !!bare && (all(page.title, page.given?.company, page.given?.heads, page.text).includes(` ${firm} `) || parts().includes(bare) || host(page.url) === j.company);
 }
 // What's in the way of the next button, in words, or "".
@@ -2351,7 +2354,7 @@ function drawJob() {
       sent && h("p.small.ok", null, `✓ You applied${typeof sent === "string" ? " on " + onDay(sent, {month: "short", day: "numeric"}) : ""}`),
       k && [...k.blockers, ...k.warnings].slice(0, 2).map(t => h("p.small.warn", null, t + ".")),
       all ? h("details", {open: !!box.dataset.open, ontoggle: e => { box.dataset.open = e.target.open ? "1" : ""; }}, h("summary.small", null, `You have ${outOf(k)} it names`), h("ul.chips", null, k.have.map(t => h("li.have", null, t, h("span.unseen", null, ", on your resumes"))), k.missing.map(t => h("li", null, t, h("span.unseen", null, ", not on your resumes")))))
-        : seen && mine?.score == null && h("p.small.quiet", null, k?.fit ? "This page names no skills." : "This page doesn't say enough to rate the match.")].filter(Boolean));
+        : seen && mine?.score == null && h("p.small.quiet", null, k?.fit ? "The posting names no skills." : "This page doesn't say enough to rate the match.")].flat().filter(Boolean));
 }
 function drawResume() {
   const box = $("resume"); if (!box) return;

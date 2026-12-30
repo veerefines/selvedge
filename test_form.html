@@ -2,6 +2,8 @@
 <!-- The kinds of question application forms have. test_selvedge.py opens it in Chrome with extension/form.js. -->
 <meta charset="utf-8">
 <form id="news"><input type="email" id="letter" aria-label="Get our newsletter"><button>Submit</button></form>
+<form id="upload"><input type="file" id="cv" style="position:absolute;left:-99999px"><dl><dt><span><img src="star.svg" alt="*"></span> Apply with a Resume</dt>
+  <dd><div id="drop"><p>Upload a text, word or pdf file by clicking a link below.</p><label for="cv">Choose a File</label></div><div id="dropped"></div></dd></dl></form>
 <form id="form">
   <label for="first">First name *</label><input id="first">
   <label for="last">Last name</label><input id="last" value="Already here">
@@ -20,7 +22,8 @@
 </form>
 <pre id="out"></pre>
 <script>
-const $ = id => document.getElementById(id); let sent = 0, move = "";
+const $ = id => document.getElementById(id); $("cv").onchange = () => { $("dropped").textContent = $("cv").files[0].name + " remove"; $("cv").value = ""; };  // takes the file, then empties its box
+let sent = 0, move = "";
 let wrong = 0; $("news").onsubmit = e => { e.preventDefault(); wrong++; };
 $("form").onsubmit = e => { e.preventDefault(); sent++; setTimeout(() => $("form").innerHTML = "<h2>Thank you for applying</h2>", 400); };
 for (const b of document.querySelectorAll("button[type=button]")) b.onclick = () => move = b.textContent;
@@ -33,7 +36,7 @@ const city = $("city"); city.oninput = () => { city.setAttribute("aria-expanded"
 <script>FORM_JS</script>
 <script>
 (async () => {
-  const {fields, step} = await selvedge.scan(), value = {"First name": "Jo", Country: "united states", "Do you need sponsorship?": "No", "Can you relocate?": "Yes", School: "Sample Tech", City: "Springfield", "Resume/CV": {name: "cv.pdf", data: btoa("%PDF")}, "I agree to the terms": "yes"};
+  const {fields, step} = await selvedge.scan(), value = {"First name": "Jo", Country: "united states", "Do you need sponsorship?": "No", "Can you relocate?": "Yes", School: "Sample Tech", City: "Springfield", "Apply with a Resume": {name: "own.pdf", data: btoa("%PDF")}, "Resume/CV": {name: "cv.pdf", data: btoa("%PDF")}, "I agree to the terms": "yes"};
   const filled = await selvedge.fill(fields.filter(f => value[f.label]).map(f => ({id: f.id, value: value[f.label], near: "Ohio"})));
   const page = {first: $("first").value, country: $("country").value, visa: document.querySelector("[name=visa]:checked")?.value, move, school: $("picked").textContent, city: $("town").textContent, resume: $("resume").files[0]?.name, agree: $("agree").checked, last: $("last").value, trap: $("trap").value, sent};
   const state = selvedge.state(), before = selvedge.thanks(), went = await selvedge.go("send");
