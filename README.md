@@ -174,7 +174,7 @@ Jobs are posted on thousands of sites, so Chrome will say the extension can read
 1. Fill in **Answers**, add your own resume, and load the browser extension. After an update, reload the extension at `chrome://extensions`.
 2. Open **Agent**. It shows your 10 best matches that you haven't applied to. Press **Add** on the ones you want, or **Add all**. **Show 10 others** brings the next ones.
 3. Choose how it works. **Supervised** fills in every page and stops at Submit, and the next job opens once you've sent it. **Automated** also presses Submit.
-4. Press **Start**. It opens a window of its own, a tab for each job. Keep that window where you can see it, since it waits while it's hidden. **Pause** stops it at once, and nothing goes on by itself after a restart.
+4. Press **Start**. It opens a window of its own, a tab for each job. Keep that window where you can see it and the screen on. While it's fully covered, minimized, or the screen is locked, it waits. **Pause** stops it at once, and nothing goes on by itself after a restart.
 
 On either setting it stops and tells you why when a job needs an account or a sign-in, a required question has no answer, an answer is a best guess you haven't seen before, there are terms to tick, the page checks that you're a person, a question looks for AI, your resume isn't attached, or the page isn't the job you added. On Automated it then goes on with the next one, and that job waits in the list.
 
