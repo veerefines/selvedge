@@ -103,10 +103,10 @@
   }
   function check(again) {
     if (!chrome.runtime?.id) { clearInterval(timer); host?.remove(); frame?.remove(); return; }  // the extension was reloaded, and this copy can't reach it any more
-    if (document.hidden) return;
+    if (document.hidden && !want?.agent) return;  // the agent's window can be behind another. The panel then says it's waiting
     const was = now?.key; now = look();
     // Greenhouse redraws its whole page once, and what's been added goes with it
-    if (frame && !frame.isConnected || want?.open && (now || want.doing || want.prep) && document.readyState === "complete") return panel(true, true);
+    if (frame && !frame.isConnected || want?.open && (now || want.doing || want.prep || want.agent) && document.readyState === "complete") return panel(true, true);
     if (now?.key === was && !again && (!host || host.isConnected)) return place();
     if (frame && now?.key !== was) send({beside: told(now)});
     if (!frame && !closed && !lost && !shut && !saved.off && want === null && document.readyState === "complete" && applying()) return panel(true);

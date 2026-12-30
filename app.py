@@ -27,6 +27,7 @@ if __name__ == "__main__" and os.name == "nt":
 from flask import Flask, abort, jsonify, request, send_file, send_from_directory
 from werkzeug.exceptions import HTTPException
 
+import agent
 import ai
 import answers
 import backup
@@ -986,6 +987,144 @@ def mark_role():
             kept[url] = mark
         write(DATA / "role_marks.json", kept)
     return jsonify(marks=kept)
+
+
+# ---------- the agent: one application after another ----------
+
+def with_agent(change=None, yours=False):
+    """The agent's queue, up to date, after change(queue). Written only if something changed. yours: you stopped it, so there's no notification that it has."""
+    links = [a["url"] for a in sent_roles().values()] + [j["url"] for j in summaries() if applied(j["id"])]
+    with LOCK:
+        kept = read(DATA / "agent.json", {})
+        q = agent.tidy({**copy.deepcopy(agent.EMPTY), **copy.deepcopy(kept)}, [u for u in links if u])
+        got = change(q) if change else None
+        if q != {**agent.EMPTY, **kept}:
+            write(DATA / "agent.json", q)
+    if kept.get("running") and not q["running"] and not yours:
+        done = {s: sum(j["state"] == s for j in q["jobs"]) for s in ("sent", "needs", "check")}
+        left = done["needs"] + done["check"]
+        try:
+            notify("The agent is done", f"{done['sent']} sent." + (f" {left} {'needs' if left == 1 else 'need'} you." if left else ""), page="agent")
+        except Exception as e:  # no notifications on this computer. The page shows it too
+            app.logger.warning("No notification: %s", e)
+    return q, got
+
+
+def agent_view(q):
+    return jsonify(**{k: q[k] for k in ("mode", "base", "tailor", "running")}, jobs=[{k: j.get(k) for k in ("id", "url", "company", "role", "place", "score", "fit", "state", "why", "at", "ticket", "aside")} | {"held": agent.held(q, j)} for j in q["jobs"]])
+
+
+@app.get("/api/agent")
+def agent_queue():
+    return agent_view(with_agent()[0])
+
+
+@app.post("/api/agent/add")
+def agent_add():
+    """Roles from the lists here, by their link. Ones that are in the queue or applied to already are left out."""
+    urls = [str(u) for u in request.json.get("urls", [])][:200]
+    roles = {r["url"]: r for r in openings().get_json()["roles"]}
+
+    def change(q):
+        for r in (roles[u] for u in urls if u in roles):
+            job = {"id": secrets.token_hex(6), "state": "waiting", "why": "", "at": time.time(), "heard": 0, **{k: r[k] for k in ("url", "page", "role", "place", "score", "fit")}, "company": r["company"] or urlsplit(r["url"]).hostname, "closest": r["base"]}
+            if r["url"].startswith("https://") and not any(agent.same(job, j) for j in q["jobs"]):
+                q["jobs"].append(job)
+    with_agent(change)
+    return agent_queue()
+
+
+@app.post("/api/agent/set")
+def agent_set():
+    """{"mode", "base", "tailor", "running"}, any of them."""
+    sent = request.json
+    if sent.get("mode", "supervised") not in ("supervised", "automated") or sent.get("base", "") not in ("", *engine.bases()):
+        abort(400)
+    if sent.get("running"):
+        if not answers.known(read(DATA / "answers.json", {})):
+            raise ResumeError("The agent fills forms in from your answers, and you haven't saved any yet. Fill them in under Answers first.")
+        if all(r["sample"] for r in resume_list()):
+            raise ResumeError("Your resumes are still the two samples from an invented person. Add your own under Background first.")
+
+    def change(q):
+        q.update({k: sent[k] for k in ("mode", "base") if k in sent}, **{k: bool(sent[k]) for k in ("tailor", "running") if k in sent})
+    with_agent(change, yours=True)
+    return agent_queue()
+
+
+@app.post("/api/agent/job")
+def agent_job():
+    """{"id", "do"}: what you decide about one in the queue. remove, again, aside (go on without it, it stays in the list), clear (every one that's sent)."""
+    ident, do = request.json.get("id"), request.json.get("do")
+    if do not in ("remove", "again", "aside", "clear"):
+        abort(400)
+
+    def change(q):
+        for j in [j for j in q["jobs"] if do == "clear" and j["state"] == "sent" or j["id"] == ident]:
+            if do in ("remove", "clear") and j["state"] != "sending":
+                q["jobs"].remove(j)
+            elif do == "again" and j["state"] in ("ready", "needs", "check"):
+                j.update(plain=j.get("plain") or bool(j.get("poor")), ticket="", aside=False)
+                agent.put(j, "waiting")
+            elif do == "aside" and j["state"] in ("ready", "needs", "check"):
+                j["aside"] = True
+    with_agent(change)
+    return agent_queue()
+
+
+@app.post("/api/agent/next")
+def agent_next():
+    """The next job for a tab, or null. Whoever asks first gets it, so two open pages can't start one twice."""
+    ready = {}
+    q, _ = with_agent()
+    if q["tailor"]:
+        for j in agent.turn(q)[:2]:  # one being made while the one before it is filled in
+            ready[j["id"]] = tailored_for(j)
+
+    def change(q):
+        for j in agent.turn(q):
+            how = ready.get(j["id"], "" if q["tailor"] else "go")
+            if j.get("plain") or how == "go":
+                return dict(agent.claim(j))
+            if how:  # it can't be tailored, so the rest go on
+                j["poor"] = True
+                agent.put(j, "needs", f"{how} To send it with your own resume as it is, choose Try again.")
+                return None
+            return None
+    q, job = with_agent(change)
+    return jsonify(job=job and {k: job[k] for k in ("id", "ticket", "url")}, tailoring=bool(ready) and not job)
+
+
+def tailored_for(j):
+    """"go" once there's a resume made for this job, "" while it's being made, or why it can't be. Starts it if nobody has."""
+    links = {tracker.clean(u) for u in (j["url"], j.get("page")) if u}
+    if j.get("plain") or any(s["url"] and tracker.clean(s["url"]) in links and (m := load(s["id"])).get("draft") and m.get("version") for s in summaries()):
+        return "go"
+    run = next((r for r in TAILOR.values() if tracker.clean(r["url"]) in links), None)
+    if run and run["done"] in ("skip", "failed"):
+        return run["error"]
+    if not run:
+        with app.test_request_context(json={"url": j["url"], "company": j["company"], "role": j["role"]}):
+            tailor()
+    return ""
+
+
+@app.post("/api/agent/checked")
+def agent_checked():
+    """Best guesses that were on a form when you pressed its button yourself, so you've seen them: "question\\nanswer"."""
+    seen = [str(s)[:600] for s in request.json.get("answers", [])][:80]
+    with_agent(lambda q: q.update(checked=[s for s in q["checked"] if s not in seen][-1000:] + seen))
+    return jsonify(ok=True)
+
+
+@app.post("/api/agent/say")
+def agent_say():
+    """What the panel in a job's tab says about it: {"ticket", "state", "why"}. The answer is how the queue has it now, and what the panel needs to do it."""
+    sent = request.json
+    ticket, state = str(sent.get("ticket", "")), str(sent.get("state", ""))
+    q, job = with_agent(lambda q: ticket and agent.hear(q, ticket, state, str(sent.get("why", ""))))
+    return jsonify(running=q["running"], mode=q["mode"], checked=q["checked"], left=sum(j["state"] == "waiting" for j in q["jobs"]), of=len(q["jobs"]), nth=q["jobs"].index(job) + 1 if job else 0,
+                   job=job and {**{k: job[k] for k in ("id", "url", "company", "role", "state", "why")}, "base": q["base"] if q["base"] in engine.bases() else job.get("closest") or next(iter(engine.bases()), "")})
 
 
 # ---------- application forms ----------
@@ -2753,4 +2892,6 @@ if __name__ == "__main__":
     adopt()  # versions before this one could keep an application in both places
     for run in read(DATA / "waiting.json", []):
         line_up(run)
+    if (DATA / "agent.json").exists():  # nothing goes on by itself after a restart
+        with_agent(lambda q: q.update(running=False), yours=True)
     app.run(host="127.0.0.1", port=PORT, threaded=True)
