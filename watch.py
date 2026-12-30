@@ -193,11 +193,12 @@ def announce():
         del r["new"]
     write(STORE, known)  # before the ping, so a failed ping can't repeat forever
     first = {id(r) for r in match.once(known["roles"])}
-    rated = [(r, match.rate(r)) for r in ready if id(r) in first]
+    me = match.person(read(DATA / "answers.json", {}))
+    rated = [(r, match.rate(r, me=me)) for r in ready if id(r) in first]
     good = [(r, m) for r, m in rated if match.wanted(r, m, prefs) and (m["fit"] == "strong" or prefs.get("all"))]
     if good:
         more = f"; and {len(good) - 3} more" if len(good) > 3 else ""
-        notify(f"{len(good)} new role{'s' * (len(good) != 1)} for you", "; ".join(f"{r['title']} ({len(m['have'])} of {len(m['have']) + len(m['missing'])} skills)" if m["fit"] else r["title"] for r, m in good[:3]) + more)
+        notify(f"{len(good)} new role{'s' * (len(good) != 1)} for you", "; ".join(f"{r['title']} ({m['score']}% match)" if m["fit"] else r["title"] for r, m in good[:3]) + more)
 
 
 # Shows what notify() left for it. Opened with nothing to show, it was a click on a notification, so it opens the page that one was about.
@@ -285,15 +286,16 @@ def look(role):
             pass  # its own page can be read too
     if "myworkdayjobs" in role["url"]:
         time.sleep(3)  # Workday turns away anyone who asks too fast
+    before = role.get("look")
     try:
         role["look"] = match.look(role)
     except Exception:  # one odd page mustn't cost anyone the alert
         traceback.print_exc()
         role["look"] = None
     if role["look"] is None:
-        role["tries"] = role.get("tries", 0) + 1
+        role["look"], role["tries"] = before, role.get("tries", 0) + 1  # what an earlier version read is better than nothing
         if role["tries"] >= 3:
-            role["look"] = {"asked": [], "place": ""}
+            role["look"] = {**(before or {"asked": [], "place": ""}), "v": match.VERSION}
 
 
 def check(quiet=False):
@@ -315,16 +317,17 @@ def check(quiet=False):
         for r in new:
             look(r)
         write(STORE, known)
-        prefs, rated = read(PREFS, {}), [(r, match.rate(r)) for r in new]
+        me = match.person(read(DATA / "answers.json", {}))
+        prefs, rated = read(PREFS, {}), [(r, match.rate(r, me=me)) for r in new]
         good = sorted((x for x in rated if match.wanted(*x, prefs)), key=lambda x: ["strong", "", "part", "weak"].index(x[1]["fit"]))
         if good:
             notify(f"{len(good)} new role{'s' * (len(good) != 1)} for you", "; ".join(
-                r["title"] + (f" ({len(m['have'])} of {len(m['have']) + len(m['missing'])} skills)" if m["fit"] else "") for r, m in good))
+                r["title"] + (f" ({m['score']}% match)" if m["fit"] else "") for r, m in good))
         elif not new:
             notify("New Direct Consideration issue", "No apply links could be read from it. Open it yourself: " + url)
     if quiet:
         return
-    for r in [r for r in known["roles"] if not r.get("look")][:60]:  # older ones, and any that couldn't be read
+    for r in [r for r in known["roles"] if (r.get("look") or {}).get("v") != match.VERSION][:60]:  # older ones, and any that couldn't be read
         look(r)
     write(STORE, {**known, "checked": datetime.now().isoformat(timespec="seconds")})
 

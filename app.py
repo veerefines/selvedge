@@ -865,15 +865,10 @@ def named(title, known):
     return next(((known[k], " ".join(words[n:])) for n in range(min(5, len(words) - 1), 0, -1) if (k := logos.key(" ".join(words[:n]))) in known), ("", title))
 
 
-def my_years(saved):
-    """Years of experience: what you wrote under Answers, or from the first job there to the last. None if neither says."""
-    if said := re.search(r"\d+(?:\.\d+)?", saved.get("values", {}).get("years", "")):
-        return float(said[0])
-    when = lambda text: (int(m[2]) + int(m[1]) / 12) if (m := re.search(r"\b(\d{1,2})/(\d{4})\b", text)) else None
-    today = date.today()
-    spans = [(when(j.get("from", "")), when(j.get("to", "")) or today.year + today.month / 12) for j in saved.get("jobs", [])]
-    spans = [s for s in spans if s[0]]
-    return round(max(b for _, b in spans) - min(a for a, _ in spans), 1) if spans else None
+def fit(url, text, title, given=None):
+    """How well a posting fits you, worked out as in the lists, with what a list says about it."""
+    listed = next((r["note"] for r in read(DATA / "openings.json", {"roles": []})["roles"] if tracker.clean(r["url"]) == tracker.clean(url)), "")
+    return match.rate({"title": title, "note": listed, "look": match.reading(text, title, given)}, me=match.person(read(DATA / "answers.json", {})))
 
 
 @app.post("/api/logos")
@@ -901,11 +896,10 @@ def show_logo(name):
 @app.get("/api/openings")
 def openings():
     """Roles found by watch.py, rated against the resumes as they are now."""
-    kept, own = read(DATA / "openings.json", {"roles": [], "checked": ""}), tuple(engine.bases().items())
+    kept, own, me = read(DATA / "openings.json", {"roles": [], "checked": ""}), tuple(engine.bases().items()), match.person(read(DATA / "answers.json", {}))
     done, known = CHECKING and CHECKING.poll(), {logos.key(c): c for c in reversed(company_links())}  # as the lists write it, if they do
     return jsonify(checked=kept.get("checked", ""), checking=bool(CHECKING) and done is None, failed=bool(done), prefs={"only": "", "never": "", "all": False, **read(DATA / "role_alerts.json", {})},
-                   years=my_years(read(DATA / "answers.json", {})),
-                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, **dict(zip(("company", "role"), named(r["title"], known))), "place": (r.get("look") or {}).get("place", ""), "visa": (r.get("look") or {}).get("visa"), "facts": (r.get("look") or {}).get("facts", {}), "sponsor": r.get("sponsor", ""), "page": r.get("page", ""), "list": r.get("list") or "Direct Consideration", **match.rate(r, own)}
+                   roles=[{**{k: r[k] for k in ("title", "note", "url", "date")}, **dict(zip(("company", "role"), named(r["title"], known))), "place": (r.get("look") or {}).get("place", ""), "visa": (r.get("look") or {}).get("visa"), "facts": (r.get("look") or {}).get("facts", {}), "sponsor": r.get("sponsor", ""), "page": r.get("page", ""), "list": r.get("list") or "Direct Consideration", **match.rate(r, own, me)}
                           for r in match.once(kept["roles"])])
 
 
@@ -1480,7 +1474,7 @@ def posting():
         threading.Thread(target=again, args=(url,), daemon=True).start()
     title = str(request.json.get("title", ""))[:300]  # what the job list calls it, which can say more
     return jsonify({**post, "facts": details.facts(post["description"], f"{post['role']} {title}", post.get("given")), "sections": details.sections(post["description"]),
-                    "skills": match.rate({"look": {"asked": match.asked(post["description"])}}), "about": read(DATA / "companies.json", {}).get(url)})
+                    "skills": fit(url, post["description"], match.role_of(title) or post["role"], post.get("given")), "about": read(DATA / "companies.json", {}).get(url)})
 
 
 @app.post("/api/posting/company")
@@ -1553,8 +1547,8 @@ def glance():
     found = details.facts(post["description"], post["role"], {"type": post.get("type") or told["type"], **{k: v for k, v in (post.get("given") or {}).items() if v}})
     place = re.match(r"Location: ([^\n]+)", post["description"])
     facts = {**({"Location": place[1]} if place else {}), **{f["name"]: f["value"] for f in found}}
-    return jsonify(url=url, company=spelled(post["company"], sent) or told["company"], role=post["role"] or told["role"], facts=[[k, facts[k]] for k in ("Type", "Location", "Where you work", "Pay", "Starts", "Apply by") if k in facts and len(facts[k]) < 70], visa=match.visa(post["description"]), needs_visa=read(DATA / "answers.json", {}).get("values", {}).get("sponsorship") == "Yes",
-                   skills=match.rate({"look": {"asked": match.asked(post["description"])}}))
+    return jsonify(url=url, company=spelled(post["company"], sent) or told["company"], role=post["role"] or told["role"], facts=[[k, facts[k]] for k in ("Type", "Location", "Where you work", "Pay", "Starts", "Apply by") if k in facts and len(facts[k]) < 70], visa=match.visa(post["description"]),
+                   skills=fit(url, post["description"], post["role"] or told["role"], {"type": post.get("type") or told["type"], **(post.get("given") or {})}))
 
 
 TAILOR = {}  # {id: run}, oldest first. shortcut: only kept until Selvedge stops, save them if that ever loses one that mattered
