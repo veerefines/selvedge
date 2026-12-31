@@ -158,18 +158,19 @@ async function goOn() {
 }
 // From a posting to its form. Some sites ask how you'd like to apply first, so this can take more than one press.
 const apply = during(async (tab, keep, hop = 0, was = "") => {
+  const alone = !!agent || !!keep?.unasked;  // no button was pressed on this page: the agent opened it, or Apply in Selvedge did
   // How to apply is asked on some sites, and that needs the next press, not more waiting.
   const asked = pressed => pressed && pressed !== "applyManually" && inTop(tab, () => !!document.querySelector('[data-automation-id="applyManually"]')?.offsetWidth).catch(() => false);
   const stop = why => { note(why); tell({opening: "", why}); };
   tell({opening: "Opening the application"});
   const opened = async (tries, pressed) => { for (; tries > 0; tries--) { await rest(200); if (await asked(pressed)) return false; if (["form", "create", "signIn"].includes((await tellTab({ask: true}))?.kind)) { await remember(); await readForm(tab); return true; } } };
   try {
-    if (hop && (await settled(tab), await opened(30))) return;  // the last press led to this page
+    if ((hop || alone) && (await settled(tab), await opened(hop ? 30 : 10))) return;  // the last press led to this page, or the job's link leads straight to its form
     for (; hop < 3; hop++) {
       await chrome.scripting.executeScript({target: {tabId: tab}, files: ["form.js"]});
       const at = await inTop(tab, () => location.href); await remember({kind: "apply", keep, hop: hop + 1, was: at});
-      let got = await inTop(tab, (again, alone) => selvedge.apply(again, alone), at === was, !!agent);
-      for (let n = 0; agent && !got && n < 10; n++) { await rest(1000); got = await inTop(tab, (again, alone) => selvedge.apply(again, alone), at === was, true); }  // nobody's watching, so it waits for a button that's slow to appear
+      let got = await inTop(tab, (again, alone) => selvedge.apply(again, alone), at === was, alone);
+      for (let n = 0; alone && !got && n < 10; n++) { await rest(1000); got = await inTop(tab, (again, alone) => selvedge.apply(again, alone), at === was, true); }  // nobody's watching, so it waits for a button that's slow to appear
       was = at;
       if (!got) break;
       if (got.many) { await remember(); return stop("There's more than one job with an Apply button on this page. Open the right one there."); }
@@ -179,7 +180,7 @@ const apply = during(async (tab, keep, hop = 0, was = "") => {
     await remember();
     // No Apply button, but questions with a Next or Submit: this is the form already, just not one that looks like it. A lone box with a Submit is more likely a newsletter.
     const asks = await inTop(tab, async () => { const {fields, step} = await selvedge.scan(); return step?.kind === "next" && fields.length > 0 || step?.kind === "send" && fields.length > 1; }).catch(() => false);
-    if (asks) return void await readForm(tab, {sure: !agent && !hop});  // your press was for the page it was made on, not one it led to
+    if (asks) return void await readForm(tab, {sure: !alone && !hop});  // your press was for the page it was made on, not one it led to
     stop("Selvedge couldn't find an Apply button here. Press it on the page, and Selvedge goes on from there.");
   } catch { stop(UNREAD); }
 });

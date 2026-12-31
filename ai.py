@@ -983,6 +983,7 @@ sources, for every sentence: the quotes it rests on, each copied word for word a
 result with the role or project it came from.
 - A sentence about the company or the job needs a quote from company_research or the job description.
 - Only a wish, an opinion or a closing line can have no sources.
+- Keep the two apart: a sentence with "I" or "my" can't also state a number or name that only the company or the job gives.
 Code looks up every quote, name and number, and flags sentences that fail.
 
 Rules:

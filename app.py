@@ -1306,6 +1306,53 @@ def autofill():
     return jsonify(found=answers.match(answers.checked(request.json.get("fields")), saved, lambda q, a: matched_before(q, a, missed, more if quick else None)), missed="".join(missed), more=len(more))
 
 
+DRAFTED = {}  # {(cleaned link, question, longest): Claude's answer, or ""}, so reading a form again doesn't ask again. shortcut: only kept until Selvedge stops, save it if that costs too much of the plan
+NOT_ASKED = re.compile(r"cover letter|additional|anything else|\b(?:comments?|notes?|address)\b|\b(?:agree|certify|consent|acknowledge|signature)\b|sponsor|\bvisa\b|work authori[sz]|salary|compensation|\bpay\b|disab|veteran|\bgender\b|\brace\b|ethnic|criminal|convict|felony", re.I)  # facts and promises only the user can give, and boxes that ask nothing
+
+
+@app.post("/api/autofill/draft")
+def draft_answers():
+    """Claude's answers to what no saved answer fits, such as "Why us?", from the resumes and approved facts: {"url", "company", "role", "fields"}.
+    A sentence that isn't backed up there or by the posting is left out. If that's most of an answer, the question stays open for the user."""
+    sent = request.json
+    url, asked = str(sent.get("url", "")).strip(), [f for f in answers.checked(sent.get("fields")) if f["type"] == "text" and not f["options"] and not answers.trap(f) and not NOT_ASKED.search(f["label"])]
+    if not re.match(r"https?://\S+$", url):
+        abort(400)
+    mine = {r["name"]: tex for r, tex in zip(resume_list(), engine.bases().values()) if not r["sample"]}  # not someone else's experience
+    if not mine:
+        return jsonify(found=[], missed="")
+    link = tracker.clean(url)
+    name = lambda f: (link, f["label"], f["max"])
+    todo, missed = [f for f in asked if name(f) not in DRAFTED][:12], ""
+    if todo:
+        job = next((m for s in summaries() if s["url"] and tracker.clean(s["url"]) == link and (m := load(s["id"])).get("draft") and sent_version(s["id"], m)), None)
+        if job:
+            told, (resume, others, known), trace = brief(job), candidate(job["id"], job, sent_version(job["id"], job)), tracer(job)
+        else:  # not tailored for, so it's the posting and the resumes as they are
+            post = _feed(link) or _feed(url) or GLANCED.get(link) or {}
+            told = {**{k: str(sent.get(k, ""))[:300] for k in ("company", "role")}, "jd": "" if post.get("form") else post.get("description", "")}
+            own = engine.material(Evidence(mine, facts()), mine)
+            resume, others, known = [], {n: [{"about": l.scope, "text": plain(l.raw)} for l in engine.parse(t)] + [{"headings": engine.headings(t)}] for n, t in mine.items()}, facts()
+            trace = lambda text, sources: engine.trace(text, sources, own, {**told, "terms": match.asked(told["jd"])}, [])
+        try:
+            out = ai.kit(told, resume, others, known, [{"id": f"q{n}", "question": f["label"] + (f" ({f['hint']})" if f["hint"] else "") + (f" (at most {f['max']} characters)" if f["max"] else "")} for n, f in enumerate(todo)], letter=False)
+        except ai.AIError as e:
+            out, todo, missed = {"answers": []}, [], str(e)
+        got = {a["id"]: a["paragraphs"] for a in out["answers"]}
+        for n, f in enumerate(todo):
+            paragraphs, whole = [], 0
+            for p in got.get(f"q{n}", []):
+                kept, cut = [], False
+                for s in p["sentences"]:
+                    text, whole = " ".join(s["text"].split()), whole + 1
+                    cut = any(trace(part, s["sources"])[1] for part in engine.sentences(text)) or cut and bool(re.match(r"(?:it|its|this|that|these|those|they|their|both|also|there)\b", text, re.I))  # one that leans on a sentence that's gone goes too
+                    kept += [] if cut else [text]
+                paragraphs.append(kept)
+            text = "\n\n".join(" ".join(p) for p in paragraphs if p)
+            DRAFTED[name(f)] = "" if sum(map(len, paragraphs)) * 2 < whole or f["max"] and len(text) > f["max"] else text
+    return jsonify(found=[{"id": f["id"], "value": DRAFTED[name(f)]} for f in asked if DRAFTED.get(name(f))], missed=missed)
+
+
 def matched_before(questions, shown, missed, more=None):
     """ai.pick_answers, but only for questions that haven't been matched yet. Employers ask the same ones in the same words.
     more: a list the new ones are put on instead of asking about them.
